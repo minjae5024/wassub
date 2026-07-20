@@ -1,0 +1,18 @@
+{
+  "forbiddenPatterns": [
+    "**/temp_*",
+    "**/*_new.*",
+    "**/*_old.*",
+    "**/*_backup.*",
+    "**/*_fix.*",
+    "**/*.bak"
+  ],
+  "ignoredDirectories": [
+    ".git",
+    ".next",
+    "node_modules",
+    "out",
+    "build",
+    "coverage"
+  ]
+}
