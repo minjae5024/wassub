@@ -1,0 +1,37 @@
+spring:
+  config:
+    import: "optional:file:.env[.properties]"
+  application:
+    name: backend
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+server:
+  port: 8080
+
+# .env의 값을 직접 읽는 것이 아니라, 실행 환경에 주입된 환경 변수를 참조한다.
+# 로컬 실행 전 IDE 또는 셸에서 .env 값을 환경 변수로 등록한다.
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+logging:
+  level:
+    com.sixmen.backend: INFO
+
+app:
+  jwt:
+    access-token-expiration: 3600
+    refresh-token-expiration: 1209600
+  integration:
+    gitlab:
+      base-url: https://lab.ssafy.com/
+    jira:
+      base-url: https://ssafy.atlassian.net/
+    notion:
+      base-url: https://api.notion.com/
