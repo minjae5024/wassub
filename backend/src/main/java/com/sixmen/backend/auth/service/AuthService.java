@@ -1,7 +1,9 @@
 package com.sixmen.backend.auth.service;
 
 import com.sixmen.backend.auth.dto.LoginRequest;
+import com.sixmen.backend.auth.dto.SignupRequest;
 import com.sixmen.backend.auth.dto.TokenResponse;
+import com.sixmen.backend.global.exception.DuplicateEmailException;
 import com.sixmen.backend.global.exception.InvalidCredentialsException;
 import com.sixmen.backend.global.exception.InvalidTokenException;
 import com.sixmen.backend.global.security.JwtTokenProvider;
@@ -9,6 +11,7 @@ import com.sixmen.backend.user.domain.User;
 import com.sixmen.backend.user.repository.UserRepository;
 import io.jsonwebtoken.JwtException;
 import java.time.Duration;
+import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -42,6 +45,24 @@ public class AuthService {
         if (!passwordEncoder.matches(request.password(), user.getPassword())) {
             throw new InvalidCredentialsException();
         }
+        return issueTokens(user);
+    }
+
+    @Transactional
+    public TokenResponse signup(SignupRequest request) {
+        String email = request.email().trim().toLowerCase(Locale.ROOT);
+        if (userRepository.existsByEmail(email)) {
+            throw new DuplicateEmailException();
+        }
+        if (!request.password().equals(request.passwordConfirm())) {
+            throw new IllegalArgumentException("password and passwordConfirm must match");
+        }
+
+        User user = userRepository.save(User.of(
+                request.name().trim(),
+                email,
+                passwordEncoder.encode(request.password()),
+                "USER"));
         return issueTokens(user);
     }
 

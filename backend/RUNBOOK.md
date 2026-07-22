@@ -19,6 +19,17 @@ docker compose version
 
 ## 2. 환경 변수 파일 생성
 
+회원가입·CORS·로컬 DB 실행에는 다음 환경변수를 사용한다.
+
+```env
+POSTGRES_DB=ssafydb
+POSTGRES_USER=ssafy
+POSTGRES_PASSWORD=dev_password123!
+POSTGRES_PORT=5432
+REDIS_PORT=6379
+CORS_ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+```
+
 프로젝트 루트에서 `.example.env`를 복사해 `.env`를 만든다.
 
 ```powershell
@@ -28,6 +39,13 @@ Copy-Item .example.env .env
 `.env`는 개인 환경 설정과 비밀값을 포함하므로 커밋하지 않는다. 로컬 개발에서는 기본 PostgreSQL 설정을 사용할 수 있으며, 실제 외부 연동을 사용할 때 GitLab·Jira·Notion OAuth 값을 입력한다.
 
 ## 3. PostgreSQL과 Redis 실행
+
+새 PostgreSQL 볼륨을 처음 생성하면 다음 SQL이 자동 실행된다.
+
+1. `db/init/01-schema.sql`: `users` 테이블 생성
+2. `db/init/02-test-user.sql`: `test@example.com` 테스트 계정 삽입
+
+테스트 계정 비밀번호는 `Test1234!`이며 DB에는 BCrypt 해시만 저장된다. 기존 volume에서는 init SQL이 재실행되지 않는다.
 
 ```powershell
 docker compose --env-file .env -f compose.yml up -d
@@ -105,7 +123,7 @@ PONG
 PostgreSQL 연결 확인:
 
 ```powershell
-docker exec sixmen-postgres pg_isready -U backend -d backend
+docker exec sixmen-postgres pg_isready -U ssafy -d ssafydb
 ```
 
 정상 결과에는 `accepting connections`가 포함된다.
@@ -170,6 +188,12 @@ docker compose --env-file .env -f compose.yml up -d
 이후 Gradle 오류와 Spring Boot 시작 로그를 확인한다. 외부 OAuth provider 설정이 아직 없는 경우 OAuth 기능을 호출하지 않는 기본 애플리케이션 기동부터 확인한다.
 
 ## 8. 기본 개발 순서
+
+회원가입 API 확인:
+
+```powershell
+Invoke-RestMethod -Method Post -Uri http://localhost:8080/auth/signup -ContentType 'application/json' -Body '{"name":"New User","email":"new@example.com","password":"Test1234!","passwordConfirm":"Test1234!","terms":true}'
+```
 
 ```text
 1. Docker Desktop 실행

@@ -84,6 +84,24 @@ public class GlobalExceptionHandler {
         return unauthorized(ex, "Invalid token", request);
     }
 
+    @ExceptionHandler(DuplicateEmailException.class)
+    public ResponseEntity<ErrorResponse> handleDuplicateEmail(
+            DuplicateEmailException ex, HttpServletRequest request
+    ) {
+        HttpStatus status = HttpStatus.CONFLICT;
+        ErrorResponse body = ErrorResponse.of(status, ex.getMessage(), request.getRequestURI());
+        return ResponseEntity.status(status).body(body);
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ErrorResponse> handleIllegalArgument(
+            IllegalArgumentException ex, HttpServletRequest request
+    ) {
+        HttpStatus status = HttpStatus.BAD_REQUEST;
+        ErrorResponse body = ErrorResponse.of(status, ex.getMessage(), request.getRequestURI());
+        return ResponseEntity.status(status).body(body);
+    }
+
     /**
      * 401 인증 예외 공통 처리. 응답 본문에는 예외의 message를, 로그에는 분류용 label을 사용한다.
      */

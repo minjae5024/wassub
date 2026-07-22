@@ -23,6 +23,9 @@ public class User {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(nullable = false, length = 50)
+    private String name;
+
     @Column(nullable = false, unique = true)
     private String email;
 
@@ -35,7 +38,7 @@ public class User {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
-    public static User of(String email, String encodedPassword, String role) {
-        return new User(null, email, encodedPassword, role, Instant.now());
+    public static User of(String name, String email, String encodedPassword, String role) {
+        return new User(null, name, email, encodedPassword, role, Instant.now());
     }
 }

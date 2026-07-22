@@ -74,6 +74,12 @@ SSAFY 교육생을 위한 통합 워크스페이스. 파편화된 협업 도구(
   - "오늘 뭐 했고, 어제 뭐 했지?"를 작성할 때 다른 탭으로 이동할 필요가 없다.
   - 문서 작성 화면 옆에 사이드뷰 창을 열어 오늘 나의 Jira 이슈 현황, GitLab 커밋 내역, 관련 문서 목록을 스크롤하며 빠르게 참고하고 열람할 수 있다. 링크 탐색 비용을 zero로 만들어 UX 만족감을 제공한다.
 
+## 현재 Backend 인증 MVP
+
+현재 backend는 Spring Security와 JWT 기반 인증을 사용한다. `/auth/signup`에서 회원가입하면 `users` 테이블에 이름·이메일·BCrypt 비밀번호·`USER` 권한이 저장되고 AT·RT가 즉시 발급된다. RT는 Redis에 rotation 방식으로 저장한다.
+
+로컬 개발 환경은 backend 소유 Compose 파일에서 PostgreSQL 15와 Redis 7을 실행하며, 새 PostgreSQL 볼륨에는 스키마와 `test@example.com` 테스트 계정이 초기화된다. 운영 인프라 Compose는 이 backend 작업의 변경 범위에 포함하지 않는다.
+
 ## 관련 문서
 
 - [project-context.md](project-context.md): 문제 정의, 제품 방향, 초기 모듈 경계, 보안 원칙

@@ -3,6 +3,7 @@ package com.sixmen.backend.auth.controller;
 import com.sixmen.backend.auth.service.AuthService;
 import com.sixmen.backend.auth.dto.LoginRequest;
 import com.sixmen.backend.auth.dto.RefreshRequest;
+import com.sixmen.backend.auth.dto.SignupRequest;
 import com.sixmen.backend.auth.dto.TokenResponse;
 import com.sixmen.backend.global.response.ApiResponse;
 import jakarta.validation.Valid;
@@ -23,6 +24,11 @@ public class AuthController {
     @PostMapping("/login")
     public ApiResponse<TokenResponse> login(@Valid @RequestBody LoginRequest request) {
         return ApiResponse.success(authService.login(request));
+    }
+
+    @PostMapping("/signup")
+    public ApiResponse<TokenResponse> signup(@Valid @RequestBody SignupRequest request) {
+        return ApiResponse.success(authService.signup(request));
     }
 
     @PostMapping("/refresh")
