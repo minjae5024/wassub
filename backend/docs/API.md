@@ -34,6 +34,12 @@
 
 ## 인증 API (`/auth`)
 
+### POST `/auth/signup`
+
+회원가입은 공개 API다. `name`, `email`, `password`, `passwordConfirm`, `terms`를 받고, 이름 1~50자·이메일 형식·비밀번호 8자 이상 및 대문자/소문자/숫자 포함·비밀번호 확인 일치·약관 동의를 검증한다. 이메일은 trim 후 소문자로 정규화하고 비밀번호는 BCrypt 해시만 저장한다.
+
+성공 시 기존 로그인과 동일한 `TokenResponse`로 AT·RT를 즉시 발급한다. 검증 실패는 400, 중복 이메일은 409이며, RT는 기존과 동일하게 `auth:refresh:{userId}`에 저장한다.
+
 이슈 [S15P11A502-10]에서 구현. JWT(AT/RT) 기반 자체 로그인 파이프라인.
 
 ### POST `/auth/login`
@@ -159,7 +165,7 @@ Authorization: Bearer <accessToken>
 
 | 경로 | 분류 |
 |---|---|
-| `/auth/login`, `/auth/refresh` | permitAll |
+| `/auth/signup`, `/auth/login`, `/auth/refresh` | permitAll |
 | `/auth/logout` | AT 필요 (authenticated) |
 | `/health`, `/actuator/health`, `/actuator/info` | permitAll |
 | `/swagger-ui/**`, `/v3/api-docs/**` | permitAll |
@@ -170,4 +176,4 @@ Authorization: Bearer <accessToken>
 - RT 저장소는 Redis (`StringRedisTemplate`, 키 `auth:refresh:{userId}`, TTL 14일, rotation). 인메모리에서 이슈 #46에서 이전했다 ([ADR-0002](adr/0002-refresh-token-redis-storage.md)).
 - OAuth2 임시 상태(`state`, authorization request)는 Spring Security 세션(`IF_REQUIRED`)으로 유지. Redis 기반 state 저장소는 후속 이슈 ([ADR-0001](adr/0001-authentication-and-oauth-state.md) 1단계).
 - AT 블랙리스트 없음 — 로그아웃 후에도 AT는 만료까지 유효.
-- 회원가입 API 미구현 (이슈 #11). 현재는 DB 직접 insert로 사용자 생성.
+- 회원가입은 `/auth/signup`에서 처리하며, 새 로컬 PostgreSQL 볼륨은 init SQL로 테스트 계정을 생성한다.

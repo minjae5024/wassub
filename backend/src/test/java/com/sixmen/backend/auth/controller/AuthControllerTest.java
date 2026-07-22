@@ -45,7 +45,7 @@ class AuthControllerTest {
 
     @BeforeEach
     void setUp() {
-        userRepository.save(User.of("user@example.com", passwordEncoder.encode("raw-pw"), "USER"));
+        userRepository.save(User.of("Test User", "user@example.com", passwordEncoder.encode("raw-pw"), "USER"));
         when(redis.opsForValue()).thenReturn(valueOps);
     }
 
@@ -104,5 +104,60 @@ class AuthControllerTest {
     void logout_withoutToken_returns401() throws Exception {
         mockMvc.perform(post("/auth/logout"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("이름이 없으면 400을 반환한다")
+    void signup_missingName_returns400() throws Exception {
+        mockMvc.perform(post("/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"new@example.com","password":"Test1234!","passwordConfirm":"Test1234!","terms":true}
+                                """))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("유효하지 않은 비밀번호면 400을 반환한다")
+    void signup_invalidPassword_returns400() throws Exception {
+        mockMvc.perform(post("/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"New User","email":"new@example.com","password":"password","passwordConfirm":"password","terms":true}
+                                """))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("비밀번호와 비밀번호 확인이 일치하지 않으면 400을 반환한다")
+    void signup_mismatchedPassword_returns400() throws Exception {
+        mockMvc.perform(post("/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"New User","email":"new@example.com","password":"Test1234!","passwordConfirm":"Test1234?","terms":true}
+                                """))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("약관에 동의하지 않으면 400을 반환한다")
+    void signup_termsNotAgreed_returns400() throws Exception {
+        mockMvc.perform(post("/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"New User","email":"new@example.com","password":"Test1234!","passwordConfirm":"Test1234!","terms":false}
+                                """))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("이미 가입된 이메일이면 409를 반환한다")
+    void signup_duplicateEmail_returns409() throws Exception {
+        mockMvc.perform(post("/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"New User","email":"user@example.com","password":"Test1234!","passwordConfirm":"Test1234!","terms":true}
+                                """))
+                .andExpect(status().isConflict());
     }
 }

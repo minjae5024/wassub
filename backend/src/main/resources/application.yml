@@ -4,13 +4,13 @@ spring:
   application:
     name: backend
   datasource:
-    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:backend}
-    username: ${POSTGRES_USER:backend}
-    password: ${POSTGRES_PASSWORD:change-me-local}
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:ssafydb}
+    username: ${POSTGRES_USER:ssafy}
+    password: ${POSTGRES_PASSWORD:dev_password123!}
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
-      ddl-auto: validate
+      ddl-auto: update
     properties:
       hibernate:
         format_sql: true
@@ -26,6 +26,7 @@ spring:
 server:
   port: 8080
 
+ 
 # .env의 값을 직접 읽는 것이 아니라, 실행 환경에 주입된 환경 변수를 참조한다.
 # 로컬 실행 전 IDE 또는 셸에서 .env 값을 환경 변수로 등록한다.
 management:
@@ -39,6 +40,8 @@ logging:
     com.sixmen.backend: INFO
 
 app:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000}
   jwt:
     secret: ${JWT_SECRET}   # 최소 32바이트, 환경변수 필수
     access-token-expiration: 3600

@@ -2,11 +2,13 @@
 
 ## 개요
 
-현재 인증 도메인에서 사용하는 테이블은 `users` 하나. 최소 스키마로 시작하고 회원가입(이슈 #11)에서 확장한다.
+현재 인증 도메인에서 사용하는 테이블은 `users` 하나다. 회원가입은 현재 이 스키마를 사용하며, 이름·이메일·BCrypt 비밀번호·권한·생성 시각을 저장한다.
 
 ## 테이블
 
 ### `users`
+
+회원가입 구현에 따라 `name VARCHAR(50) NOT NULL` 컬럼을 포함한다. `password`에는 BCrypt 해시만 저장하며, `role`은 회원가입 요청으로 받지 않고 항상 `USER`로 설정한다. `passwordConfirm`과 약관 동의값은 검증에만 사용하고 MVP에서는 저장하지 않는다.
 
 사용자 계정. 자체 로그인 자격증명과 권한을 보관.
 
@@ -43,7 +45,7 @@ Refresh Token은 DB에 저장하지 않고 Redis에 `StringRedisTemplate`으로 
 - TTL은 `app.jwt.refresh-token-expiration` 설정값(기본 14일)이며 rotation 시 재설정된다.
 - Redis 연결 실패 또는 타임아웃은 API에서 503 Service Unavailable로 처리한다.
 
-## 향후 확장 (이슈 #11 회원가입)
+## 향후 확장
 
 - `updated_at` 컬럼 추가.
 - `role` enum化 (`USER`, `ADMIN` 등).

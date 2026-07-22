@@ -4,6 +4,13 @@
 
 ## 시작하기
 
+## 현재 인증·로컬 인프라 상태
+
+- `POST /auth/signup`은 이름·이메일·비밀번호·비밀번호 확인·약관 동의를 검증한 뒤 BCrypt 비밀번호와 `USER` 권한으로 사용자를 저장하고 AT·RT를 즉시 발급한다.
+- 로컬 PostgreSQL과 Redis는 `backend/compose.yml`로 실행한다. 새 PostgreSQL 볼륨에서는 `db/init/01-schema.sql`과 `db/init/02-test-user.sql`이 순서대로 실행된다.
+- CORS 허용 origin은 `CORS_ALLOWED_ORIGINS` 환경변수로 관리한다.
+- 실행 절차는 [RUNBOOK.md](../RUNBOOK.md), API 계약은 [API.md](API.md), 테이블 구조는 [ERD.md](ERD.md)를 기준으로 한다.
+
 | 문서 | 목적 |
 | --- | --- |
 | [project-overview.md](project-overview.md) | 기획 배경, 제약 조건, 4대 핵심 기능 |
@@ -31,9 +38,9 @@
 | [0001](adr/0001-authentication-and-oauth-state.md) | JWT 인증 + Spring Security 세션 유지 (MVP) 및 Redis/쿠키 마이그레이션 | 제안 |
 | [0002](adr/0002-refresh-token-redis-storage.md) | Refresh Token Redis 저장 | 제안 |
 
-## 작성 예정
+## 추가 문서
 
 요구사항 확정에 따라 아래 문서를 추가한다.
 
-- `RUNBOOK.md`: 개발 환경 설정, 실행·배포 방법
+- `../RUNBOOK.md`: 개발 환경 설정, 실행·배포 방법
 - `TROUBLESHOOTING.md`: 문제 원인, 해결 과정, 재발 방지

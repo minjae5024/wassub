@@ -18,6 +18,12 @@ SSAFY 교육생은 매 프로젝트마다 GitLab, Mattermost, Jira, Jenkins, Not
 
 ## 주요 제약과 보안 원칙
 
+- 이메일·비밀번호 기반 회원가입은 `/auth/signup`에서 처리하며, 성공 직후 AT·RT를 발급한다.
+- 비밀번호는 `BCryptPasswordEncoder`로 해시하고, 테스트 계정 seed에도 평문이 아닌 BCrypt 해시만 기록한다.
+- `terms`와 `passwordConfirm`은 MVP에서 검증 전용이며 별도 이력 테이블에는 저장하지 않는다.
+- JWT는 `Authorization: Bearer` 헤더로 전달하고 CORS origin은 `CORS_ALLOWED_ORIGINS` 환경변수로 제한한다.
+- 로컬 DB 초기화 SQL은 새 PostgreSQL 데이터 볼륨에서만 실행되며 기존 볼륨에는 자동 재실행되지 않는다.
+
 - 팀에는 AWS 계정이 없고 EC2 IP와 SSH `.pem`만 제공되므로 배포·에이전트 설치 절차를 단순하게 유지한다.
 - 외부 도구 토큰과 웹훅 Secret은 환경 변수 또는 Secret 저장소로만 주입한다.
 - `.env`, `.pem`, 토큰, 원본 로그의 민감정보는 저장소와 애플리케이션 로그에 남기지 않는다.

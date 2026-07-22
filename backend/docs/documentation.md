@@ -57,6 +57,51 @@ docs/
 
 ## 작성 원칙
 
+## 인증·DB 변경 문서화 규칙
+
+회원가입, 로그인, 토큰, CORS, 사용자 스키마처럼 인증과 데이터 저장에 영향을 주는 변경은 코드와 관련 문서를 함께 갱신한다.
+
+### 회원가입 API
+
+- `API.md`: endpoint, 요청 필드, 검증 규칙, 성공 응답, 오류 상태 코드를 기록한다.
+- `ARCHITECTURE.md`: Controller → Service → Repository → PasswordEncoder → JWT/Redis 흐름을 기록한다.
+- `ERD.md`: `users` 컬럼, 제약조건, 저장하지 않는 검증 전용 필드를 기록한다.
+- 프론트에 아직 구현되지 않은 검증 규칙은 현재 프론트 동작이 아니라 백엔드 계약으로 구분한다.
+
+### 비밀번호와 테스트 계정
+
+- 평문 비밀번호와 BCrypt 해시를 문서 본문이나 로그에 함께 기록하지 않는다.
+- 테스트 계정 정보는 로컬 전용 계정임을 표시하고 운영 계정과 혼동하지 않도록 한다.
+- BCrypt cost factor가 변경되면 `PasswordEncoderConfig`, 테스트 계정 seed 해시, 관련 문서를 함께 검토한다.
+- 해시 문자열 비교가 아니라 `PasswordEncoder.matches(rawPassword, encodedPassword)`로 검증한다.
+
+### SQL 실행 위치
+
+- `src/main/resources/schema.sql`의 실행 여부는 `spring.sql.init.mode` 설정으로 판단한다.
+- 현재 설정은 `spring.sql.init.mode=never`이므로 해당 파일을 Spring Boot가 자동 실행하지 않는다.
+- 로컬 Docker PostgreSQL의 최초 스키마 초기화는 `backend/db/init/01-schema.sql`, 테스트 계정 삽입은 `backend/db/init/02-test-user.sql`이 담당한다.
+- PostgreSQL init SQL은 빈 데이터 볼륨에서 최초 1회만 실행되므로 기존 볼륨 적용 방법을 문서에 명시한다.
+
+### 환경변수와 Compose
+
+- 실제 값은 `backend/.env` 또는 배포 환경 Secret으로 관리하고 Git에 커밋하지 않는다.
+- `backend/.example.env`에는 환경변수 키와 로컬 예시만 기록한다.
+- CORS origin, DB 연결 정보, JWT secret의 환경변수 이름이 `application.yml`과 `backend/compose.yml`에서 일치하는지 확인한다.
+- `infra/docker-compose.infra.yml`을 수정하지 않는 작업에서는 backend compose가 로컬 실행용임을 명시한다.
+
+### 문서 갱신 검증
+
+문서 변경 후 다음을 확인한다.
+
+```powershell
+rtk rg -n "회원가입|signup|BCrypt|CORS_ALLOWED_ORIGINS|db/init" docs
+rtk git diff --check
+```
+
+API·스키마·환경설정 변경이 포함된 경우에는 backend 테스트와 빌드도 실행한다.
+
+## 일반 작성 원칙
+
 - 결정·근거·결과를 구분해 읽는 사람이 맥락을 이해할 수 있게 한다.
 - 제안 단계의 내용은 상태를 `제안`으로 표시하고, 확정되면 `승인`으로 갱신한다.
 - 문서 간 중복을 피하고, 관련 문서는 링크로 연결한다.
