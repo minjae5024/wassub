@@ -111,6 +111,7 @@ export function DashboardWidgets() {
 
   return (
     <DndContext
+      id="dashboard-widgets-dnd"
       sensors={sensors}
       collisionDetection={closestCenter}
       onDragEnd={handleDragEnd}
@@ -150,14 +151,14 @@ function SortableWidget({ widget }: { widget: Widget }) {
         transition,
         zIndex: isDragging ? 10 : undefined,
       }}
-      className={`relative min-h-64 border-2 border-black bg-white p-5 shadow-[6px_6px_0_#111] ${
-        isDragging ? "opacity-80 shadow-[10px_10px_0_#ffcf33]" : ""
+      className={`relative min-h-64 border-2 border-line bg-surface p-5 shadow-[6px_6px_0_var(--theme-line)] ${
+        isDragging ? "opacity-80 shadow-[10px_10px_0_var(--theme-highlight)]" : ""
       }`}
     >
       <div className="flex items-start justify-between gap-4">
         <div>
           <span
-            className="inline-block border-2 border-black px-2 py-1 font-mono text-[10px] font-black tracking-[0.16em] text-white"
+            className="inline-block border-2 border-line px-2 py-1 font-mono text-[10px] font-black tracking-[0.16em] text-white"
             style={{ backgroundColor: widget.accent }}
           >
             {widget.eyebrow}
@@ -170,7 +171,7 @@ function SortableWidget({ widget }: { widget: Widget }) {
         <button
           type="button"
           aria-label={`${widget.name} 위젯 이동`}
-          className="grid size-10 shrink-0 cursor-grab touch-none place-items-center border-2 border-black bg-[#f4f3ef] shadow-[3px_3px_0_#111] active:cursor-grabbing active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
+          className="grid size-10 shrink-0 cursor-grab touch-none place-items-center border-2 border-line bg-surface-subtle shadow-[3px_3px_0_var(--theme-line)] active:cursor-grabbing active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
           {...attributes}
           {...listeners}
         >
@@ -178,10 +179,10 @@ function SortableWidget({ widget }: { widget: Widget }) {
         </button>
       </div>
 
-      <div className="mt-9 flex items-end justify-between gap-4 border-t-2 border-black pt-5">
+      <div className="mt-9 flex items-end justify-between gap-4 border-t-2 border-line pt-5">
         <div>
-          <p className="text-sm font-bold text-[#615e56]">{widget.summary}</p>
-          <p className="mt-1 text-xs text-[#77746b]">{widget.detail}</p>
+          <p className="text-sm font-bold text-content-muted">{widget.summary}</p>
+          <p className="mt-1 text-xs text-content-subtle">{widget.detail}</p>
         </div>
         <strong className="font-mono text-5xl font-black tracking-[-0.08em]">
           {widget.value}

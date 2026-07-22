@@ -8,7 +8,7 @@ export function ServiceShell({ children }: { children: ReactNode }) {
   const [isMobileOpen, setIsMobileOpen] = useState(false);
 
   return (
-    <div className="min-h-screen bg-[#fffdf4] text-[#111]">
+    <div className="min-h-screen bg-canvas text-content">
       <ServiceSidebar
         isCollapsed={isCollapsed}
         isMobileOpen={isMobileOpen}
@@ -22,13 +22,13 @@ export function ServiceShell({ children }: { children: ReactNode }) {
           type="button"
           aria-label="사이드바 닫기"
           onClick={() => setIsMobileOpen(false)}
-          className="fixed inset-0 z-20 bg-black/45 lg:hidden"
+          className="fixed inset-0 z-20 bg-overlay lg:hidden"
         />
       ) : null}
 
       <div
         aria-hidden="true"
-        className={`pointer-events-none fixed inset-0 opacity-60 transition-[left] duration-200 [background-image:linear-gradient(#dedbcf_1px,transparent_1px),linear-gradient(90deg,#dedbcf_1px,transparent_1px)] [background-size:24px_24px] ${
+        className={`pointer-events-none fixed inset-0 opacity-60 transition-[left] duration-200 [background-image:linear-gradient(var(--theme-grid)_1px,transparent_1px),linear-gradient(90deg,var(--theme-grid)_1px,transparent_1px)] [background-size:24px_24px] ${
           isCollapsed ? "lg:left-20" : "lg:left-64"
         }`}
       />
@@ -37,13 +37,13 @@ export function ServiceShell({ children }: { children: ReactNode }) {
           isCollapsed ? "lg:pl-20" : "lg:pl-64"
         }`}
       >
-        <header className="flex h-16 items-center border-b-2 border-black bg-[#f4f3ef] px-5 lg:hidden">
+        <header className="flex h-16 items-center border-b-2 border-line bg-surface-subtle px-5 lg:hidden">
           <button
             type="button"
             aria-label="사이드바 열기"
             aria-expanded={isMobileOpen}
             onClick={() => setIsMobileOpen(true)}
-            className="grid size-10 place-items-center border-2 border-black bg-white shadow-[3px_3px_0_#111] transition-transform active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
+            className="grid size-10 place-items-center border-2 border-line bg-surface shadow-[3px_3px_0_var(--theme-line)] transition-transform active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
           >
             <MenuIcon />
           </button>
