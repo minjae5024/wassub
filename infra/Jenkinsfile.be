@@ -7,6 +7,13 @@ pipeline {
         stage('Check Changes') {
             steps {
                 script {
+                    if (env.gitlabMergeRequestIid) {
+                        echo "🚀 [RUNNING] MR #${env.gitlabMergeRequestIid} 감지 - GitLab 커밋 상태를 RUNNING으로 업데이트합니다."
+                        updateGitlabCommitStatus name: 'jenkins-build', state: 'running'
+                    } else {
+                        echo "ℹ️ [RUNNING] 일반 Push 또는 수동 빌드입니다."
+                    }
+
                     def changedFiles = sh(
                         script: 'git diff-tree --no-commit-id --name-only -r HEAD',
                         returnStdout: true
@@ -66,7 +73,8 @@ pipeline {
                     }
 
                     if (project) {
-                        sh "docker-compose -p ${project} -f ${file} up -d --build backend"
+                        sh "docker build -t ${project}-backend:latest backend"
+                        sh "docker-compose -p ${project} -f ${file} up -d backend"
                         sh 'curl --unix-socket /var/run/docker.sock -X POST http://localhost/images/prune || true'
                         
                         // 헬스체크 검증 단계 추가
@@ -98,6 +106,39 @@ pipeline {
                         exit 1
                         """
                     }
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            script {
+                if (env.gitlabMergeRequestIid) {
+                    echo "✅ [SUCCESS] MR #${env.gitlabMergeRequestIid} - GitLab 커밋 상태를 SUCCESS로 업데이트합니다."
+                    updateGitlabCommitStatus name: 'jenkins-build', state: 'success'
+                } else {
+                    echo "ℹ️ [SUCCESS] 일반 Push 또는 수동 빌드입니다. GitLab MR 상태 업데이트를 건너뜁니다."
+                }
+            }
+        }
+        failure {
+            script {
+                if (env.gitlabMergeRequestIid) {
+                    echo "❌ [FAILURE] MR #${env.gitlabMergeRequestIid} - GitLab 커밋 상태를 FAILED로 업데이트합니다."
+                    updateGitlabCommitStatus name: 'jenkins-build', state: 'failed'
+                } else {
+                    echo "ℹ️ [FAILURE] 일반 Push 또는 수동 빌드입니다. GitLab MR 상태 업데이트를 건너뜁니다."
+                }
+            }
+        }
+        aborted {
+            script {
+                if (env.gitlabMergeRequestIid) {
+                    echo "⚠️ [ABORTED] MR #${env.gitlabMergeRequestIid} - GitLab 커밋 상태를 CANCELED로 업데이트합니다."
+                    updateGitlabCommitStatus name: 'jenkins-build', state: 'canceled'
+                } else {
+                    echo "ℹ️ [ABORTED] 일반 Push 또는 수동 빌드입니다. GitLab MR 상태 업데이트를 건너뜁니다."
                 }
             }
         }
