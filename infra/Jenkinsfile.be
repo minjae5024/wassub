@@ -1,0 +1,105 @@
+// Trigger test commit for name-based lookup and LF eol
+pipeline {
+    agent any
+
+    stages {
+        // 0. 백엔드/인프라 변경 사항 체크
+        stage('Check Changes') {
+            steps {
+                script {
+                    def changedFiles = sh(
+                        script: 'git diff-tree --no-commit-id --name-only -r HEAD',
+                        returnStdout: true
+                    ).trim()
+
+                    echo "📝 이번 Push로 변경된 파일 목록:\n${changedFiles}"
+
+                    boolean beChanged = changedFiles.contains('backend/')
+                    boolean infraChanged = changedFiles.contains('infra/')
+
+                    if (!beChanged && !infraChanged) {
+                        echo "⏩ [SKIP] backend/ 또는 infra/ 변경 사항이 없습니다. 파이프라인을 종료합니다."
+                        currentBuild.result = 'SUCCESS'
+                        return
+                    }
+                }
+            }
+        }
+
+        // 1. Backend 빌드 & 테스트
+        stage('Backend Build') {
+            when {
+                expression {
+                    return sh(script: "git diff-tree --no-commit-id --name-only -r HEAD | grep -q '^backend/'", returnStatus: true) == 0
+                }
+            }
+            steps {
+                dir('backend') {
+                    sh 'chmod +x ./gradlew'
+                    sh './gradlew clean build -x test'
+                }
+            }
+        }
+
+        // 2. 배포 처리
+        stage('Deploy') {
+            when {
+                expression {
+                    return sh(script: "git diff-tree --no-commit-id --name-only -r HEAD | grep -E -q '^(backend/|infra/)'", returnStatus: true) == 0
+                }
+            }
+            steps {
+                script {
+                    def branch = env.GIT_BRANCH ?: env.BRANCH_NAME ?: ''
+                    def project = ""
+                    def file = ""
+
+                    if (branch.contains('main') || branch.contains('master')) {
+                        echo "🚀 [PROD] main 브랜치 백엔드 배포"
+                        project = "project-main"
+                        file = "infra/docker-compose.prod.yml"
+                    } 
+                    else if (branch.contains('develop') || branch.contains('dev') || branch.contains('jenkins')) {
+                        echo "🛠️ [DEV] 개발/테스트 브랜치 백엔드 배포"
+                        project = "project-dev"
+                        file = "infra/docker-compose.dev.yml"
+                    }
+
+                    if (project) {
+                        sh "docker-compose -p ${project} -f ${file} up -d --build backend"
+                        sh 'curl --unix-socket /var/run/docker.sock -X POST http://localhost/images/prune || true'
+                        
+                        // 헬스체크 검증 단계 추가
+                        echo "🔍 배포 완료 후 백엔드 컨테이너 헬스체크 진행..."
+                        sh """
+                        i=1
+                        while [ \$i -le 30 ]; do
+                            status_line=\$(docker-compose -p ${project} -f ${file} ps -a backend | grep -v -E "Name|NAME|---" | head -n 1 || echo "")
+                            if [ -z "\$status_line" ]; then
+                                echo "❌ 백엔드 컨테이너 상태를 확인할 수 없습니다."
+                                exit 1
+                            fi
+
+                            if ! echo "\$status_line" | grep -E -q "Up|running"; then
+                                echo "❌ 백엔드 컨테이너가 실행 중이 아닙니다 (즉시 종료/크래시 발생)."
+                                echo "상태 상세: \$status_line"
+                                exit 1
+                            fi
+
+                            if echo "\$status_line" | grep -q "healthy"; then
+                                echo "✅ 백엔드가 성공적으로 정상 구동되었습니다! (Status: healthy)"
+                                exit 0
+                            fi
+                            echo "⏳ 대기 중... (현재 상태: \$status_line, 경과: \$((\$i * 5))초)"
+                            i=\$((\$i + 1))
+                            sleep 5
+                        done
+                        echo "❌ 헬스체크 시간 초과로 실패 처리합니다."
+                        exit 1
+                        """
+                    }
+                }
+            }
+        }
+    }
+}

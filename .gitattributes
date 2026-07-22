@@ -1,0 +1,8 @@
+# Jenkinsfile 및 Docker관련 파일들은 항상 LF 개행 코드를 강제함
+Jenkinsfile* text eol=lf
+*.be text eol=lf
+*.fe text eol=lf
+*.infra text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+Dockerfile* text eol=lf

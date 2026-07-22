@@ -1,0 +1,34 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: ssafy-postgres
+    restart: always
+    environment:
+      POSTGRES_DB: ssafydb
+      POSTGRES_USER: ssafy
+      POSTGRES_PASSWORD: dev_password123!
+    # ports 설정(외부 노출)을 아예 제거! EC2 밖에서는 접근 불가
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - global-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: ssafy-redis
+    restart: always
+    # ports 설정 제거!
+    volumes:
+      - redis_data:/data
+    networks:
+      - global-net
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  global-net:
+    external: true   # 미리 만들어둔 네트워크에 연결
