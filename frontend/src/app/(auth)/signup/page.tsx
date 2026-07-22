@@ -15,7 +15,7 @@ export default function SignupPage() {
     >
       <div className="mb-7">
         <p className="text-2xl font-black tracking-[-0.05em]">회원가입</p>
-        <p className="mt-2 font-sans text-sm text-[#77746b]">
+        <p className="mt-2 font-sans text-sm text-content-subtle">
           팀 대시보드에서 사용할 정보를 입력하세요.
         </p>
       </div>
@@ -49,16 +49,16 @@ export default function SignupPage() {
           placeholder="비밀번호를 다시 입력하세요"
           autoComplete="new-password"
         />
-        <label className="flex cursor-pointer items-start gap-2 pt-1 font-sans text-sm leading-5 text-[#5f5d56]">
+        <label className="flex cursor-pointer items-start gap-2 pt-1 font-sans text-sm leading-5 text-content-muted">
           <input
             type="checkbox"
             name="terms"
             required
-            className="mt-0.5 size-4 shrink-0 accent-[#ff6b35]"
+            className="mt-0.5 size-4 shrink-0 accent-accent-bright"
           />
           <span>
             서비스 이용약관과 개인정보 처리방침에 동의합니다.{" "}
-            <span aria-hidden="true" className="font-bold text-[#d84a18]">
+            <span aria-hidden="true" className="font-bold text-accent">
               *
             </span>
           </span>
@@ -68,11 +68,11 @@ export default function SignupPage() {
         </button>
       </form>
 
-      <p className="mt-7 border-t-2 border-dashed border-[#d8d5ca] pt-5 text-center font-sans text-sm text-[#6b6b63]">
+      <p className="mt-7 border-t-2 border-dashed border-line-subtle pt-5 text-center font-sans text-sm text-content-muted">
         이미 계정이 있나요?{" "}
         <Link
           href="/login"
-          className="font-bold text-black underline decoration-[#ff6b35] decoration-2 underline-offset-4"
+          className="font-bold text-content underline decoration-accent-bright decoration-2 underline-offset-4"
         >
           로그인
         </Link>

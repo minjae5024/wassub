@@ -15,7 +15,7 @@ export default function LoginPage() {
     >
       <div className="mb-7">
         <p className="text-2xl font-black tracking-[-0.05em]">로그인</p>
-        <p className="mt-2 font-sans text-sm text-[#77746b]">
+        <p className="mt-2 font-sans text-sm text-content-subtle">
           등록한 계정으로 계속하세요.
         </p>
       </div>
@@ -40,13 +40,13 @@ export default function LoginPage() {
             <input
               type="checkbox"
               name="remember"
-              className="size-4 accent-[#ff6b35]"
+              className="size-4 accent-accent-bright"
             />
             로그인 유지
           </label>
           <Link
             href="/login"
-            className="font-bold underline decoration-[#ff6b35] decoration-2 underline-offset-4"
+            className="font-bold underline decoration-accent-bright decoration-2 underline-offset-4"
           >
             비밀번호 찾기
           </Link>
@@ -56,11 +56,11 @@ export default function LoginPage() {
         </button>
       </form>
 
-      <p className="mt-7 border-t-2 border-dashed border-[#d8d5ca] pt-5 text-center font-sans text-sm text-[#6b6b63]">
+      <p className="mt-7 border-t-2 border-dashed border-line-subtle pt-5 text-center font-sans text-sm text-content-muted">
         아직 계정이 없나요?{" "}
         <Link
           href="/signup"
-          className="font-bold text-black underline decoration-[#ff6b35] decoration-2 underline-offset-4"
+          className="font-bold text-content underline decoration-accent-bright decoration-2 underline-offset-4"
         >
           회원가입
         </Link>

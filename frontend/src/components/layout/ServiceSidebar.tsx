@@ -11,13 +11,13 @@ type NavigationItem = {
 };
 
 const navigationItems: NavigationItem[] = [
-  {
-    href: "/",
-    label: "홈",
-    icon: (
-      <path d="M3 10.5 12 3l9 7.5V21a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1V10.5Z" />
-    ),
-  },
+  // {
+  //   href: "/",
+  //   label: "홈",
+  //   icon: (
+  //     <path d="M3 10.5 12 3l9 7.5V21a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1V10.5Z" />
+  //   ),
+  // },
   {
     href: "/dashboard",
     label: "대시보드",
@@ -61,26 +61,26 @@ export function ServiceSidebar({
 
   return (
     <aside
-      className={`fixed inset-y-0 left-0 z-30 flex w-64 flex-col border-r-2 border-black bg-[#f4f3ef] transition-[width,transform] duration-200 ${
+      className={`fixed inset-y-0 left-0 z-30 flex w-64 flex-col border-r-2 border-line bg-surface-subtle transition-[width,transform] duration-200 ${
         isMobileOpen ? "translate-x-0" : "-translate-x-full"
       } ${isCollapsed ? "lg:w-20" : "lg:w-64"} lg:translate-x-0`}
     >
       <div
-        className={`flex h-20 items-center border-b-2 border-black ${
+        className={`flex h-20 items-center border-b-2 border-line ${
           isCollapsed ? "justify-center px-3" : "justify-between px-5"
         }`}
       >
         <Link
-          href="/"
+          href="/dashboard"
           onClick={onNavigate}
           className="group flex items-center gap-3 overflow-hidden font-mono font-black tracking-[-0.06em]"
           aria-label="Syncly 홈"
         >
-          <span className="grid size-8 grid-cols-2 gap-0.5 border-2 border-black bg-white p-1 shadow-[3px_3px_0_#111] transition-transform group-hover:-translate-y-0.5">
-            <span className="bg-[#ff6b35]" />
-            <span className="bg-black" />
-            <span className="bg-black" />
-            <span className="bg-[#ffcf33]" />
+          <span className="grid size-8 grid-cols-2 gap-0.5 border-2 border-line bg-surface p-1 shadow-[3px_3px_0_var(--theme-line)] transition-transform group-hover:-translate-y-0.5">
+            <span className="bg-accent-bright" />
+            <span className="bg-line" />
+            <span className="bg-line" />
+            <span className="bg-highlight" />
           </span>
           <span className={isCollapsed ? "hidden" : "text-lg"}>SYNCLY</span>
         </Link>
@@ -88,7 +88,7 @@ export function ServiceSidebar({
           type="button"
           aria-label="사이드바 닫기"
           onClick={onMobileToggle}
-          className="grid size-9 place-items-center border-2 border-black bg-[#ffcf33] lg:hidden"
+          className="grid size-9 place-items-center border-2 border-line bg-highlight lg:hidden"
         >
           <CloseIcon />
         </button>
@@ -118,8 +118,8 @@ export function ServiceSidebar({
                       : "gap-3 px-3"
                   } ${
                     isActive
-                      ? "border-black bg-black text-white shadow-[4px_4px_0_#ff6b35]"
-                      : "border-transparent hover:border-black hover:bg-white"
+                      ? "border-line bg-line text-on-strong shadow-[4px_4px_0_var(--theme-accent-bright)]"
+                      : "border-transparent hover:border-line hover:bg-surface"
                   }`}
                 >
                   <svg
@@ -145,16 +145,16 @@ export function ServiceSidebar({
       </nav>
 
       <div
-        className={`m-4 mt-auto border-2 border-black bg-white p-4 font-mono shadow-[4px_4px_0_#111] ${
+        className={`m-4 mt-auto border-2 border-line bg-surface p-4 font-mono shadow-[4px_4px_0_var(--theme-line)] ${
           isCollapsed ? "lg:hidden" : ""
         }`}
       >
         <div className="mb-3 flex items-center justify-between">
           <span className="text-xs font-black">WORKSPACE</span>
-          <span className="size-2.5 rounded-full bg-[#50b848]" />
+          <span className="size-2.5 rounded-full bg-success" />
         </div>
         <p className="truncate text-sm font-black">SSAFY TEAM</p>
-        <p className="mt-1 text-[11px] text-[#77746b]">4 services connected</p>
+        <p className="mt-1 text-[11px] text-content-subtle">4 services connected</p>
       </div>
 
       <button
@@ -162,7 +162,7 @@ export function ServiceSidebar({
         aria-label={isCollapsed ? "사이드바 펼치기" : "사이드바 접기"}
         aria-expanded={!isCollapsed}
         onClick={onCollapseToggle}
-        className="absolute -right-4 top-24 hidden size-8 place-items-center border-2 border-black bg-[#ffcf33] shadow-[2px_2px_0_#111] transition-transform active:translate-x-0.5 active:translate-y-0.5 active:shadow-none lg:grid"
+        className="absolute -right-4 top-24 hidden size-8 place-items-center border-2 border-line bg-highlight shadow-[2px_2px_0_var(--theme-line)] transition-transform active:translate-x-0.5 active:translate-y-0.5 active:shadow-none lg:grid"
       >
         <ChevronIcon pointsLeft={!isCollapsed} />
       </button>

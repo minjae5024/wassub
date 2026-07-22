@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { ThemeProvider } from "@/features/settings/theme/ThemeProvider";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -17,6 +18,15 @@ export const metadata: Metadata = {
   description: "SSAFY 협업 도구 통합 대시보드",
 };
 
+const themeBootstrapScript = `
+  try {
+    var savedTheme = localStorage.getItem("syncly.ui.theme");
+    document.documentElement.dataset.theme = savedTheme === "midnight" ? "midnight" : "paper";
+  } catch (_) {
+    document.documentElement.dataset.theme = "paper";
+  }
+`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -25,9 +35,16 @@ export default function RootLayout({
   return (
     <html
       lang="ko"
+      data-theme="paper"
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeBootstrapScript }} />
+      </head>
+      <body className="min-h-full flex flex-col">
+        <ThemeProvider>{children}</ThemeProvider>
+      </body>
     </html>
   );
 }
