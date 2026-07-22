@@ -1,0 +1,37 @@
+pipeline {
+    agent any
+
+    stages {
+        stage('Create Network') {
+            steps {
+                // docker CLI가 있으면 사용하고, 없으면 curl을 통해 소켓 API로 네트워크 생성
+                sh '''
+                    if command -v docker >/dev/null 2>&1; then
+                        docker network create global-net || true
+                    else
+                        curl --unix-socket /var/run/docker.sock -X POST \
+                          -H "Content-Type: application/json" \
+                          -d '{"Name": "global-net"}' \
+                          http://localhost/networks/create || true
+                    fi
+                '''
+            }
+        }
+
+        stage('Deploy Infra (DB & Redis)') {
+            steps {
+                // 배포 전 이름 충돌 방지를 위해 기존 컨테이너 강제 제거 시도
+                sh '''
+                    if command -v docker >/dev/null 2>&1; then
+                        docker rm -f ssafy-redis ssafy-postgres || true
+                    else
+                        curl --unix-socket /var/run/docker.sock -X DELETE http://localhost/containers/ssafy-redis?force=true || true
+                        curl --unix-socket /var/run/docker.sock -X DELETE http://localhost/containers/ssafy-postgres?force=true || true
+                    fi
+                '''
+                // Git에서 체크아웃된 infra/docker-compose.infra.yml 실행
+                sh 'docker-compose -p project-infra -f infra/docker-compose.infra.yml up -d'
+            }
+        }
+    }
+}
