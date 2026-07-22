@@ -1,7 +1,6 @@
-FROM eclipse-temurin:17-jdk-alpine
+FROM eclipse-temurin:21-jdk-alpine
 
-# plain.jar 제외 패턴 지정
-ARG JAR_FILE=build/libs/*[!plain].jar
+ARG JAR_FILE=build/libs/*.jar
 
 COPY ${JAR_FILE} app.jar
 

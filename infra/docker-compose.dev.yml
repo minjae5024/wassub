@@ -3,6 +3,7 @@ version: '3.8'
 
 services:
   backend:
+    image: project-dev-backend:latest
     build:
       context: ../backend
       dockerfile: Dockerfile
@@ -11,6 +12,15 @@ services:
       - "8081:8080"
     environment:
       - SPRING_PROFILES_ACTIVE=dev
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - POSTGRES_HOST=ssafy-postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_DB=ssafydb?currentSchema=ssafydb_dev
+      - POSTGRES_USER=ssafy
+      - POSTGRES_PASSWORD=dev_password123!
+      - REDIS_HOST=ssafy-redis
+      - REDIS_PORT=6379
+      - JWT_SECRET=${JWT_SECRET:-dev_secret_key_for_jwt_token_validation_32_bytes_long}
     networks:
       - global-net
     healthcheck:
@@ -21,11 +31,12 @@ services:
       start_period: 20s
 
   frontend:
+    image: project-dev-frontend:latest
     build:
       context: ../frontend
       dockerfile: Dockerfile
     #container_name: ssafy-fe-dev
-    command: npm run dev
+    #command: npm run dev
     ports:
       - "3000:3000"
     networks:
