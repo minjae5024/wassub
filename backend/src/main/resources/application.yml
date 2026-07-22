@@ -3,11 +3,25 @@ spring:
     import: "optional:file:.env[.properties]"
   application:
     name: backend
-
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:backend}
+    username: ${POSTGRES_USER:backend}
+    password: ${POSTGRES_PASSWORD:change-me-local}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: true
+    open-in-view: false
   data:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+  sql:
+    init:
+      mode: never   # ponytail: validate 모드이므로 앱이 스키마 생성 안 함. DB는 수동/컨테이너 init에 맡김.
 
 server:
   port: 8080
@@ -26,6 +40,7 @@ logging:
 
 app:
   jwt:
+    secret: ${JWT_SECRET}   # 최소 32바이트, 환경변수 필수
     access-token-expiration: 3600
     refresh-token-expiration: 1209600
   integration:

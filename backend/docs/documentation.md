@@ -20,8 +20,8 @@ docs/
 ├── ERD.md
 ├── TROUBLESHOOTING.md
 └── adr/
-    ├── 0001-initial-project-baseline.md
-    └── 0002-...
+    ├── 0001-authentication-and-oauth-state.md
+    └── 0002-refresh-token-redis-storage.md
 ```
 
 ## 문서별 역할

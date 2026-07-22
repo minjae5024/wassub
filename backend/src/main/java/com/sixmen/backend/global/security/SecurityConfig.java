@@ -7,6 +7,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 /**
  * Spring Security 설정 (필터 체인 조립만 담당).
@@ -15,8 +16,7 @@ import org.springframework.security.web.SecurityFilterChain;
  * {@link JsonAccessDeniedHandler}가 각각 담당한다.
  *
  * <p>MVP 단계에서는 세션을 끄지 않는다(ADR-0001). OAuth2 연동 흐름 동안만 세션이 필요하므로
- * {@link SessionCreationPolicy#IF_REQUIRED}를 유지한다. API 인가는 JWT로 판단하며, JWT 필터는
- * 별도 작업에서 추가한다.
+ * {@link SessionCreationPolicy#IF_REQUIRED}를 유지한다. API 인가는 JWT로 판단한다.
  */
 @Configuration
 @EnableWebSecurity
@@ -25,6 +25,7 @@ public class SecurityConfig {
 
     private final JsonAuthenticationEntryPoint authenticationEntryPoint;
     private final JsonAccessDeniedHandler accessDeniedHandler;
+    private final JwtAuthenticationFilter jwtAuthenticationFilter;
 
     private static final String[] PUBLIC_PATHS = {
             "/health",
@@ -34,7 +35,8 @@ public class SecurityConfig {
             "/swagger-ui.html",
             "/v3/api-docs/**",
             "/h2-console/**",
-            "/auth/**"
+            "/auth/login",
+            "/auth/refresh"
     };
 
     @Bean
@@ -46,6 +48,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(PUBLIC_PATHS).permitAll()
                         .anyRequest().authenticated())
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(authenticationEntryPoint)
                         .accessDeniedHandler(accessDeniedHandler));

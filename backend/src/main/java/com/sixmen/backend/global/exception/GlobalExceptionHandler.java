@@ -5,6 +5,8 @@ import com.sixmen.backend.global.response.ErrorResponse.FieldError;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.QueryTimeoutException;
+import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.BindException;
@@ -65,6 +67,41 @@ public class GlobalExceptionHandler {
         String message = "필수 요청 파라미터가 누락되었습니다.";
         log.warn("Missing param: name={}, path={}", ex.getParameterName(), request.getRequestURI());
         ErrorResponse body = ErrorResponse.of(status, message, request.getRequestURI());
+        return ResponseEntity.status(status).body(body);
+    }
+
+    @ExceptionHandler(InvalidCredentialsException.class)
+    public ResponseEntity<ErrorResponse> handleInvalidCredentials(
+            InvalidCredentialsException ex, HttpServletRequest request
+    ) {
+        return unauthorized(ex, "Invalid credentials", request);
+    }
+
+    @ExceptionHandler(InvalidTokenException.class)
+    public ResponseEntity<ErrorResponse> handleInvalidToken(
+            InvalidTokenException ex, HttpServletRequest request
+    ) {
+        return unauthorized(ex, "Invalid token", request);
+    }
+
+    /**
+     * 401 인증 예외 공통 처리. 응답 본문에는 예외의 message를, 로그에는 분류용 label을 사용한다.
+     */
+    private ResponseEntity<ErrorResponse> unauthorized(
+            RuntimeException ex, String label, HttpServletRequest request
+    ) {
+        HttpStatus status = HttpStatus.UNAUTHORIZED;
+        log.warn("{}: path={}", label, request.getRequestURI());
+        ErrorResponse body = ErrorResponse.of(status, ex.getMessage(), request.getRequestURI());
+        return ResponseEntity.status(status).body(body);
+    }
+
+    @ExceptionHandler({RedisConnectionFailureException.class, QueryTimeoutException.class})
+    public ResponseEntity<ErrorResponse> handleRedisFailure(HttpServletRequest request) {
+        HttpStatus status = HttpStatus.SERVICE_UNAVAILABLE;
+        log.error("Redis connection failure: path={}", request.getRequestURI());
+        ErrorResponse body = ErrorResponse.of(
+                status, "일시적인 서비스 장애입니다.", request.getRequestURI());
         return ResponseEntity.status(status).body(body);
     }
 
