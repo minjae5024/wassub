@@ -2,6 +2,24 @@ pipeline {
     agent any
 
     stages {
+        stage('Prepare Env') {
+            steps {
+                script {
+                    try {
+                        withCredentials([file(credentialsId: 'infra-env-file', variable: 'ENV_FILE')]) {
+                            sh 'cp $ENV_FILE infra/.env'
+                        }
+                    } catch (Exception e) {
+                        echo "⚠️ Jenkins Credentials (infra-env-file) 로드에 실패했습니다: ${e.getMessage()}"
+                        if (!fileExists('infra/.env')) {
+                            echo "ℹ️ 템플릿(infra/.env.template)을 복사하여 기본값으로 대체합니다."
+                            sh 'cp infra/.env.template infra/.env || true'
+                        }
+                    }
+                }
+            }
+        }
+
         stage('Create Network') {
             steps {
                 // docker CLI가 있으면 사용하고, 없으면 curl을 통해 소켓 API로 네트워크 생성
@@ -30,7 +48,7 @@ pipeline {
                     fi
                 '''
                 // Git에서 체크아웃된 infra/docker-compose.infra.yml 실행
-                sh 'docker-compose -p project-infra -f infra/docker-compose.infra.yml up -d'
+                sh 'docker-compose --env-file infra/.env -p project-infra -f infra/docker-compose.infra.yml up -d'
             }
         }
     }

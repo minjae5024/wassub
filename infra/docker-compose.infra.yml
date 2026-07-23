@@ -6,9 +6,9 @@ services:
     container_name: ssafy-postgres
     restart: always
     environment:
-      POSTGRES_DB: ssafydb
-      POSTGRES_USER: ssafy
-      POSTGRES_PASSWORD: dev_password123!
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     # ports 설정(외부 노출)을 아예 제거! EC2 밖에서는 접근 불가
     volumes:
       - postgres_data:/var/lib/postgresql/data

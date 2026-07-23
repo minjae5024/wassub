@@ -9,18 +9,18 @@ services:
     #container_name: ssafy-be-prod
     restart: always
     ports:
-      - "8082:8080"
+      - "127.0.0.1:${PROD_BACKEND_PORT}:8080"
     environment:
       - SPRING_PROFILES_ACTIVE=prod
-      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
-      - POSTGRES_HOST=ssafy-postgres
-      - POSTGRES_PORT=5432
-      - POSTGRES_DB=ssafydb?currentSchema=ssafydb_prod
-      - POSTGRES_USER=ssafy
-      - POSTGRES_PASSWORD=dev_password123!
-      - REDIS_HOST=ssafy-redis
-      - REDIS_PORT=6379
-      - JWT_SECRET=${JWT_SECRET:-prod_secret_key_for_jwt_token_validation_32_bytes_long}
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=${PROD_DDL_AUTO:-create}
+      - POSTGRES_HOST=${POSTGRES_HOST}
+      - POSTGRES_PORT=${POSTGRES_PORT}
+      - POSTGRES_DB=${POSTGRES_DB}?currentSchema=ssafydb_prod
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - REDIS_HOST=${REDIS_HOST}
+      - REDIS_PORT=${REDIS_PORT}
+      - JWT_SECRET=${JWT_SECRET}
     networks:
       - global-net
     healthcheck:
@@ -38,7 +38,7 @@ services:
     #container_name: ssafy-fe-prod
     restart: always
     ports:
-      - "3001:3000"
+      - "127.0.0.1:${PROD_FRONTEND_PORT}:3000"
     networks:
       - global-net
     healthcheck:

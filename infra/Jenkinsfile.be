@@ -3,6 +3,24 @@ pipeline {
     agent any
 
     stages {
+        stage('Prepare Env') {
+            steps {
+                script {
+                    try {
+                        withCredentials([file(credentialsId: 'infra-env-file', variable: 'ENV_FILE')]) {
+                            sh 'cp $ENV_FILE infra/.env'
+                        }
+                    } catch (Exception e) {
+                        echo "⚠️ Jenkins Credentials (infra-env-file) 로드에 실패했습니다: ${e.getMessage()}"
+                        if (!fileExists('infra/.env')) {
+                            echo "ℹ️ 템플릿(infra/.env.template)을 복사하여 기본값으로 대체합니다."
+                            sh 'cp infra/.env.template infra/.env || true'
+                        }
+                    }
+                }
+            }
+        }
+
         // 0. 백엔드/인프라 변경 사항 체크
         stage('Check Changes') {
             steps {
@@ -66,7 +84,7 @@ pipeline {
                         project = "project-main"
                         file = "infra/docker-compose.prod.yml"
                     } 
-                    else if (branch.contains('develop') || branch.contains('dev') || branch.contains('jenkins')) {
+                    else if (branch.contains('develop') || branch.contains('dev') || branch.contains('jenkins') || branch.contains('config')) {
                         echo "🛠️ [DEV] 개발/테스트 브랜치 백엔드 배포"
                         project = "project-dev"
                         file = "infra/docker-compose.dev.yml"
@@ -74,7 +92,7 @@ pipeline {
 
                     if (project) {
                         sh "docker build -t ${project}-backend:latest backend"
-                        sh "docker-compose -p ${project} -f ${file} up -d backend"
+                        sh "docker-compose --env-file infra/.env -p ${project} -f ${file} up -d backend"
                         sh 'curl --unix-socket /var/run/docker.sock -X POST http://localhost/images/prune || true'
                         
                         // 헬스체크 검증 단계 추가
@@ -82,7 +100,7 @@ pipeline {
                         sh """
                         i=1
                         while [ \$i -le 30 ]; do
-                            status_line=\$(docker-compose -p ${project} -f ${file} ps -a backend | grep -v -E "Name|NAME|---" | head -n 1 || echo "")
+                            status_line=\$(docker-compose --env-file infra/.env -p ${project} -f ${file} ps -a backend | grep -v -E "Name|NAME|---" | head -n 1 || echo "")
                             if [ -z "\$status_line" ]; then
                                 echo "❌ 백엔드 컨테이너 상태를 확인할 수 없습니다."
                                 exit 1
@@ -91,6 +109,9 @@ pipeline {
                             if ! echo "\$status_line" | grep -E -q "Up|running"; then
                                 echo "❌ 백엔드 컨테이너가 실행 중이 아닙니다 (즉시 종료/크래시 발생)."
                                 echo "상태 상세: \$status_line"
+                                echo "===== 백엔드 컨테이너 에러 로그 출력 ====="
+                                docker-compose --env-file infra/.env -p ${project} -f ${file} logs --tail=100 backend
+                                echo "========================================="
                                 exit 1
                             fi
 
@@ -103,6 +124,9 @@ pipeline {
                             sleep 5
                         done
                         echo "❌ 헬스체크 시간 초과로 실패 처리합니다."
+                        echo "===== 백엔드 컨테이너 타임아웃 로그 출력 ====="
+                        docker-compose --env-file infra/.env -p ${project} -f ${file} logs --tail=100 backend
+                        echo "============================================="
                         exit 1
                         """
                     }
