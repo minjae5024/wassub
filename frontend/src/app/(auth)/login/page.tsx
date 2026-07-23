@@ -1,9 +1,6 @@
 import Link from "next/link";
-import {
-  AuthField,
-  AuthShell,
-  submitButtonClassName,
-} from "@/features/auth/components/AuthShell";
+import { AuthShell } from "@/features/auth/components/AuthShell";
+import { LoginForm } from "@/features/auth/components/LoginForm";
 
 export default function LoginPage() {
   return (
@@ -20,41 +17,7 @@ export default function LoginPage() {
         </p>
       </div>
 
-      <form className="space-y-5">
-        <AuthField
-          id="email"
-          label="이메일"
-          type="email"
-          placeholder="name@example.com"
-          autoComplete="email"
-        />
-        <AuthField
-          id="password"
-          label="비밀번호"
-          type="password"
-          placeholder="비밀번호를 입력하세요"
-          autoComplete="current-password"
-        />
-        <div className="flex items-center justify-between gap-4 font-sans text-sm">
-          <label className="flex cursor-pointer items-center gap-2">
-            <input
-              type="checkbox"
-              name="remember"
-              className="size-4 accent-accent-bright"
-            />
-            로그인 유지
-          </label>
-          <Link
-            href="/login"
-            className="font-bold underline decoration-accent-bright decoration-2 underline-offset-4"
-          >
-            비밀번호 찾기
-          </Link>
-        </div>
-        <button type="submit" className={submitButtonClassName}>
-          로그인 →
-        </button>
-      </form>
+      <LoginForm />
 
       <p className="mt-7 border-t-2 border-dashed border-line-subtle pt-5 text-center font-sans text-sm text-content-muted">
         아직 계정이 없나요?{" "}

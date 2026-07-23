@@ -55,6 +55,13 @@ pnpm dev
 
 브라우저에서 [http://localhost:3000](http://localhost:3000)을 엽니다.
 
+백엔드 API 주소를 변경하려면 로컬 `.env` 파일에 다음 환경 변수를 설정합니다.
+설정하지 않으면 `http://localhost:8080`을 사용합니다.
+
+```dotenv
+NEXT_PUBLIC_API_BASE_URL=http://localhost:8080
+```
+
 ## 주요 명령
 
 ```powershell
