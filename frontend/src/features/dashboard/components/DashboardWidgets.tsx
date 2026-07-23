@@ -17,8 +17,15 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useEffect, useState, type ReactNode } from "react";
+import { MeetingTemplateMenu } from "@/features/notion/components/MeetingTemplateMenu";
 
 const STORAGE_KEY = "syncly.dashboard.widget-order";
+
+const notionMeetingTemplates = [
+  { id: "daily-scrum", name: "데일리 스크럼" },
+  { id: "sprint-planning", name: "스프린트 계획 회의" },
+  { id: "retrospective", name: "스프린트 회고" },
+] as const;
 
 const widgets = [
   {
@@ -357,7 +364,10 @@ function ExpandedWidget({
           </section>
         </div>
 
-        <footer className="flex justify-end border-t-2 border-line pt-5">
+        <footer className="flex flex-wrap justify-end gap-3 border-t-2 border-line pt-5">
+          {widget.id === "notion" ? (
+            <MeetingTemplateMenu templates={notionMeetingTemplates} />
+          ) : null}
           {/* TODO(S15P11A502-68): 서비스별 연동 페이지가 확정되면 이동 동작을 연결한다. */}
           <button
             type="button"
