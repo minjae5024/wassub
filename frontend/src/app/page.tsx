@@ -28,7 +28,7 @@ export default function HomePage() {
         </div>
 
         <h1 className="text-5xl font-black tracking-[-0.08em] sm:text-6xl">
-          SYNCLY
+          WASSUB
         </h1>
         <p className="mt-3 font-sans text-sm font-bold tracking-[0.08em] text-content-subtle">
           SSAFY 협업 도구 통합 대시보드

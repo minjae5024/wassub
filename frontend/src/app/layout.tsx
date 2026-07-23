@@ -14,13 +14,19 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Syncly",
-  description: "SSAFY 협업 도구 통합 대시보드",
+  title: "WASSUB",
+  description: "WASSUB - SSAFY 협업 도구 통합 대시보드",
 };
 
 const themeBootstrapScript = `
   try {
-    var savedTheme = localStorage.getItem("syncly.ui.theme");
+    var savedTheme = localStorage.getItem("wassub.ui.theme");
+    if (savedTheme === null) {
+      savedTheme = localStorage.getItem("syncly.ui.theme");
+      if (savedTheme !== null) {
+        localStorage.setItem("wassub.ui.theme", savedTheme);
+      }
+    }
     document.documentElement.dataset.theme = savedTheme === "midnight" ? "midnight" : "paper";
   } catch (_) {
     document.documentElement.dataset.theme = "paper";
