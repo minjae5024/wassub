@@ -1,14 +1,21 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { ServiceSidebar } from "./ServiceSidebar";
 
 export function ServiceShell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const isDashboard = pathname === "/dashboard";
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
 
   return (
-    <div className="min-h-screen bg-canvas text-content">
+    <div
+      className={`bg-canvas text-content ${
+        isDashboard ? "fixed inset-0" : "min-h-screen"
+      }`}
+    >
       <ServiceSidebar
         isCollapsed={isCollapsed}
         isMobileOpen={isMobileOpen}
@@ -33,9 +40,9 @@ export function ServiceShell({ children }: { children: ReactNode }) {
         }`}
       />
       <div
-        className={`relative min-h-screen transition-[padding] duration-200 ${
-          isCollapsed ? "lg:pl-20" : "lg:pl-64"
-        }`}
+        className={`relative transition-[padding] duration-200 ${
+          isDashboard ? "h-full" : "min-h-screen"
+        } ${isCollapsed ? "lg:pl-20" : "lg:pl-64"}`}
       >
         <header className="flex h-16 items-center border-b-2 border-line bg-surface-subtle px-5 lg:hidden">
           <button
@@ -49,7 +56,11 @@ export function ServiceShell({ children }: { children: ReactNode }) {
           </button>
           <span className="ml-4 font-mono text-sm font-black">WORKSPACE</span>
         </header>
-        <div className="mx-auto w-full max-w-7xl px-5 py-8 sm:px-8 lg:px-10 lg:py-10">
+        <div
+          className={`mx-auto w-full max-w-7xl px-5 py-8 sm:px-8 lg:px-10 lg:py-10 ${
+            isDashboard ? "h-[calc(100dvh-4rem)] lg:h-dvh" : ""
+          }`}
+        >
           {children}
         </div>
       </div>

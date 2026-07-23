@@ -17,7 +17,7 @@ export default async function DashboardPage({
   const connectedCount = connected === "0" ? 0 : 4;
 
   return (
-    <main>
+    <main className="flex h-full min-h-0 flex-col">
       <p className="font-mono text-xs font-black uppercase tracking-[0.2em] text-accent">
         Dashboard / 02
       </p>
