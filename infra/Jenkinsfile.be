@@ -33,7 +33,7 @@ pipeline {
                     }
 
                     def changedFiles = sh(
-                        script: 'git diff-tree --no-commit-id --name-only -r HEAD',
+                        script: 'git diff-tree --no-commit-id --name-only -r -m HEAD',
                         returnStdout: true
                     ).trim()
 
@@ -55,7 +55,7 @@ pipeline {
         stage('Backend Build') {
             when {
                 expression {
-                    return sh(script: "git diff-tree --no-commit-id --name-only -r HEAD | grep -q '^backend/'", returnStatus: true) == 0
+                    return sh(script: "git diff-tree --no-commit-id --name-only -r -m HEAD | grep -q '^backend/'", returnStatus: true) == 0
                 }
             }
             steps {
@@ -70,7 +70,7 @@ pipeline {
         stage('Deploy') {
             when {
                 expression {
-                    return sh(script: "git diff-tree --no-commit-id --name-only -r HEAD | grep -E -q '^(backend/|infra/)'", returnStatus: true) == 0
+                    return sh(script: "git diff-tree --no-commit-id --name-only -r -m HEAD | grep -E -q '^(backend/|infra/)'", returnStatus: true) == 0
                 }
             }
             steps {

@@ -35,6 +35,8 @@ services:
     build:
       context: ../frontend
       dockerfile: Dockerfile
+    environment:
+      - HOSTNAME=0.0.0.0
     #container_name: ssafy-fe-dev
     #command: npm run dev
     ports:
@@ -42,7 +44,7 @@ services:
     networks:
       - global-net
     healthcheck:
-      test: ["CMD-SHELL", "nc -z localhost 3000 || exit 1"]
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:3000/ || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 3
