@@ -16,10 +16,19 @@ import {
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
+import { readVisibleWidgetIds } from "@/features/dashboard/widget-preferences";
+import {
+  DASHBOARD_WIDGET_BY_ID,
+  DEFAULT_WIDGET_ORDER,
+  type DashboardWidget,
+  type DashboardWidgetId,
+} from "@/features/dashboard/widgets";
 import { MeetingTemplateMenu } from "@/features/notion/components/MeetingTemplateMenu";
 
-const STORAGE_KEY = "syncly.dashboard.widget-order";
+const STORAGE_KEY = "wassub.dashboard.widget-order";
+const LEGACY_STORAGE_KEY = "syncly.dashboard.widget-order";
 
 const notionMeetingTemplates = [
   { id: "daily-scrum", name: "데일리 스크럼" },
@@ -27,98 +36,13 @@ const notionMeetingTemplates = [
   { id: "retrospective", name: "스프린트 회고" },
 ] as const;
 
-const widgets = [
-  {
-    id: "jira",
-    name: "Jira",
-    eyebrow: "SPRINT",
-    accent: "#2684ff",
-    summary: "진행 중인 이슈",
-    value: "12",
-    detail: "이번 스프린트 · 완료 8개",
-    metrics: [
-      { label: "완료", value: "8" },
-      { label: "진행 중", value: "12" },
-      { label: "검토 대기", value: "5" },
-    ],
-    activities: [
-      "로그인 화면 API 연동 · 진행 중",
-      "대시보드 테마 설정 · 완료",
-      "사용자 알림 정책 정리 · 검토 대기",
-    ],
-  },
-  {
-    id: "gitlab",
-    name: "GitLab",
-    eyebrow: "REPOSITORY",
-    accent: "#fc6d26",
-    summary: "열린 Merge Request",
-    value: "4",
-    detail: "오늘 새 커밋 7개",
-    metrics: [
-      { label: "열린 MR", value: "4" },
-      { label: "리뷰 대기", value: "2" },
-      { label: "오늘 커밋", value: "7" },
-    ],
-    activities: [
-      "feature/theme-settings · 파이프라인 통과",
-      "feature/dashboard-widget · 리뷰 대기",
-      "develop · 12분 전 업데이트",
-    ],
-  },
-  {
-    id: "notion",
-    name: "Notion",
-    eyebrow: "DOCUMENTS",
-    accent: "#111111",
-    summary: "최근 업데이트",
-    value: "6",
-    detail: "회의록 외 5개 문서",
-    metrics: [
-      { label: "최근 업데이트", value: "6" },
-      { label: "공유 문서", value: "18" },
-      { label: "이번 주 작성", value: "4" },
-    ],
-    activities: [
-      "7월 4주차 스크럼 회의록",
-      "통합 대시보드 화면 정책",
-      "외부 서비스 연동 체크리스트",
-    ],
-  },
-  {
-    id: "mattermost",
-    name: "Mattermost",
-    eyebrow: "MESSAGES",
-    accent: "#0058cc",
-    summary: "읽지 않은 멘션",
-    value: "3",
-    detail: "팀 공지 1건",
-    metrics: [
-      { label: "읽지 않은 멘션", value: "3" },
-      { label: "팀 공지", value: "1" },
-      { label: "활성 채널", value: "8" },
-    ],
-    activities: [
-      "town-square · 프로젝트 일정 공지",
-      "frontend · 위젯 상세 화면 논의",
-      "random · 오늘의 팀 소식",
-    ],
-  },
-] as const;
-
-type WidgetId = (typeof widgets)[number]["id"];
-type Widget = (typeof widgets)[number];
-
-const defaultOrder: WidgetId[] = widgets.map((widget) => widget.id);
-const widgetById = new Map<WidgetId, Widget>(
-  widgets.map((widget) => [widget.id, widget]),
-);
-
 export function DashboardWidgets() {
-  const [order, setOrder] = useState<WidgetId[]>(defaultOrder);
-  const [expandedWidgetId, setExpandedWidgetId] = useState<WidgetId | null>(
-    null,
-  );
+  const [order, setOrder] =
+    useState<DashboardWidgetId[]>(DEFAULT_WIDGET_ORDER);
+  const [visibleWidgetIds, setVisibleWidgetIds] =
+    useState<DashboardWidgetId[]>(DEFAULT_WIDGET_ORDER);
+  const [expandedWidgetId, setExpandedWidgetId] =
+    useState<DashboardWidgetId | null>(null);
   const sensors = useSensors(
     useSensor(MouseSensor, {
       activationConstraint: { distance: 6 },
@@ -135,6 +59,8 @@ export function DashboardWidgets() {
       if (savedOrder) {
         setOrder(savedOrder);
       }
+
+      setVisibleWidgetIds(readVisibleWidgetIds());
     });
 
     return () => window.cancelAnimationFrame(frameId);
@@ -159,17 +85,30 @@ export function DashboardWidgets() {
     }
 
     setOrder((currentOrder) => {
-      const oldIndex = currentOrder.indexOf(active.id as WidgetId);
-      const newIndex = currentOrder.indexOf(over.id as WidgetId);
+      const visibleOrder = currentOrder.filter((id) =>
+        visibleWidgetIds.includes(id),
+      );
+      const oldIndex = visibleOrder.indexOf(active.id as DashboardWidgetId);
+      const newIndex = visibleOrder.indexOf(over.id as DashboardWidgetId);
 
       if (oldIndex === -1 || newIndex === -1) {
         return currentOrder;
       }
 
-      const nextOrder = arrayMove(currentOrder, oldIndex, newIndex);
+      const nextVisibleOrder = arrayMove(visibleOrder, oldIndex, newIndex);
+      let visibleIndex = 0;
+      const nextOrder = currentOrder.map((id) =>
+        visibleWidgetIds.includes(id) ? nextVisibleOrder[visibleIndex++] : id,
+      );
       saveOrder(nextOrder);
       return nextOrder;
     });
+  }
+
+  const visibleOrder = order.filter((id) => visibleWidgetIds.includes(id));
+
+  if (visibleOrder.length === 0) {
+    return <NoVisibleWidgets />;
   }
 
   return (
@@ -179,13 +118,15 @@ export function DashboardWidgets() {
       collisionDetection={closestCenter}
       onDragEnd={handleDragEnd}
     >
-      <SortableContext items={order} strategy={rectSortingStrategy}>
+      <SortableContext items={visibleOrder} strategy={rectSortingStrategy}>
         <section
           aria-label="서비스 위젯"
-          className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-2"
+          className={`mt-8 grid grid-cols-1 gap-5 ${
+            visibleOrder.length === 1 ? "" : "md:grid-cols-2"
+          }`}
         >
-          {order.map((id) => {
-            const widget = widgetById.get(id);
+          {visibleOrder.map((id) => {
+            const widget = DASHBOARD_WIDGET_BY_ID.get(id);
             return widget ? (
               <SortableWidget
                 key={widget.id}
@@ -199,7 +140,7 @@ export function DashboardWidgets() {
 
       {expandedWidgetId ? (
         <ExpandedWidget
-          widget={widgetById.get(expandedWidgetId)!}
+          widget={DASHBOARD_WIDGET_BY_ID.get(expandedWidgetId)!}
           onClose={() => setExpandedWidgetId(null)}
         />
       ) : null}
@@ -211,7 +152,7 @@ function SortableWidget({
   widget,
   onExpand,
 }: {
-  widget: Widget;
+  widget: DashboardWidget;
   onExpand: () => void;
 }) {
   const {
@@ -285,7 +226,7 @@ function ExpandedWidget({
   widget,
   onClose,
 }: {
-  widget: Widget;
+  widget: DashboardWidget;
   onClose: () => void;
 }) {
   return (
@@ -415,28 +356,61 @@ function DragHandleIcon(): ReactNode {
   );
 }
 
-function readSavedOrder(): WidgetId[] | null {
+function NoVisibleWidgets() {
+  return (
+    <section className="mt-8 flex min-h-80 flex-col items-center justify-center border-2 border-dashed border-line bg-surface px-6 py-12 text-center shadow-[6px_6px_0_var(--theme-line)]">
+      <span
+        aria-hidden="true"
+        className="grid size-16 place-items-center border-2 border-line bg-highlight font-mono text-3xl font-black shadow-[4px_4px_0_var(--theme-line)]"
+      >
+        0
+      </span>
+      <h2 className="mt-7 font-mono text-2xl font-black tracking-[-0.04em]">
+        표시 중인 위젯이 없습니다
+      </h2>
+      <p className="mt-3 max-w-md text-sm leading-6 text-content-muted">
+        대시보드 관리에서 연동된 도구를 선택하면 위젯을 다시 표시할 수
+        있습니다.
+      </p>
+      <Link
+        href="/settings/dashboard"
+        className="mt-7 inline-flex h-12 items-center justify-center border-2 border-line bg-line px-6 font-mono text-sm font-black text-on-strong shadow-[4px_4px_0_var(--theme-accent-bright)] transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-bright active:translate-x-1 active:translate-y-1 active:shadow-none"
+      >
+        표시할 위젯 선택하기
+      </Link>
+    </section>
+  );
+}
+
+function readSavedOrder(): DashboardWidgetId[] | null {
   try {
-    const parsed: unknown = JSON.parse(
-      window.localStorage.getItem(STORAGE_KEY) ?? "null",
-    );
+    const savedValue =
+      window.localStorage.getItem(STORAGE_KEY) ??
+      window.localStorage.getItem(LEGACY_STORAGE_KEY);
+    const parsed: unknown = JSON.parse(savedValue ?? "null");
 
     if (
       !Array.isArray(parsed) ||
-      parsed.length !== defaultOrder.length ||
-      new Set(parsed).size !== defaultOrder.length ||
-      !parsed.every((id) => defaultOrder.includes(id as WidgetId))
+      parsed.length !== DEFAULT_WIDGET_ORDER.length ||
+      new Set(parsed).size !== DEFAULT_WIDGET_ORDER.length ||
+      !parsed.every((id) =>
+        DEFAULT_WIDGET_ORDER.includes(id as DashboardWidgetId),
+      )
     ) {
       return null;
     }
 
-    return parsed as WidgetId[];
+    if (window.localStorage.getItem(STORAGE_KEY) === null) {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+    }
+
+    return parsed as DashboardWidgetId[];
   } catch {
     return null;
   }
 }
 
-function saveOrder(order: WidgetId[]) {
+function saveOrder(order: DashboardWidgetId[]) {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(order));
   } catch {

@@ -1,3 +1,5 @@
+import { DashboardWidgetSettings } from "@/features/dashboard/components/DashboardWidgetSettings";
+
 export default function DashboardSettingsPage() {
   return (
     <div>
@@ -10,15 +12,7 @@ export default function DashboardSettingsPage() {
           대시보드에 표시할 정보와 화면 구성을 관리합니다.
         </p>
       </header>
-      <div className="mt-8 border-2 border-dashed border-line-subtle bg-canvas px-5 py-12 text-center">
-        <span className="inline-grid size-10 place-items-center border-2 border-line bg-highlight text-lg font-black shadow-[3px_3px_0_var(--theme-line)]">
-          +
-        </span>
-        <p className="mt-5 text-sm font-black">대시보드 설정 준비 중</p>
-        <p className="mt-2 font-sans text-xs text-content-subtle">
-          위젯 표시 여부와 화면 구성 항목이 이곳에 표시됩니다.
-        </p>
-      </div>
+      <DashboardWidgetSettings />
     </div>
   );
 }
