@@ -31,7 +31,7 @@ export function AuthShell({
         <Link
           href="/"
           className="group flex items-center gap-3 font-black tracking-[-0.06em]"
-          aria-label="Syncly 홈"
+          aria-label="WASSUB 홈"
         >
           <span className="grid size-9 grid-cols-2 gap-0.5 border-2 border-line bg-surface p-1 shadow-[3px_3px_0_var(--theme-line)] transition-transform group-hover:-translate-y-0.5">
             <span className="bg-accent-bright" />
@@ -39,7 +39,7 @@ export function AuthShell({
             <span className="bg-line" />
             <span className="bg-highlight" />
           </span>
-          <span className="text-xl">SYNCLY</span>
+          <span className="text-xl">WASSUB</span>
         </Link>
         <span className="border-2 border-accent-bright bg-canvas px-3 py-1 text-xs font-bold text-accent">
           {step}
@@ -67,15 +67,21 @@ export function AuthShell({
         </section>
 
         <section className="border-2 border-line bg-surface shadow-[8px_8px_0_var(--theme-line)]">
-          <div className="flex items-center justify-between border-b-2 border-line bg-surface-subtle px-5 py-4">
-            <div className="flex gap-2" aria-hidden="true">
-              <span className="size-2.5 rounded-full bg-accent-bright" />
-              <span className="size-2.5 rounded-full bg-highlight" />
-              <span className="size-2.5 rounded-full bg-line" />
-            </div>
-            <span className="text-xs font-bold uppercase tracking-wider">
-              Secure access
+          <div className="flex items-center gap-3 border-b-2 border-line bg-surface-subtle px-5 py-4">
+            <span
+              aria-hidden="true"
+              className="grid size-8 shrink-0 place-items-center border-2 border-line bg-accent-bright font-black text-on-strong shadow-[2px_2px_0_var(--theme-line)]"
+            >
+              ✓
             </span>
+            <div>
+              <span className="block text-xs font-black uppercase tracking-[0.14em]">
+                Secure access
+              </span>
+              <span className="mt-0.5 block font-sans text-[11px] text-content-subtle">
+                Account verification
+              </span>
+            </div>
           </div>
           <div className="p-6 sm:p-8">{children}</div>
         </section>
@@ -91,6 +97,11 @@ type AuthFieldProps = {
   placeholder: string;
   autoComplete: string;
   hint?: string;
+  error?: string;
+  minLength?: number;
+  pattern?: string;
+  onBlur?: React.FocusEventHandler<HTMLInputElement>;
+  onChange?: React.ChangeEventHandler<HTMLInputElement>;
 };
 
 export function AuthField({
@@ -100,7 +111,16 @@ export function AuthField({
   placeholder,
   autoComplete,
   hint,
+  error,
+  minLength,
+  pattern,
+  onBlur,
+  onChange,
 }: AuthFieldProps) {
+  const describedBy = [hint ? `${id}-hint` : null, error ? `${id}-error` : null]
+    .filter(Boolean)
+    .join(" ");
+
   return (
     <div>
       <label htmlFor={id} className="mb-2 block text-sm font-black">
@@ -112,13 +132,27 @@ export function AuthField({
         type={type}
         placeholder={placeholder}
         autoComplete={autoComplete}
-        aria-describedby={hint ? `${id}-hint` : undefined}
+        minLength={minLength}
+        pattern={pattern}
+        onBlur={onBlur}
+        onChange={onChange}
+        aria-describedby={describedBy || undefined}
+        aria-invalid={error ? true : undefined}
         required
-        className="h-12 w-full border-2 border-line bg-canvas px-4 font-sans text-sm outline-none transition-shadow placeholder:text-content-placeholder focus:shadow-[4px_4px_0_var(--theme-accent-bright)]"
+        className={`h-12 w-full border-2 bg-canvas px-4 font-sans text-sm outline-none transition-shadow placeholder:text-content-placeholder focus:shadow-[4px_4px_0_var(--theme-accent-bright)] ${error ? "border-red-600" : "border-line"}`}
       />
       {hint ? (
         <p id={`${id}-hint`} className="mt-2 font-sans text-xs text-content-subtle">
           {hint}
+        </p>
+      ) : null}
+      {error ? (
+        <p
+          id={`${id}-error`}
+          role="alert"
+          className="mt-2 font-sans text-xs font-bold text-red-700"
+        >
+          {error}
         </p>
       ) : null}
     </div>
