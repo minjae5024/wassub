@@ -1,4 +1,4 @@
-export const THEME_STORAGE_KEY = "syncly.ui.theme";
+export const THEME_STORAGE_KEY = "wassub.ui.theme";
 
 export const THEMES = [
   {

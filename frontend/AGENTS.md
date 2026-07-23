@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-- 프로젝트: SSAFY 협업 도구 통합 대시보드
+- 프로젝트: WASSUB
 - 목적: Jira, GitLab, Notion, Mattermost에 흩어진 팀 작업 정보를 한 화면에서 제공
 - 주요 사용자: SSAFY 교육생
 - 기술: Next.js 16, React 19, TypeScript 5, Tailwind CSS 4

@@ -84,7 +84,7 @@ export function ServiceSidebar({
           href="/dashboard"
           onClick={onNavigate}
           className="group flex items-center gap-3 overflow-hidden font-mono font-black tracking-[-0.06em]"
-          aria-label="Syncly 홈"
+          aria-label="WASSUB 홈"
         >
           <span className="grid size-8 grid-cols-2 gap-0.5 border-2 border-line bg-surface p-1 shadow-[3px_3px_0_var(--theme-line)] transition-transform group-hover:-translate-y-0.5">
             <span className="bg-accent-bright" />
@@ -92,7 +92,7 @@ export function ServiceSidebar({
             <span className="bg-line" />
             <span className="bg-highlight" />
           </span>
-          <span className={isCollapsed ? "hidden" : "text-lg"}>SYNCLY</span>
+          <span className={isCollapsed ? "hidden" : "text-lg"}>WASSUB</span>
         </Link>
         <button
           type="button"
