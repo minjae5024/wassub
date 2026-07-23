@@ -116,12 +116,13 @@ export function DashboardWidgets() {
       id="dashboard-widgets-dnd"
       sensors={sensors}
       collisionDetection={closestCenter}
+      autoScroll={false}
       onDragEnd={handleDragEnd}
     >
       <SortableContext items={visibleOrder} strategy={rectSortingStrategy}>
         <section
           aria-label="서비스 위젯"
-          className={`mt-8 grid grid-cols-1 gap-5 ${
+          className={`mt-8 grid min-h-0 flex-1 grid-cols-1 gap-5 ${
             visibleOrder.length === 1 ? "" : "md:grid-cols-2"
           }`}
         >
@@ -172,7 +173,7 @@ function SortableWidget({
         transition: isDragging ? "none" : transition,
         zIndex: isDragging ? 10 : undefined,
       }}
-      className={`relative min-h-64 border-2 border-line bg-surface p-5 shadow-[6px_6px_0_var(--theme-line)] ${
+      className={`relative min-h-0 border-2 border-line bg-surface p-5 shadow-[6px_6px_0_var(--theme-line)] ${
         isDragging
           ? "opacity-80 shadow-[10px_10px_0_var(--theme-highlight)]"
           : "transition-transform hover:-translate-y-0.5"

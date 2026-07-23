@@ -4,7 +4,7 @@ export function DashboardEmptyState() {
   return (
     <section
       aria-labelledby="dashboard-empty-title"
-      className="mt-8 flex min-h-80 flex-col items-center justify-center border-2 border-dashed border-black bg-white px-6 py-12 text-center shadow-[6px_6px_0_#111]"
+      className="mt-8 flex min-h-0 flex-1 flex-col items-center justify-center border-2 border-dashed border-black bg-white px-6 py-12 text-center shadow-[6px_6px_0_#111]"
     >
       <span
         aria-hidden="true"
