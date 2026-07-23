@@ -99,6 +99,7 @@ type AuthFieldProps = {
   hint?: string;
   error?: string;
   minLength?: number;
+  maxLength?: number;
   pattern?: string;
   onBlur?: React.FocusEventHandler<HTMLInputElement>;
   onChange?: React.ChangeEventHandler<HTMLInputElement>;
@@ -113,6 +114,7 @@ export function AuthField({
   hint,
   error,
   minLength,
+  maxLength,
   pattern,
   onBlur,
   onChange,
@@ -133,6 +135,7 @@ export function AuthField({
         placeholder={placeholder}
         autoComplete={autoComplete}
         minLength={minLength}
+        maxLength={maxLength}
         pattern={pattern}
         onBlur={onBlur}
         onChange={onChange}
