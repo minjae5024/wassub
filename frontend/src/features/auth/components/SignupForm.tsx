@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useState, type SubmitEvent as ReactSubmitEvent } from "react";
 import { ApiRequestError, type ApiFieldError } from "@/lib/api/http-client";
 import { signup } from "../api/auth-api";
 import { authTokenStore } from "../storage/auth-token-store";
@@ -83,7 +83,7 @@ export function SignupForm() {
     setErrors((current) => ({ ...current, [name]: validateField(name, form) }));
   };
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: ReactSubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     setFormError(undefined);
 

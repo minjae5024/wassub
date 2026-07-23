@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useState, type SubmitEvent as ReactSubmitEvent } from "react";
 import { ApiRequestError } from "@/lib/api/http-client";
 import { login } from "../api/auth-api";
 import { authTokenStore } from "../storage/auth-token-store";
@@ -12,7 +12,7 @@ export function LoginForm() {
   const [error, setError] = useState<string>();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: ReactSubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError(undefined);
     setIsSubmitting(true);
