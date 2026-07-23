@@ -31,6 +31,16 @@ const navigationItems: NavigationItem[] = [
     ),
   },
   {
+    href: "/guidelines",
+    label: "팀 가이드",
+    icon: (
+      <>
+        <path d="M4 4h6a3 3 0 0 1 3 3v13a3 3 0 0 0-3-3H4Z" />
+        <path d="M20 4h-6a3 3 0 0 0-3 3v13a3 3 0 0 1 3-3h6Z" />
+      </>
+    ),
+  },
+  {
     href: "/settings",
     label: "설정",
     icon: (
