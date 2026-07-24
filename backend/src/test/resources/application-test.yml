@@ -20,3 +20,19 @@ app:
     secret: test-secret-must-be-at-least-32-bytes-long-for-hs256
     access-token-expiration: 3600
     refresh-token-expiration: 1209600
+
+# 통합 테스트는 실제 Notion 자격 증명에 의존하지 않아야 한다.
+# 암호화 키는 AES-256 생성 조건을 만족하는 테스트 전용 32바이트 값이며 운영에서 재사용하지 않는다.
+integration:
+  notion:
+    api:
+      base-uri: https://api.notion.com
+    http:
+      connect-timeout: 3s
+      read-timeout: 5s
+    token-encryption:
+      key-base64: AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+    oauth:
+      client-id: test-notion-client-id
+      client-secret: test-notion-client-secret
+      cookie-encryption-key-base64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=

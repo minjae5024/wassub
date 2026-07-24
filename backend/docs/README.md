@@ -19,6 +19,7 @@
 | [ARCHITECTURE.md](ARCHITECTURE.md) | 시스템 구조와 모듈 구성 |
 | [API.md](API.md) | API 명세 (Swagger 링크 포함) |
 | [ERD.md](ERD.md) | ERD 및 테이블 설명 |
+| [notion-oauth-postman-guide.md](notion/notion-oauth-postman-guide.md) | Docker부터 JWT·Notion OAuth·연결 진단까지 수행하는 Postman 실행 가이드 |
 
 ## 협업 규칙
 
