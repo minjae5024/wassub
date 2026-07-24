@@ -51,6 +51,27 @@ pipeline {
             }
         }
 
+        /*
+        // [템플릿] 향후 Jest, Vitest 등 프론트엔드 테스트 도입 시 주석을 해제하여 사용하세요.
+        stage('Frontend Test') {
+            when {
+                expression {
+                    return sh(script: "git diff-tree --no-commit-id --name-only -r -m HEAD | grep -q '^frontend/'", returnStatus: true) == 0
+                }
+            }
+            steps {
+                dir('frontend') {
+                    sh 'pnpm test'
+                }
+            }
+            post {
+                always {
+                    junit 'frontend/junit.xml'
+                }
+            }
+        }
+        */
+
         // 1. Frontend 검증 (Lint & Type Check)
         stage('Frontend Lint & Typecheck') {
             when {
