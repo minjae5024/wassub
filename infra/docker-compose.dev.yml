@@ -21,6 +21,7 @@ services:
       - REDIS_HOST=${REDIS_HOST}
       - REDIS_PORT=${REDIS_PORT}
       - JWT_SECRET=${JWT_SECRET}
+      - SERVER_FORWARD_HEADERS_STRATEGY=framework
     networks:
       - global-net
     healthcheck:

@@ -50,8 +50,28 @@ pipeline {
                 }
             }
         }
+		
+        // 1. Backend 테스트 및 JUnit 리포트 수집
+        stage('Backend Test') {
+            when {
+                expression {
+                    return sh(script: "git diff-tree --no-commit-id --name-only -r -m HEAD | grep -q '^backend/'", returnStatus: true) == 0
+                }
+            }
+            steps {
+                dir('backend') {
+                    sh 'chmod +x ./gradlew'
+                    sh './gradlew test'
+                }
+            }
+            post {
+                always {
+                    junit 'backend/build/test-results/test/*.xml'
+                }
+            }
+        }
 
-        // 1. Backend 빌드 & 테스트
+        // 2. Backend 빌드
         stage('Backend Build') {
             when {
                 expression {
@@ -66,7 +86,7 @@ pipeline {
             }
         }
 
-        // 2. 배포 처리
+        // 3. 배포 처리
         stage('Deploy') {
             when {
                 expression {
