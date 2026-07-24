@@ -45,7 +45,7 @@ Refresh Token은 DB에 저장하지 않고 Redis에 `StringRedisTemplate`으로 
 - TTL은 `app.jwt.refresh-token-expiration` 설정값(기본 14일)이며 rotation 시 재설정된다.
 - Redis 연결 실패 또는 타임아웃은 API에서 503 Service Unavailable로 처리한다.
 
-## 향후 확장
+## 향후 확장 (이슈 #11 회원가입)
 
 - `updated_at` 컬럼 추가.
 - `role` enum化 (`USER`, `ADMIN` 등).
