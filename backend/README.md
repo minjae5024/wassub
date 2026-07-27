@@ -29,38 +29,39 @@ backend/
 │   │   └── resources/
 │   │       └── application.yml
 │   └── test/
+├── AGENTS.md
 └── docs/
     ├── README.md
     ├── project-overview.md
-    ├── project-context.md
-    ├── git-strategy.md
-    ├── commit-convention.md
-    ├── pull-request.md
-    ├── code-conventions.md
-    ├── documentation.md
+    ├── usage.md
+    ├── decisions-later.md
+    ├── ERD.md
+    ├── architecture/
+    │   └── overview.md
+    ├── conventions/
+    │   ├── code.md
+    │   ├── api.md
+    │   ├── git.md
+    │   ├── environment.md
+    │   └── documentation.md
+    ├── templates/
     └── adr/
 ```
 
 ## 실행 방법
 
-### 사전 줄비
+전체 절차(Docker Compose, 초기화, 장애 대응)는 [`docs/usage.md`](docs/usage.md) 참조.
+환경변수는 `.example.env`의 주석을 참고한다.
+
+### 사전 준비
 
 - Java 21 (JDK)
-- Redis (`REDIS_HOST`, `REDIS_PORT`로 지정 가능, 기본 `localhost:6379`)
+- Docker Desktop / Docker Compose v2 (PostgreSQL·Redis)
 
-### 환경 변수
-
-`application.yml`은 `.env` 파일을 직접 읽지 않는다. IDE나 셸에서 `.env`의 값을 **환경 변수로 등록**한 뒤 실행한다.
-
-| 변수 | 기본값 | 설명 |
-| --- | --- | --- |
-| `APP_NAME` | `backend` | 애플리케이션 이름 |
-| `SERVER_PORT` | `8080` | 서버 포트 |
-| `REDIS_HOST` | `localhost` | Redis 호스트 |
-| `REDIS_PORT` | `6379` | Redis 포트 |
-| `LOG_LEVEL` | `INFO` | `com.sixmen.backend` 패키지 로그 레벨 |
-
-> 외부 도구 토큰, OAuth Secret, JWT Secret 등 민감정보는 저장소에 커밋하지 않고 환경 변수 또는 Secret 저장소로만 주입한다.
+```bash
+cp .example.env .env
+docker compose --env-file .env -f compose.yml up -d
+```
 
 ### 빌드 및 실행
 
@@ -84,4 +85,7 @@ gradlew.bat build
 
 ## 문서
 
-전체 문서는 [`docs/`](docs/) 디렉터리에서 관리한다. 문서 구조와 작성 규칙은 [`docs/documentation.md`](docs/documentation.md)를 참고한다.
+전체 문서는 [`docs/`](docs/) 디렉터리에서 관리한다. 문서 인덱스는 [`docs/README.md`](docs/README.md),
+문서 작성 규칙은 [`docs/conventions/documentation.md`](docs/conventions/documentation.md)를 참고한다.
+
+AI 코딩 진입점은 [`AGENTS.md`](AGENTS.md)다.
