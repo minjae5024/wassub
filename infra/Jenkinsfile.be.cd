@@ -52,6 +52,16 @@ pipeline {
             }
         }
 
+        // 1.5 Backend 빌드 (CD 환경에서 배포할 JAR 파일 생성)
+        stage('Backend Build') {
+            steps {
+                dir('backend') {
+                    sh 'chmod +x ./gradlew'
+                    sh './gradlew clean build -x test'
+                }
+            }
+        }
+
         // 2. 배포 처리
         stage('Deploy') {
             steps {
