@@ -7,9 +7,13 @@ export type MeetingTemplate = {
 
 type MeetingTemplateMenuProps = {
   templates: readonly MeetingTemplate[];
+  placement?: "top" | "bottom";
 };
 
-export function MeetingTemplateMenu({ templates }: MeetingTemplateMenuProps) {
+export function MeetingTemplateMenu({
+  templates,
+  placement = "top",
+}: MeetingTemplateMenuProps) {
   return (
     <div className="group relative">
       <button
@@ -21,7 +25,11 @@ export function MeetingTemplateMenu({ templates }: MeetingTemplateMenuProps) {
         <ChevronUpIcon />
       </button>
 
-      <div className="invisible absolute right-0 bottom-full z-10 w-64 translate-y-1 pb-3 opacity-0 transition-[opacity,transform,visibility] group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100">
+      <div
+        className={`invisible absolute right-0 z-10 w-64 translate-y-1 opacity-0 transition-[opacity,transform,visibility] group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100 ${
+          placement === "bottom" ? "top-full pt-3" : "bottom-full pb-3"
+        }`}
+      >
         <div className="border-2 border-line bg-surface shadow-[4px_4px_0_var(--theme-line)]">
           <p className="border-b-2 border-line px-4 py-3 font-mono text-xs font-black tracking-[0.1em] text-content-muted">
             회의 템플릿 선택
