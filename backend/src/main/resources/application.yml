@@ -3,11 +3,40 @@ spring:
     import: "optional:file:.env[.properties]"
   application:
     name: backend
-
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:ssafydb}
+    username: ${POSTGRES_USER:ssafy}
+    password: ${POSTGRES_PASSWORD:dev_password123!}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        format_sql: true
+    open-in-view: false
   data:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+  security:
+    oauth2:
+      client:
+        registration:
+          gitlab:
+            provider: gitlab
+            client-id: ${GITLAB_CLIENT_ID}
+            client-secret: ${GITLAB_CLIENT_SECRET}
+            client-authentication-method: client_secret_post
+            authorization-grant-type: authorization_code
+            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+            scope: api,read_api
+        provider:
+          gitlab:
+            authorization-uri: https://lab.ssafy.com/oauth/authorize
+            token-uri: https://lab.ssafy.com/oauth/token
+            user-info-uri: https://lab.ssafy.com/api/v4/user
+            user-name-attribute: id
 
 server:
   port: 8080
@@ -25,13 +54,83 @@ logging:
     com.sixmen.backend: INFO
 
 app:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000}
   jwt:
+    secret: ${JWT_SECRET}   # 최소 32바이트, 환경변수 필수
     access-token-expiration: 3600
     refresh-token-expiration: 1209600
   integration:
+    ai:
+      base-url: https://gms.ssafy.io/gmsapi/
+      api-key: ${GMS_API_KEY}
+      model: gpt-4.1-nano
     gitlab:
       base-url: https://lab.ssafy.com/
-    jira:
-      base-url: https://ssafy.atlassian.net/
+    mattermost:
+      base-url: https://meeting.ssafy.com/
+      incoming-webhook-id: ${MATTERMOST_INCOMING_WEBHOOK_ID}
+      outgoing-webhook-token: ${MATTERMOST_OUTGOING_WEBHOOK_TOKEN}
+      slash-command-token: ${MATTERMOST_SLASH_COMMAND_TOKEN}
+      bot-username: ${MATTERMOST_BOT_USERNAME:}
+      allowed-channel-names: ${MATTERMOST_ALLOWED_CHANNEL_NAMES:town-square,job-notice}
     notion:
       base-url: https://api.notion.com/
+    jira:
+      # OAuth 3LO에서는 사이트 주소(https://xxx.atlassian.net)로 API를 호출하지 않는다.
+      # 실제 호출 base는 {api-base-url}/ex/jira/{cloudId}이며 cloudId는 연동 시 저장한다.
+      auth-base-url: https://auth.atlassian.com
+      api-base-url: https://api.atlassian.com
+      client-id: ${JIRA_CLIENT_ID:}
+      client-secret: ${JIRA_CLIENT_SECRET:}
+      redirect-uri: ${JIRA_REDIRECT_URI:http://localhost:8080/api/jira/oauth/callback}
+      success-redirect-uri: ${JIRA_SUCCESS_REDIRECT_URI:http://localhost:3000/dashboard}
+      failure-redirect-uri: ${JIRA_FAILURE_REDIRECT_URI:http://localhost:3000/dashboard?jira=failed}
+      scopes: >-
+        read:jira-work
+        read:board-scope:jira-software
+        read:sprint:jira-software
+        read:issue-details:jira
+        read:jql:jira
+        read:project:jira
+        offline_access
+      webhook:
+        enabled: ${JIRA_WEBHOOK_ENABLED:false}
+        # Jira가 호출할 수 있어야 한다. localhost는 불가.
+        public-base-url: ${JIRA_WEBHOOK_PUBLIC_BASE_URL:}
+        events:
+          - jira:issue_created
+          - jira:issue_updated
+          - jira:issue_deleted
+          - comment_created
+
+integration:
+  notion:
+    api:
+      base-uri: ${NOTION_API_BASE_URI:https://api.notion.com}
+    http:
+      connect-timeout: ${NOTION_HTTP_CONNECT_TIMEOUT:3s}
+      read-timeout: ${NOTION_HTTP_READ_TIMEOUT:5s}
+    token-encryption:
+      key-base64: ${NOTION_TOKEN_ENCRYPTION_KEY_BASE64}
+    oauth:
+      client-id: ${NOTION_CLIENT_ID:}
+      client-secret: ${NOTION_CLIENT_SECRET}
+      redirect-uri: ${NOTION_REDIRECT_URI:http://localhost:8080/api/v1/notion/oauth/callback}
+      authorization-uri: ${NOTION_AUTHORIZATION_URI:https://api.notion.com/v1/oauth/authorize}
+      token-uri: ${NOTION_TOKEN_URI:https://api.notion.com/v1/oauth/token}
+      api-version: ${NOTION_API_VERSION:2026-03-11}
+      cookie-encryption-key-base64: ${NOTION_COOKIE_ENCRYPTION_KEY_BASE64}
+      attempt-ttl: ${NOTION_OAUTH_ATTEMPT_TTL:5m}
+      frontend-base-uri: ${FRONTEND_BASE_URI:http://localhost:3000}
+      cookie-secure: ${NOTION_COOKIE_SECURE:true}
+      allowed-return-paths: ${NOTION_ALLOWED_RETURN_PATHS:/notion/complete}
+
+  gitlab:
+    base-url: https://lab.ssafy.com
+    api-base-url: https://lab.ssafy.com/api/v4
+    token-uri: https://lab.ssafy.com/oauth/token
+    client-id: ${GITLAB_CLIENT_ID}
+    client-secret: ${GITLAB_CLIENT_SECRET}
+  oauth-token:
+    encryption-key: ${OAUTH_TOKEN_ENCRYPTION_KEY}

@@ -2,6 +2,7 @@
 
 - 상태: 제안
 - 결정일: 2026-07-21
+- 관련: [ADR-0003](0003-notion-oauth-cookie-based-flow.md)에서 Notion 연동에 한해 세션 전제를 뒤집음
 
 ## 문맥
 
@@ -37,13 +38,13 @@ MVP 단계에서는 아래 조합으로 간다.
 
 ## 결과
 
-- MVP에서는 세션 저장소(REdis가 아닌 메모리/인메모리) 의존이 남는다. 단일 인스턴스 배포 전제로 간다.
-- 다중 인스턴스/오토스케일일 전에는 1단계 마이그레이션을 반드시 선행해야 한다.
+- MVP에서는 OAuth2 흐름용 Spring Security 세션(IF_REQUIRED) 의존이 남는다. (RT는 #46에서 Redis로 이관했다 — [ADR-0002](0002-refresh-token-redis-storage.md).)
+- 다중 인스턴스/오토스케일일 전에는 1단계 마이그레이션(OAuth state의 Redis 이관)을 반드시 선행해야 한다.
 - `SecurityFilterChain`의 `sessionCreationPolicy`는 명시적으로 `IF_REQUIRED`로 고정해 의도를 코드에 드러낸다.
 
 ## 후속 결정
 
-- JWT 서명 알고리즘, 만료 시간, refresh token 저장소(Redis 도입 시점)
+- ~~JWT 서명 알고리즘, 만료 시간, refresh token 저장소(Redis 도입 시점)~~ → RT 저장소는 [ADR-0002](0002-refresh-token-redis-storage.md)에서 결정 (HS256, RT 14일, Redis).
 - 키 교체(rotation) 정책
 - 1단계 Redis 기반 `OAuth2AuthorizationRequestRepository` 도입 시점
 - 세션 → 쿠키/STATELESS 전환 시점과 전환 조건
