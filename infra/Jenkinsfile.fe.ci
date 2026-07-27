@@ -1,0 +1,96 @@
+// Frontend CI pipeline (Validation only)
+pipeline {
+    agent any
+
+    stages {
+        // 0. 프론트엔드/인프라 변경 사항 체크
+        stage('Check Changes') {
+            steps {
+                script {
+                    if (env.gitlabMergeRequestIid) {
+                        echo "🚀 [RUNNING] MR #${env.gitlabMergeRequestIid} 감지 - GitLab 커밋 상태를 RUNNING으로 업데이트합니다."
+                        updateGitlabCommitStatus name: 'jenkins-build', state: 'running'
+                    } else {
+                        echo "ℹ️ [RUNNING] 일반 Push 또는 수동 빌드입니다."
+                    }
+
+                    def changedFiles = sh(
+                        script: 'git diff-tree --no-commit-id --name-only -r -m HEAD',
+                        returnStdout: true
+                    ).trim()
+
+                    echo "📝 이번 Push로 변경된 파일 목록:\n${changedFiles}"
+
+                    boolean feChanged = changedFiles.contains('frontend/')
+                    boolean infraChanged = changedFiles.contains('infra/')
+
+                    if (!feChanged && !infraChanged) {
+                        echo "⏩ [SKIP] frontend/ 또는 infra/ 변경 사항이 없습니다. 파이프라인을 종료합니다."
+                        currentBuild.result = 'SUCCESS'
+                        return
+                    }
+                }
+            }
+        }
+
+        // 1. Frontend 검증 (Lint & Type Check)
+        stage('Frontend Lint & Typecheck') {
+            when {
+                expression {
+                    return sh(script: "git diff-tree --no-commit-id --name-only -r -m HEAD | grep -q '^frontend/'", returnStatus: true) == 0
+                }
+            }
+            steps {
+                dir('frontend') {
+                    sh '''
+                        # 임시 이미지를 빌드하여 Lint & Typecheck 수행 (볼륨 마운트 없음)
+                        docker build -t frontend-test -f - . <<'EOF'
+                        FROM node:22-alpine
+                        RUN corepack enable
+                        WORKDIR /app
+                        COPY package.json pnpm-lock.yaml pnpm-workspace.yaml* ./
+                        RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
+                        COPY . .
+                        RUN pnpm lint && pnpm typecheck
+                        EOF
+                        # 사용이 끝난 임시 이미지 삭제
+                        docker rmi frontend-test || true
+                    '''
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            script {
+                if (env.gitlabMergeRequestIid) {
+                    echo "✅ [SUCCESS] MR #${env.gitlabMergeRequestIid} - GitLab 커밋 상태를 SUCCESS로 업데이트합니다."
+                    updateGitlabCommitStatus name: 'jenkins-build', state: 'success'
+                } else {
+                    echo "ℹ️ [SUCCESS] 일반 Push 또는 수동 빌드입니다. GitLab MR 상태 업데이트를 건너뜁니다."
+                }
+            }
+        }
+        failure {
+            script {
+                if (env.gitlabMergeRequestIid) {
+                    echo "❌ [FAILURE] MR #${env.gitlabMergeRequestIid} - GitLab 커밋 상태를 FAILED로 업데이트합니다."
+                    updateGitlabCommitStatus name: 'jenkins-build', state: 'failed'
+                } else {
+                    echo "ℹ️ [FAILURE] 일반 Push 또는 수동 빌드입니다. GitLab MR 상태 업데이트를 건너뜁니다."
+                }
+            }
+        }
+        aborted {
+            script {
+                if (env.gitlabMergeRequestIid) {
+                    echo "⚠️ [ABORTED] MR #${env.gitlabMergeRequestIid} - GitLab 커밋 상태를 CANCELED로 업데이트합니다."
+                    updateGitlabCommitStatus name: 'jenkins-build', state: 'canceled'
+                } else {
+                    echo "ℹ️ [ABORTED] 일반 Push 또는 수동 빌드입니다. GitLab MR 상태 업데이트를 건너뜁니다."
+                }
+            }
+        }
+    }
+}
