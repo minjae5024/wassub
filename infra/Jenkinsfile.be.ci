@@ -1,0 +1,104 @@
+// Backend CI pipeline (Validation only)
+pipeline {
+    agent any
+
+    stages {
+        // 0. 백엔드/인프라 변경 사항 체크
+        stage('Check Changes') {
+            steps {
+                script {
+                    if (env.gitlabMergeRequestIid) {
+                        echo "🚀 [RUNNING] MR #${env.gitlabMergeRequestIid} 감지 - GitLab 커밋 상태를 RUNNING으로 업데이트합니다."
+                        updateGitlabCommitStatus name: 'jenkins-build', state: 'running'
+                    } else {
+                        echo "ℹ️ [RUNNING] 일반 Push 또는 수동 빌드입니다."
+                    }
+
+                    def changedFiles = sh(
+                        script: 'git diff-tree --no-commit-id --name-only -r -m HEAD',
+                        returnStdout: true
+                    ).trim()
+
+                    echo "📝 이번 Push로 변경된 파일 목록:\n${changedFiles}"
+
+                    boolean beChanged = changedFiles.contains('backend/')
+                    boolean infraChanged = changedFiles.contains('infra/')
+
+                    if (!beChanged && !infraChanged) {
+                        echo "⏩ [SKIP] backend/ 또는 infra/ 변경 사항이 없습니다. 파이프라인을 종료합니다."
+                        currentBuild.result = 'SUCCESS'
+                        return
+                    }
+                }
+            }
+        }
+		
+        // 1. Backend 테스트 및 JUnit 리포트 수집
+        stage('Backend Test') {
+            when {
+                expression {
+                    return sh(script: "git diff-tree --no-commit-id --name-only -r -m HEAD | grep -q '^backend/'", returnStatus: true) == 0
+                }
+            }
+            steps {
+                dir('backend') {
+                    sh 'chmod +x ./gradlew'
+                    sh './gradlew test'
+                }
+            }
+            post {
+                always {
+                    junit 'backend/build/test-results/test/*.xml'
+                }
+            }
+        }
+
+        // 2. Backend 빌드 검증
+        stage('Backend Build') {
+            when {
+                expression {
+                    return sh(script: "git diff-tree --no-commit-id --name-only -r -m HEAD | grep -q '^backend/'", returnStatus: true) == 0
+                }
+            }
+            steps {
+                dir('backend') {
+                    sh 'chmod +x ./gradlew'
+                    sh './gradlew clean build -x test'
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            script {
+                if (env.gitlabMergeRequestIid) {
+                    echo "✅ [SUCCESS] MR #${env.gitlabMergeRequestIid} - GitLab 커밋 상태를 SUCCESS로 업데이트합니다."
+                    updateGitlabCommitStatus name: 'jenkins-build', state: 'success'
+                } else {
+                    echo "ℹ️ [SUCCESS] 일반 Push 또는 수동 빌드입니다. GitLab MR 상태 업데이트를 건너뜁니다."
+                }
+            }
+        }
+        failure {
+            script {
+                if (env.gitlabMergeRequestIid) {
+                    echo "❌ [FAILURE] MR #${env.gitlabMergeRequestIid} - GitLab 커밋 상태를 FAILED로 업데이트합니다."
+                    updateGitlabCommitStatus name: 'jenkins-build', state: 'failed'
+                } else {
+                    echo "ℹ️ [FAILURE] 일반 Push 또는 수동 빌드입니다. GitLab MR 상태 업데이트를 건너뜁니다."
+                }
+            }
+        }
+        aborted {
+            script {
+                if (env.gitlabMergeRequestIid) {
+                    echo "⚠️ [ABORTED] MR #${env.gitlabMergeRequestIid} - GitLab 커밋 상태를 CANCELED로 업데이트합니다."
+                    updateGitlabCommitStatus name: 'jenkins-build', state: 'canceled'
+                } else {
+                    echo "ℹ️ [ABORTED] 일반 Push 또는 수동 빌드입니다. GitLab MR 상태 업데이트를 건너뜁니다."
+                }
+            }
+        }
+    }
+}
