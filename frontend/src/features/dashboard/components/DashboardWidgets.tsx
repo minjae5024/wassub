@@ -30,6 +30,7 @@ import {
   type DashboardWidget,
   type DashboardWidgetId,
 } from "@/features/dashboard/widgets";
+
 const STORAGE_KEY = "wassub.dashboard.widget-order";
 const LEGACY_STORAGE_KEY = "syncly.dashboard.widget-order";
 
@@ -232,7 +233,7 @@ function ExpandedWidget({
       className="fixed inset-0 z-50 overflow-y-auto bg-overlay p-3 sm:p-6"
     >
       <article className="mx-auto flex min-h-[calc(100vh-1.5rem)] max-w-7xl flex-col border-2 border-line bg-canvas p-5 shadow-[8px_8px_0_var(--theme-highlight)] sm:min-h-[calc(100vh-3rem)] sm:p-8">
-        <header className="flex items-start justify-between gap-5 border-b-2 border-line pb-6">
+        <header className="flex flex-col items-start justify-between gap-5 border-b-2 border-line pb-6 sm:flex-row">
           <div>
             <span
               className="inline-block border-2 border-line px-2 py-1 font-mono text-[10px] font-black tracking-[0.16em] text-white"
