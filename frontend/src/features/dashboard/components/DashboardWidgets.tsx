@@ -30,7 +30,6 @@ import {
   type DashboardWidget,
   type DashboardWidgetId,
 } from "@/features/dashboard/widgets";
-
 const STORAGE_KEY = "wassub.dashboard.widget-order";
 const LEGACY_STORAGE_KEY = "syncly.dashboard.widget-order";
 
