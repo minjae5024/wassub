@@ -2,6 +2,7 @@
 
 - 상태: 제안
 - 결정일: 2026-07-21
+- 관련: [ADR-0003](0003-notion-oauth-cookie-based-flow.md)에서 Notion 연동에 한해 세션 전제를 뒤집음
 
 ## 문맥
 

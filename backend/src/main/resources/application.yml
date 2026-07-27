@@ -19,9 +19,26 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
-  sql:
-    init:
-      mode: never   # ponytail: validate 모드이므로 앱이 스키마 생성 안 함. DB는 수동/컨테이너 init에 맡김.
+  security:
+    oauth2:
+      client:
+        registration:
+          gitlab:
+            provider: gitlab
+            client-id: ${GITLAB_CLIENT_ID}
+            client-secret: ${GITLAB_CLIENT_SECRET}
+            client-authentication-method: client_secret_post
+            authorization-grant-type: authorization_code
+            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+            scope: api,read_api
+            client-settings:
+              require-proof-key: true
+        provider:
+          gitlab:
+            authorization-uri: https://lab.ssafy.com/oauth/authorize
+            token-uri: https://lab.ssafy.com/oauth/token
+            user-info-uri: https://lab.ssafy.com/api/v4/user
+            user-name-attribute: id
 
 server:
   port: 8080
@@ -46,13 +63,7 @@ app:
     secret: ${JWT_SECRET}   # 최소 32바이트, 환경변수 필수
     access-token-expiration: 3600
     refresh-token-expiration: 1209600
-  integration:
-    gitlab:
-      base-url: https://lab.ssafy.com/
-    jira:
-      base-url: https://ssafy.atlassian.net/
-    notion:
-      base-url: https://api.notion.com/
+  
 
 integration:
   notion:
@@ -75,3 +86,14 @@ integration:
       frontend-base-uri: ${FRONTEND_BASE_URI:http://localhost:3000}
       cookie-secure: ${NOTION_COOKIE_SECURE:true}
       allowed-return-paths: ${NOTION_ALLOWED_RETURN_PATHS:/notion/complete}
+
+  gitlab:
+    base-url: https://lab.ssafy.com
+    api-base-url: https://lab.ssafy.com/api/v4
+    token-uri: https://lab.ssafy.com/oauth/token
+    client-id: ${GITLAB_CLIENT_ID}
+    client-secret: ${GITLAB_CLIENT_SECRET}
+  oauth-token:
+    encryption-key: ${OAUTH_TOKEN_ENCRYPTION_KEY}
+
+

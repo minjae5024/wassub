@@ -23,7 +23,7 @@ class CorsConfigTest {
 
     @Test
     void allowedOrigin_preflightReturnsCorsHeaders() throws Exception {
-        mockMvc.perform(options("/auth/signup")
+        mockMvc.perform(options("/api/auth/signup")
                         .header("Origin", "http://localhost:3000")
                         .header("Access-Control-Request-Method", "POST")
                         .header("Access-Control-Request-Headers", "Authorization,Content-Type"))
@@ -33,7 +33,7 @@ class CorsConfigTest {
 
     @Test
     void untrustedOrigin_doesNotReceiveCorsHeader() throws Exception {
-        mockMvc.perform(options("/auth/signup")
+        mockMvc.perform(options("/api/auth/signup")
                         .header("Origin", "https://untrusted.example")
                         .header("Access-Control-Request-Method", "POST"))
                 .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
