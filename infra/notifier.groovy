@@ -2,8 +2,9 @@ import groovy.json.JsonOutput
 
 return [
     recordStart: { String jobName, Map jenkinsEnv ->
-        def uniqueId = jenkinsEnv.GIT_COMMIT ?: jenkinsEnv.gitlabMergeRequestIid ?: 'manual'
-        if (uniqueId == 'manual') return
+        def isWebhook = jenkinsEnv.gitlabMergeRequestIid || jenkinsEnv.gitlabBranch
+        def uniqueId = isWebhook ? (jenkinsEnv.gitlabMergeRequestIid ?: jenkinsEnv.GIT_COMMIT) : "manual-${jobName}-${jenkinsEnv.BUILD_NUMBER}"
+        if (uniqueId == null || uniqueId == '') return
         
         def statusDir = "/tmp/jenkins_status/${uniqueId}"
         sh "mkdir -p ${statusDir}"
@@ -11,9 +12,10 @@ return [
     },
     
     recordStatusAndNotify: { String jobGroup, String jobName, String status, Map jenkinsEnv ->
-        def uniqueId = jenkinsEnv.GIT_COMMIT ?: jenkinsEnv.gitlabMergeRequestIid ?: 'manual'
-        if (uniqueId == 'manual') {
-            echo "⚠️ Commit Hash가 없어 개별 알림을 전송하거나 알림을 생략합니다."
+        def isWebhook = jenkinsEnv.gitlabMergeRequestIid || jenkinsEnv.gitlabBranch
+        def uniqueId = isWebhook ? (jenkinsEnv.gitlabMergeRequestIid ?: jenkinsEnv.GIT_COMMIT) : "manual-${jobName}-${jenkinsEnv.BUILD_NUMBER}"
+        if (uniqueId == null || uniqueId == '') {
+            echo "⚠️ 빌드 고유 식별자가 없어 알림을 생략합니다."
             return
         }
         
@@ -22,6 +24,9 @@ return [
         
         def buildUrl = jenkinsEnv.BUILD_URL ?: ""
         sh "echo '${status}|${buildUrl}' > ${statusDir}/${jobName}.status"
+        
+        // 병렬 빌드가 상태 파일들을 생성할 시간을 확보하기 위해 2초간 대기 (레이스 컨디션 방지)
+        sh "sleep 2"
         
         // 현재 디렉토리 내의 모든 status 파일 읽기
         def files = sh(script: "ls ${statusDir}/*.status", returnStdout: true).trim().split('\n')
@@ -51,7 +56,17 @@ return [
         // 모든 파이프라인이 종료된 경우 취합하여 Mattermost 전송
         def color = "#2EB886"
         def title = "🟢 [${jobGroup}] 모든 파이프라인 성공"
-        def text = "#### **FE/BE ${jobGroup} 파이프라인이 전부 성공적으로 완료되었습니다.**"
+        
+        def text = ""
+        if (isWebhook) {
+            text = "#### **FE/BE ${jobGroup} 파이프라인이 전부 성공적으로 완료되었습니다.**\n"
+        } else {
+            text = "#### **수동 실행된 [${jobName}] 빌드가 성공적으로 완료되었습니다.**\n"
+        }
+        
+        results.each { name, info ->
+            text += "- **${name}**: 빌드 결과 (${info.status})\n"
+        }
         
         def failedJobs = []
         results.each { name, info ->
@@ -62,14 +77,23 @@ return [
         
         if (!failedJobs.isEmpty()) {
             color = "#A30200"
-            title = "🔴 [${jobGroup}] 일부 파이프라인 실패 발생"
-            text = "#### **FE/BE ${jobGroup} 파이프라인 중 일부가 실패했습니다.**\n"
+            if (isWebhook) {
+                title = "🔴 [${jobGroup}] 일부 파이프라인 실패 발생"
+                text = "#### **FE/BE ${jobGroup} 파이프라인 중 일부가 실패했습니다.**\n"
+            } else {
+                title = "🔴 [${jobGroup}] 수동 빌드 실패 발생"
+                text = "#### **수동 실행된 [${jobName}] 빌드가 실패했습니다.**\n"
+            }
             
-            failedJobs.each { name ->
-                def info = results[name]
-                text += "- **${name}**: 빌드 결과 (${info.status}) -> [상세 로그 확인하기](${info.url}console)\n"
+            results.each { name, info ->
+                if (info.status == 'SUCCESS') {
+                    text += "- **${name}**: 빌드 결과 (${info.status})\n"
+                } else {
+                    text += "- **${name}**: 빌드 결과 (${info.status}) -> [상세 로그 확인하기](${info.url}console)\n"
+                }
             }
         }
+        
         def branchName = ""
         if (jenkinsEnv.gitlabMergeRequestIid) {
             branchName = "${jenkinsEnv.gitlabSourceBranch ?: 'unknown'} ➡️ ${jenkinsEnv.gitlabTargetBranch ?: 'unknown'}"
@@ -86,6 +110,20 @@ return [
             }
         }
         
+        // 💬 커밋 메시지 또는 MR 제목 동적 수집
+        def messageTitle = "📝 Commit Message"
+        def messageValue = ""
+        if (jenkinsEnv.gitlabMergeRequestIid && jenkinsEnv.gitlabMergeRequestTitle) {
+            messageTitle = "💬 MR Title"
+            messageValue = jenkinsEnv.gitlabMergeRequestTitle
+        } else {
+            try {
+                messageValue = sh(script: "git log -1 --format='%s'", returnStdout: true).trim()
+            } catch (e) {
+                messageValue = "N/A"
+            }
+        }
+        
         withCredentials([string(credentialsId: 'MATTERMOST_WEBHOOK_URL', variable: 'MM_WEBHOOK_URL')]) {
             def payloadMap = [
                 username: "Jenkins Bot",
@@ -99,7 +137,7 @@ return [
                         fields: [
                             [
                                 title: "📍 Commit Hash",
-                                value: uniqueId.take(8),
+                                value: jenkinsEnv.GIT_COMMIT ? jenkinsEnv.GIT_COMMIT.take(8) : "N/A",
                                 short: true
                             ],
                             [
@@ -111,6 +149,11 @@ return [
                                 title: "👤 Triggered By",
                                 value: triggerUser,
                                 short: true
+                            ],
+                            [
+                                title: messageTitle,
+                                value: messageValue,
+                                short: false
                             ]
                         ]
                     ]
