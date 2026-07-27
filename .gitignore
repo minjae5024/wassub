@@ -4,3 +4,13 @@
 .env.*.local
 infra/.env
 infra/.env.*
+
+# IDE / Editor
+.idea/
+*.iml
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+

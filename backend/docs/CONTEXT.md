@@ -27,7 +27,7 @@ _Avoid_: 계정 (수식어 없이 쓰지 말 것)
 _Avoid_: 소셜 로그인, OAuth 로그인 (연동은 로그인이 아니다)
 
 **Provider**:
-외부 도구를 식별하는 대문자 문자열. `external_oauth_tokens.provider`에 저장되며 현재 `GITLAB`뿐이다.
+외부 도구를 식별하는 대문자 문자열. `external_oauth_tokens.provider`에 저장되며 현재 `GITLAB`, `JIRA`가 있다.
 _Avoid_: 벤더, 서비스, 플랫폼
 
 **외부 도구 토큰**:

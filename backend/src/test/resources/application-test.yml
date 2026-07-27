@@ -26,8 +26,6 @@ spring:
             authorization-grant-type: authorization_code
             redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
             scope: api,read_api
-            client-settings:
-              require-proof-key: true
         provider:
           gitlab:
             authorization-uri: http://localhost/oauth/authorize
@@ -40,7 +38,14 @@ app:
     secret: test-secret-must-be-at-least-32-bytes-long-for-hs256
     access-token-expiration: 3600
     refresh-token-expiration: 1209600
-  
+  cors:
+    allowed-origins: http://localhost:3000
+  integration:
+    # 테스트 전용 더미 값. 실제 키가 아니다.
+    # 이 블록이 없으면 로컬 .env가 있는 PC에서만 테스트가 통과하고 CI에서는 실패한다.
+    jira:
+      client-id: test-client-id
+      client-secret: test-client-secret
 
 # 통합 테스트는 실제 Notion 자격 증명에 의존하지 않아야 한다.
 # 암호화 키는 AES-256 생성 조건을 만족하는 테스트 전용 32바이트 값이며 운영에서 재사용하지 않는다.

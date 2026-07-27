@@ -3,11 +3,11 @@ package com.sixmen.backend.global.exception;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.sixmen.backend.global.response.ErrorResponse;
-import com.sixmen.backend.notion.client.NotionApiException;
-import com.sixmen.backend.notion.client.NotionApiFailure;
-import com.sixmen.backend.notion.client.NotionTokenRefreshException;
-import com.sixmen.backend.notion.client.NotionTokenRefreshFailure;
-import com.sixmen.backend.notion.service.NotionConnectionUnavailableException;
+import com.sixmen.backend.integration.notion.client.NotionApiException;
+import com.sixmen.backend.integration.notion.client.NotionApiFailure;
+import com.sixmen.backend.integration.notion.client.NotionTokenRefreshException;
+import com.sixmen.backend.integration.notion.client.NotionTokenRefreshFailure;
+import com.sixmen.backend.integration.notion.service.NotionConnectionUnavailableException;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
