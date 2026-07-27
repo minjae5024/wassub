@@ -8,6 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import java.time.Duration;
 import java.time.Instant;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -24,7 +25,7 @@ public class ExternalOAuthToken {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id;
     @Column(name = "user_id", nullable = false) private Long userId;
     @Column(nullable = false, length = 50) private String provider;
-    @Column(name = "provider_id", nullable = false, length = 255) private String providerId;
+    @Column(name = "provider_id", length = 255) private String providerId;
     @Column(name = "encrypted_access_token", nullable = false, columnDefinition = "TEXT") private String encryptedAccessToken;
     @Column(name = "encrypted_refresh_token", nullable = false, columnDefinition = "TEXT") private String encryptedRefreshToken;
     @Column(name = "token_type", nullable = false, length = 50) private String tokenType;
@@ -45,9 +46,17 @@ public class ExternalOAuthToken {
 
     public void rotate(String providerId, String access, String refresh, String tokenType, String scope, Instant expiresAt) {
         this.providerId = providerId;
-        this.encryptedAccessToken = access; this.encryptedRefreshToken = refresh;
+        this.encryptedAccessToken = access;
+        if (refresh != null) {
+            this.encryptedRefreshToken = refresh;
+        }
         this.tokenType = tokenType; this.scope = scope; this.expiresAt = expiresAt;
         this.updatedAt = Instant.now();
     }
+
+    public boolean isAccessTokenExpiring(Instant now, Duration leeway) {
+        return expiresAt == null || !now.plus(leeway).isBefore(expiresAt);
+    }
+
     @PreUpdate void touch() { updatedAt = Instant.now(); }
 }

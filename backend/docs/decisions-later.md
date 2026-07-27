@@ -52,4 +52,3 @@
 
 | 파일/내용 | 애매한 이유 |
 |---|---|
-| `notion/` 패키지 | `integration/` 하위가 아니라 최상위 패키지로 있다. `architecture/overview.md`의 배치 규칙과 맞는지 확인 필요 |

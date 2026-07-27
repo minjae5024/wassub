@@ -18,7 +18,6 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
-import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -44,7 +43,20 @@ public class SecurityConfig {
     private final GitLabOAuthFailureHandler gitLabOAuthFailureHandler;
 
     @Value("${app.cors.allowed-origins}")
-    private String allowedOrigins;
+    private List<String> allowedOrigins;
+
+    /**
+     * 외부(Jira)에서 들어오는 웹훅 <b>수신</b> 경로. 토큰으로 자체 검증한다.
+     *
+     * <p><b>{@code /**}가 아니라 {@code /*}이고, POST로 한정한다.</b> 예전에는
+     * {@code /api/jira/webhooks/**}를 모든 메서드에 대해 열어 두었는데, 그 아래에 점검용 조회
+     * 엔드포인트가 추가되자 <b>인증 없이 그대로 공개돼 버렸다.</b> 인가는 컨트롤러 클래스가 아니라
+     * URL 경로로 판단하므로, 여는 범위는 실제 수신 엔드포인트 하나로 좁혀야 한다.
+     *
+     * <p>수신 엔드포인트는 {@code POST /api/jira/webhooks/{token}} 하나뿐이고, 토큰은 패딩 없는
+     * Base64URL이라 슬래시가 없어 단일 세그먼트 {@code *}로 정확히 매칭된다.
+     */
+    private static final String WEBHOOK_RECEIVE_PATH = "/api/jira/webhooks/*";
 
     private static final String[] PUBLIC_PATHS = {
             "/health",
@@ -54,9 +66,11 @@ public class SecurityConfig {
             "/swagger-ui.html",
             "/v3/api-docs/**",
             "/h2-console/**",
-            "/auth/login",
-            "/auth/signup",
-            "/auth/refresh",
+            // /auth/** 로 묶지 않는다. logout은 인증이 필요한데 함께 열려버린다.
+            "/api/auth/login",
+            "/api/auth/signup",
+            "/api/auth/refresh",
+            "/api/jira/oauth/callback",
             "/api/mattermost/webhook/incoming/messages",
             "/api/mattermost/webhook/outgoing",
             "/api/mattermost/slash-command"
@@ -69,10 +83,16 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .headers(headers -> headers.frameOptions(frame -> frame.disable()))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
-                .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.GET, "/api/v1/notion/oauth/callback").permitAll()
-                        .requestMatchers(PUBLIC_PATHS).permitAll()
-                        .anyRequest().authenticated())
+                .authorizeHttpRequests(auth -> {
+                    // ★ 순서 주의: 외부(Jira)에서 인증 없이 들어오는 경로를 먼저 연다.
+                    // /api/** 를 인증 필수로 두면 웹훅도 함께 막혀 이벤트가 조용히 사라진다.
+                    // 발신자 검증은 URL 경로의 토큰으로 한다(Jira 웹훅에는 서명 헤더가 없다).
+                    // ★ 메서드(POST)와 경로 깊이(단일 세그먼트)를 함께 좁힌다 — 위 상수 주석 참고.
+                    auth.requestMatchers(HttpMethod.POST, WEBHOOK_RECEIVE_PATH).permitAll();
+                    auth.requestMatchers(HttpMethod.GET, "/api/v1/notion/oauth/callback").permitAll();
+                    auth.requestMatchers(PUBLIC_PATHS).permitAll();
+                    auth.anyRequest().authenticated();
+                })
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .oauth2Login(oauth -> oauth
                         .successHandler(gitLabOAuthSuccessHandler)
@@ -85,17 +105,15 @@ public class SecurityConfig {
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
-        CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(Arrays.stream(allowedOrigins.split(","))
-                .map(String::trim)
-                .filter(origin -> !origin.isBlank())
-                .toList());
-        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Cache-Control"));
-        configuration.setAllowCredentials(true);
+        CorsConfiguration config = new CorsConfiguration();
+        // allowedOrigins는 이미 List로 분리·정규화되어 들어온다(위 필드 주석 참고).
+        config.setAllowedOrigins(allowedOrigins);
+        config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Cache-Control"));
+        config.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/**", configuration);
+        source.registerCorsConfiguration("/**", config);
         return source;
     }
 }

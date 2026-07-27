@@ -9,6 +9,7 @@
 ```mermaid
 erDiagram
     USERS ||--o{ EXTERNAL_OAUTH_TOKENS : "외부 도구 연동"
+    USERS ||--o| JIRA_CONNECTION_DETAILS : "Jira 상세"
     USERS ||--o| NOTION_CONNECTIONS : "Notion 연동"
 
     USERS {
@@ -24,7 +25,7 @@ erDiagram
         BIGSERIAL id PK "고유 ID"
         BIGINT user_id FK "서비스 사용자 ID"
         VARCHAR provider "외부 도구 식별자 (gitlab 등)"
-        VARCHAR provider_id "외부 도구의 계정 ID"
+        VARCHAR provider_id "외부 도구의 계정 ID, Jira는 null"
         TEXT encrypted_access_token "암호화된 AT"
         TEXT encrypted_refresh_token "암호화된 RT"
         VARCHAR token_type "토큰 타입"
@@ -32,6 +33,17 @@ erDiagram
         TIMESTAMP expires_at "AT 만료 시각"
         TIMESTAMP created_at "생성 시각"
         TIMESTAMP updated_at "갱신 시각"
+    }
+
+    JIRA_CONNECTION_DETAILS {
+        BIGSERIAL id PK "고유 ID"
+        BIGINT owner_id UK "서비스 사용자 ID"
+        VARCHAR cloud_id "Jira Cloud 사이트 ID"
+        VARCHAR site_url "Jira 사이트 URL"
+        VARCHAR webhook_id "동적 웹훅 ID"
+        TIMESTAMP webhook_expires_at "웹훅 만료 시각"
+        VARCHAR webhook_status "웹훅 상태"
+        VARCHAR webhook_token UK "수신 검증 토큰"
     }
 
     NOTION_CONNECTIONS {
@@ -83,23 +95,24 @@ erDiagram
 
 ### external_oauth_tokens
 
-외부 도구(GitLab 등) OAuth 토큰 보관. 사용자 1명이 도구별로 1개 연동을 갖는다.
+외부 도구(GitLab, Jira) OAuth 토큰 보관. 사용자 1명이 도구별로 1개 연동을 갖는다.
 
 | 컬럼 | 비즈니스 의미 | 제약 |
 |---|---|---|
-| `provider` | 외부 도구 식별자. 현재 `GITLAB` (대문자) | `NOT NULL`, `VARCHAR(50)` |
-| `provider_id` | 외부 도구의 계정 ID (GitLab `/user`의 ID) | `NOT NULL`, `VARCHAR(255)` |
+| `provider` | 외부 도구 식별자. 현재 `GITLAB`, `JIRA` (대문자) | `NOT NULL`, `VARCHAR(50)` |
+| `provider_id` | 외부 도구의 계정 ID. GitLab은 user ID, Jira는 저장하지 않음 | nullable, `VARCHAR(255)` |
 | `encrypted_access_token` | 외부 도구 API 호출용. **AES-GCM 암호문** | `NOT NULL`, `TEXT` |
 | `encrypted_refresh_token` | AT 갱신용. **AES-GCM 암호문** | `NOT NULL`, `TEXT` |
 | `user_id` + `provider` | 사용자당 도구별 연동 1개 | `uq_external_oauth_user_provider` |
-| `provider` + `provider_id` | 외부 계정 하나가 두 사용자에 연결되는 것을 차단 | `uq_external_oauth_provider_account` |
+| `provider` + `provider_id` | provider ID가 있는 GitLab 계정의 중복 연결을 차단. Jira의 null에는 적용되지 않음 | `uq_external_oauth_provider_account` |
 | `expires_at` | AT 만료 시각. 갱신 판단 기준 | `NOT NULL` |
 
 - 암호화는 `AES/GCM/NoPadding` (IV 12바이트, tag 128비트). 키는 Base64 32바이트여야 하며
   환경변수로 주입한다 (`.example.env` 참조). 저장 형식은 `{Base64 IV}.{Base64 암호문}`.
-- 만료 **5분 전**부터 갱신 대상이 된다. 갱신 후 **같은 row에 교체**한다 (`rotate()`).
+- GitLab은 만료 **5분 전**, Jira는 **2분 전**부터 갱신 대상이 된다. 갱신 후 **같은 row에 교체**한다 (`rotate()`).
   저장이 실패하면 연동 오류를 반환하며 재연동이 필요하다.
 - 연동 흐름은 [`flows/gitlab-integration.md`](flows/gitlab-integration.md) 참조.
+- Jira 연동 흐름은 [`flows/jira-integration.md`](flows/jira-integration.md) 참조.
 
 ### notion_connections
 

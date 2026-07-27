@@ -2,15 +2,15 @@ package com.sixmen.backend.global.exception;
 
 import com.sixmen.backend.global.response.ErrorResponse;
 import com.sixmen.backend.global.response.ErrorResponse.FieldError;
-import com.sixmen.backend.notion.client.NotionApiException;
-import com.sixmen.backend.notion.client.NotionApiFailure;
-import com.sixmen.backend.notion.client.NotionTokenRefreshException;
-import com.sixmen.backend.notion.client.NotionTokenRefreshFailure;
-import com.sixmen.backend.notion.domain.InvalidNotionOAuthReturnPathException;
-import com.sixmen.backend.notion.security.ExpiredNotionOAuthAttemptException;
-import com.sixmen.backend.notion.security.InvalidNotionOAuthAttemptCookieException;
-import com.sixmen.backend.notion.service.InvalidNotionOAuthCallbackException;
-import com.sixmen.backend.notion.service.NotionConnectionUnavailableException;
+import com.sixmen.backend.integration.notion.client.NotionApiException;
+import com.sixmen.backend.integration.notion.client.NotionApiFailure;
+import com.sixmen.backend.integration.notion.client.NotionTokenRefreshException;
+import com.sixmen.backend.integration.notion.client.NotionTokenRefreshFailure;
+import com.sixmen.backend.integration.notion.domain.InvalidNotionOAuthReturnPathException;
+import com.sixmen.backend.integration.notion.security.ExpiredNotionOAuthAttemptException;
+import com.sixmen.backend.integration.notion.security.InvalidNotionOAuthAttemptCookieException;
+import com.sixmen.backend.integration.notion.service.InvalidNotionOAuthCallbackException;
+import com.sixmen.backend.integration.notion.service.NotionConnectionUnavailableException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
@@ -45,6 +45,22 @@ public class GlobalExceptionHandler {
     private static final String NOTION_BAD_RESPONSE_MESSAGE =
             "Notion 서비스 응답을 처리할 수 없습니다.";
 
+
+    /**
+     * 업무 규칙 위반. 예외가 지정한 상태코드와 메시지를 그대로 응답한다.
+     */
+    @ExceptionHandler(BusinessException.class)
+    public ResponseEntity<ErrorResponse> handleBusiness(BusinessException ex, HttpServletRequest request) {
+        HttpStatus status = ex.getStatus();
+        if (status.is5xxServerError()) {
+            log.error("Business exception: status={}, path={}", status.value(), request.getRequestURI(), ex);
+        } else {
+            log.warn("Business exception: status={}, path={}, message={}",
+                    status.value(), request.getRequestURI(), ex.getMessage());
+        }
+        ErrorResponse body = ErrorResponse.of(status, ex.getMessage(), request.getRequestURI());
+        return ResponseEntity.status(status).body(body);
+    }
 
     /**
      * @Valid 바인딩 실패. 필드 단위 오류를 errors에 담는다.
