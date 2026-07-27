@@ -54,7 +54,7 @@ class AuthControllerTest {
     void login_returnsTokens() throws Exception {
         LoginRequest request = new LoginRequest("user@example.com", "raw-pw");
 
-        mockMvc.perform(post("/auth/login")
+        mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
@@ -69,7 +69,7 @@ class AuthControllerTest {
     void login_wrongPassword_returns401() throws Exception {
         LoginRequest request = new LoginRequest("user@example.com", "wrong");
 
-        mockMvc.perform(post("/auth/login")
+        mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isUnauthorized())
@@ -80,7 +80,7 @@ class AuthControllerTest {
     @DisplayName("유효한 RT로 재발급 요청 시 새로운 AT를 반환한다")
     void refresh_validToken_returnsNewAccessToken() throws Exception {
         // 먼저 로그인해서 RT 확보
-        String loginResponse = mockMvc.perform(post("/auth/login")
+        String loginResponse = mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
                                 new LoginRequest("user@example.com", "raw-pw"))))
@@ -92,7 +92,7 @@ class AuthControllerTest {
 
         RefreshRequest request = new RefreshRequest(refreshToken);
 
-        mockMvc.perform(post("/auth/refresh")
+        mockMvc.perform(post("/api/auth/refresh")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
@@ -102,14 +102,14 @@ class AuthControllerTest {
     @Test
     @DisplayName("AT 없이 로그아웃을 호출하면 401을 반환한다")
     void logout_withoutToken_returns401() throws Exception {
-        mockMvc.perform(post("/auth/logout"))
+        mockMvc.perform(post("/api/auth/logout"))
                 .andExpect(status().isUnauthorized());
     }
 
     @Test
     @DisplayName("이름이 없으면 400을 반환한다")
     void signup_missingName_returns400() throws Exception {
-        mockMvc.perform(post("/auth/signup")
+        mockMvc.perform(post("/api/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"email":"new@example.com","password":"Test1234!","passwordConfirm":"Test1234!","terms":true}
@@ -120,7 +120,7 @@ class AuthControllerTest {
     @Test
     @DisplayName("유효하지 않은 비밀번호면 400을 반환한다")
     void signup_invalidPassword_returns400() throws Exception {
-        mockMvc.perform(post("/auth/signup")
+        mockMvc.perform(post("/api/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"name":"New User","email":"new@example.com","password":"password","passwordConfirm":"password","terms":true}
@@ -131,7 +131,7 @@ class AuthControllerTest {
     @Test
     @DisplayName("비밀번호와 비밀번호 확인이 일치하지 않으면 400을 반환한다")
     void signup_mismatchedPassword_returns400() throws Exception {
-        mockMvc.perform(post("/auth/signup")
+        mockMvc.perform(post("/api/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"name":"New User","email":"new@example.com","password":"Test1234!","passwordConfirm":"Test1234?","terms":true}
@@ -142,7 +142,7 @@ class AuthControllerTest {
     @Test
     @DisplayName("약관에 동의하지 않으면 400을 반환한다")
     void signup_termsNotAgreed_returns400() throws Exception {
-        mockMvc.perform(post("/auth/signup")
+        mockMvc.perform(post("/api/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"name":"New User","email":"new@example.com","password":"Test1234!","passwordConfirm":"Test1234!","terms":false}
@@ -153,7 +153,7 @@ class AuthControllerTest {
     @Test
     @DisplayName("이미 가입된 이메일이면 409를 반환한다")
     void signup_duplicateEmail_returns409() throws Exception {
-        mockMvc.perform(post("/auth/signup")
+        mockMvc.perform(post("/api/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"name":"New User","email":"user@example.com","password":"Test1234!","passwordConfirm":"Test1234!","terms":true}

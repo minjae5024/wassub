@@ -42,7 +42,7 @@ function parseTokenResponse(value: unknown): TokenResponse {
 
 export async function login(request: LoginRequest) {
   const response = await postJson<LoginRequest, TokenResponse>(
-    "/auth/login",
+    "/api/auth/login",
     request,
     parseTokenResponse,
   );
@@ -51,7 +51,7 @@ export async function login(request: LoginRequest) {
 
 export async function signup(request: SignupRequest) {
   const response = await postJson<SignupRequest, TokenResponse>(
-    "/auth/signup",
+    "/api/auth/signup",
     request,
     parseTokenResponse,
   );
