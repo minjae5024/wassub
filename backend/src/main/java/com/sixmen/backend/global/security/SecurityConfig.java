@@ -54,9 +54,12 @@ public class SecurityConfig {
             "/swagger-ui.html",
             "/v3/api-docs/**",
             "/h2-console/**",
-            "/api/auth/login",
-            "/api/auth/signup",
-            "/api/auth/refresh"
+            "/auth/login",
+            "/auth/signup",
+            "/auth/refresh",
+            "/api/mattermost/webhook/incoming/messages",
+            "/api/mattermost/webhook/outgoing",
+            "/api/mattermost/slash-command"
     };
 
     @Bean

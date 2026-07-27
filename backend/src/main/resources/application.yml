@@ -63,7 +63,18 @@ app:
     secret: ${JWT_SECRET}   # 최소 32바이트, 환경변수 필수
     access-token-expiration: 3600
     refresh-token-expiration: 1209600
-  
+  integration:
+    gitlab:
+      base-url: https://lab.ssafy.com/
+    jira:
+      base-url: https://ssafy.atlassian.net/
+    mattermost:
+      base-url: https://meeting.ssafy.com/
+      incoming-webhook-id: ${MATTERMOST_INCOMING_WEBHOOK_ID}
+      outgoing-webhook-token: ${MATTERMOST_OUTGOING_WEBHOOK_TOKEN}
+      slash-command-token: ${MATTERMOST_SLASH_COMMAND_TOKEN}
+    notion:
+      base-url: https://api.notion.com/
 
 integration:
   notion:
