@@ -18,6 +18,11 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
+import {
+  CompactWidgetContent,
+  DetailWidgetActions,
+  DetailWidgetContent,
+} from "@/features/dashboard/components/DashboardWidgetContent";
 import { readVisibleWidgetIds } from "@/features/dashboard/widget-preferences";
 import {
   DASHBOARD_WIDGET_BY_ID,
@@ -25,16 +30,9 @@ import {
   type DashboardWidget,
   type DashboardWidgetId,
 } from "@/features/dashboard/widgets";
-import { MeetingTemplateMenu } from "@/features/notion/components/MeetingTemplateMenu";
 
 const STORAGE_KEY = "wassub.dashboard.widget-order";
 const LEGACY_STORAGE_KEY = "syncly.dashboard.widget-order";
-
-const notionMeetingTemplates = [
-  { id: "daily-scrum", name: "데일리 스크럼" },
-  { id: "sprint-planning", name: "스프린트 계획 회의" },
-  { id: "retrospective", name: "스프린트 회고" },
-] as const;
 
 export function DashboardWidgets() {
   const [order, setOrder] =
@@ -210,15 +208,7 @@ function SortableWidget({
         </button>
       </div>
 
-      <div className="mt-9 flex items-end justify-between gap-4 border-t-2 border-line pt-5">
-        <div>
-          <p className="text-sm font-bold text-content-muted">{widget.summary}</p>
-          <p className="mt-1 text-xs text-content-subtle">{widget.detail}</p>
-        </div>
-        <strong className="font-mono text-5xl font-black tracking-[-0.08em]">
-          {widget.value}
-        </strong>
-      </div>
+      <CompactWidgetContent widget={widget} />
     </article>
   );
 }
@@ -267,49 +257,10 @@ function ExpandedWidget({
           </button>
         </header>
 
-        <div className="grid flex-1 gap-6 py-6 lg:grid-cols-[minmax(0,1fr)_minmax(20rem,0.8fr)]">
-          <section aria-label={`${widget.name} 주요 지표`}>
-            <h3 className="font-mono text-sm font-black tracking-[0.12em] text-content-muted">
-              CURRENT STATUS
-            </h3>
-            <div className="mt-4 grid gap-4 sm:grid-cols-3">
-              {widget.metrics.map((metric) => (
-                <div
-                  key={metric.label}
-                  className="border-2 border-line bg-surface p-5 shadow-[4px_4px_0_var(--theme-line)]"
-                >
-                  <p className="text-sm font-bold text-content-muted">
-                    {metric.label}
-                  </p>
-                  <strong className="mt-3 block font-mono text-5xl font-black tracking-[-0.08em]">
-                    {metric.value}
-                  </strong>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          <section aria-label={`${widget.name} 최근 활동`}>
-            <h3 className="font-mono text-sm font-black tracking-[0.12em] text-content-muted">
-              RECENT ACTIVITY
-            </h3>
-            <ul className="mt-4 divide-y-2 divide-line border-2 border-line bg-surface">
-              {widget.activities.map((activity, index) => (
-                <li key={activity} className="flex items-start gap-4 p-4">
-                  <span className="font-mono text-xs font-black text-accent">
-                    {String(index + 1).padStart(2, "0")}
-                  </span>
-                  <span className="text-sm font-bold leading-6">{activity}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        </div>
+        <DetailWidgetContent widget={widget} />
 
         <footer className="flex flex-wrap justify-end gap-3 border-t-2 border-line pt-5">
-          {widget.id === "notion" ? (
-            <MeetingTemplateMenu templates={notionMeetingTemplates} />
-          ) : null}
+          <DetailWidgetActions widget={widget} />
           {/* TODO(S15P11A502-68): 서비스별 연동 페이지가 확정되면 이동 동작을 연결한다. */}
           <button
             type="button"
