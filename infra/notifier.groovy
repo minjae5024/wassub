@@ -53,6 +53,13 @@ return [
             return
         }
         
+        // 🔒 중복 알림 발송을 방지하기 위한 원자적(Atomic) 락 획득 시도
+        def gotLock = sh(script: "mkdir ${statusDir}/lock 2>/dev/null", returnStatus: true) == 0
+        if (!gotLock) {
+            echo "ℹ️ 다른 파이프라인에서 이미 알림을 전송 중이거나 완료했습니다. 알림 전송을 건너뜁니다."
+            return
+        }
+        
         // 모든 파이프라인이 종료된 경우 취합하여 Mattermost 전송
         def color = "#2EB886"
         def title = "🟢 [${jobGroup}] 모든 파이프라인 성공"
@@ -124,6 +131,13 @@ return [
             }
         }
         
+        def commitHash = ""
+        try {
+            commitHash = sh(script: "git rev-parse HEAD", returnStdout: true).trim().take(8)
+        } catch (e) {
+            commitHash = jenkinsEnv.GIT_COMMIT ? jenkinsEnv.GIT_COMMIT.take(8) : "N/A"
+        }
+        
         withCredentials([string(credentialsId: 'MATTERMOST_WEBHOOK_URL', variable: 'MM_WEBHOOK_URL')]) {
             def payloadMap = [
                 username: "Jenkins Bot",
@@ -137,7 +151,7 @@ return [
                         fields: [
                             [
                                 title: "📍 Commit Hash",
-                                value: jenkinsEnv.GIT_COMMIT ? jenkinsEnv.GIT_COMMIT.take(8) : "N/A",
+                                value: commitHash,
                                 short: true
                             ],
                             [

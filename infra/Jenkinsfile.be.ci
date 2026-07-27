@@ -6,6 +6,10 @@ pipeline {
         stage('Notifier Init') {
             steps {
                 script {
+                    if (env.gitlabMergeRequestLastCommit) {
+                        echo "🔄 GitLab MR 감지: 커밋 ${env.gitlabMergeRequestLastCommit}로 강제 체크아웃을 수행합니다."
+                        sh "git checkout -f ${env.gitlabMergeRequestLastCommit}"
+                    }
                     def notifier = load("infra/notifier.groovy")
                     notifier.recordStart.call("be-ci", env)
                     if (env.gitlabMergeRequestIid) {
