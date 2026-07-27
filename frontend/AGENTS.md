@@ -71,6 +71,8 @@ pnpm check
 pnpm check:agent
 ```
 
+`pnpm lint`와 `pnpm typecheck`는 작업 중 반복 실행하지 않고, 최종 PR 작성 직전에 각각 한 번만 실행한다.
+
 테스트 도구가 도입되면 변경 범위에 맞는 테스트와 전체 `pnpm test`를 완료 게이트에 추가한다. 팀 합의 전에는 테스트 프레임워크나 Zod를 임의로 추가하지 않는다.
 
 ## Git Rules
@@ -86,7 +88,7 @@ pnpm check:agent
 ## Completion Criteria
 
 - 요청한 사용자 동작이 구현되었고 범위 밖 동작을 바꾸지 않았다.
-- 적용 가능한 lint, 타입 검사, build, 테스트가 통과했다.
+- 최종 PR 작성 직전에 한 번 실행한 lint와 타입 검사, 그리고 적용 가능한 build와 테스트가 통과했다.
 - 변경 범위에 맞게 로딩, 오류, 빈 상태와 접근성을 확인했다.
 - Server/Client 경계와 외부 API 데이터 검증을 확인했다.
 - 임시 파일과 디버그 출력이 남아 있지 않다.
