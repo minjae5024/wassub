@@ -225,6 +225,11 @@ function ExpandedWidget({
       role="dialog"
       aria-modal="true"
       aria-labelledby={`${widget.id}-expanded-title`}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
       className="fixed inset-0 z-50 overflow-y-auto bg-overlay p-3 sm:p-6"
     >
       <article className="mx-auto flex min-h-[calc(100vh-1.5rem)] max-w-7xl flex-col border-2 border-line bg-canvas p-5 shadow-[8px_8px_0_var(--theme-highlight)] sm:min-h-[calc(100vh-3rem)] sm:p-8">
