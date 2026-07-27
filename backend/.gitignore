@@ -3,6 +3,7 @@ build/
 out/
 output/
 bin/
+frontend/
 
 # 개인 환경 및 인증 정보
 .env
