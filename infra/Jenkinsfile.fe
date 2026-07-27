@@ -6,12 +6,19 @@ pipeline {
         stage('Prepare Env') {
             steps {
                 script {
+                    def branch = env.GIT_BRANCH ?: env.BRANCH_NAME ?: ''
+                    def credentialId = 'dev-env-file'
+
+                    if (branch.contains('main') || branch.contains('master')) {
+                        credentialId = 'prod-env-file'
+                    }
+
                     try {
-                        withCredentials([file(credentialsId: 'infra-env-file', variable: 'ENV_FILE')]) {
+                        withCredentials([file(credentialsId: credentialId, variable: 'ENV_FILE')]) {
                             sh 'cp $ENV_FILE infra/.env'
                         }
                     } catch (Exception e) {
-                        echo "⚠️ Jenkins Credentials (infra-env-file) 로드에 실패했습니다: ${e.getMessage()}"
+                        echo "⚠️ Jenkins Credentials (${credentialId}) 로드에 실패했습니다: ${e.getMessage()}"
                         if (!fileExists('infra/.env')) {
                             echo "ℹ️ 템플릿(infra/.env.template)을 복사하여 기본값으로 대체합니다."
                             sh 'cp infra/.env.template infra/.env || true'
