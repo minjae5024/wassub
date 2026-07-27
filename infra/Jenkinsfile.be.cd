@@ -3,6 +3,14 @@ pipeline {
     agent any
 
     stages {
+        stage('Notifier Init') {
+            steps {
+                script {
+                    def notifier = load("infra/notifier.groovy")
+                    notifier.recordStart.call("be-cd", env)
+                }
+            }
+        }
         // 0. 환경 변수 준비
         stage('Prepare Env') {
             steps {
@@ -122,6 +130,14 @@ pipeline {
                         """
                     }
                 }
+            }
+        }
+    }
+    post {
+        always {
+            script {
+                def notifier = load("infra/notifier.groovy")
+                notifier.recordStatusAndNotify.call("CD", "be-cd", currentBuild.currentResult ?: "SUCCESS", env)
             }
         }
     }
