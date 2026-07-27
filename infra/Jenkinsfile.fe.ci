@@ -52,7 +52,7 @@ pipeline {
                         RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
                         COPY . .
                         RUN pnpm lint && pnpm typecheck
-                        EOF
+EOF
                         # 사용이 끝난 임시 이미지 삭제
                         docker rmi frontend-test || true
                     '''
