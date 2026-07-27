@@ -8,6 +8,10 @@ pipeline {
                 script {
                     def notifier = load("infra/notifier.groovy")
                     notifier.recordStart.call("fe-ci", env)
+                    if (env.gitlabMergeRequestIid) {
+                        echo "🚀 [RUNNING] MR #${env.gitlabMergeRequestIid} 감지 - GitLab 커밋 상태를 RUNNING으로 업데이트합니다."
+                        updateGitlabCommitStatus name: 'jenkins-fe-ci', state: 'running'
+                    }
                 }
             }
         }
@@ -15,10 +19,7 @@ pipeline {
         stage('Check Changes') {
             steps {
                 script {
-                    if (env.gitlabMergeRequestIid) {
-                        echo "🚀 [RUNNING] MR #${env.gitlabMergeRequestIid} 감지 - GitLab 커밋 상태를 RUNNING으로 업데이트합니다."
-                        updateGitlabCommitStatus name: 'jenkins-fe-ci', state: 'running'
-                    } else {
+                    if (!env.gitlabMergeRequestIid) {
                         echo "ℹ️ [RUNNING] 일반 Push 또는 수동 빌드입니다."
                     }
 
