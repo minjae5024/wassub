@@ -22,34 +22,39 @@ pipeline {
 
         stage('Create Network') {
             steps {
-                // docker CLI가 있으면 사용하고, 없으면 curl을 통해 소켓 API로 네트워크 생성
-                sh '''
-                    if command -v docker >/dev/null 2>&1; then
-                        docker network create global-net || true
-                    else
-                        curl --unix-socket /var/run/docker.sock -X POST \
-                          -H "Content-Type: application/json" \
-                          -d '{"Name": "global-net"}' \
-                          http://localhost/networks/create || true
-                    fi
-                '''
+                sh 'docker network create global-net || true'
             }
         }
 
         stage('Deploy Infra (DB & Redis)') {
             steps {
-                // 배포 전 이름 충돌 방지를 위해 기존 컨테이너 강제 제거 시도
-                sh '''
-                    if command -v docker >/dev/null 2>&1; then
-                        docker rm -f ssafy-redis ssafy-postgres || true
-                    else
-                        curl --unix-socket /var/run/docker.sock -X DELETE http://localhost/containers/ssafy-redis?force=true || true
-                        curl --unix-socket /var/run/docker.sock -X DELETE http://localhost/containers/ssafy-postgres?force=true || true
-                    fi
-                '''
-                // Git에서 체크아웃된 infra/docker-compose.infra.yml 실행
+                // 1. 강제 삭제 단계 없이 컨테이너 구동 (무중단 배포)
                 sh 'docker-compose --env-file infra/.env -p project-infra -f infra/docker-compose.infra.yml up -d'
+
+                // 2. 인프라 환경 구성을 위한 DB 스키마 자동 생성 (SQL 파일 작성 없이 쉘 실행)
+                sh '''
+                    # .env 파일에서 설정값 추출 (개행문자 \r 제거)
+                    PG_USER=$(grep POSTGRES_USER infra/.env | cut -d= -f2 | tr -d '\r')
+                    PG_DB=$(grep POSTGRES_DB infra/.env | cut -d= -f2 | tr -d '\r')
+
+                    # 컨테이너 상태 대기 (최대 15초)
+                    for i in {1..5}; do
+                        if docker exec -i ssafy-postgres pg_isready -U $PG_USER -d $PG_DB -h localhost >/dev/null 2>&1; then
+                            break
+                        fi
+                        echo "⏳ Waiting for PostgreSQL to be ready..."
+                        sleep 3
+                    done
+
+                    # 스키마 원격 생성 실행
+                    docker exec -i ssafy-postgres psql -U $PG_USER -d $PG_DB -c "CREATE SCHEMA IF NOT EXISTS ssafydb_dev; CREATE SCHEMA IF NOT EXISTS ssafydb_prod;"
+                '''
             }
+        }
+    }
+    post {
+        cleanup {
+            sh 'rm -f infra/.env'
         }
     }
 }

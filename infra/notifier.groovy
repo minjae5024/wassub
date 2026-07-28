@@ -25,32 +25,53 @@ return [
         def buildUrl = jenkinsEnv.BUILD_URL ?: ""
         sh "echo '${status}|${buildUrl}' > ${statusDir}/${jobName}.status"
         
-        // 병렬 빌드가 상태 파일들을 생성할 시간을 확보하기 위해 2초간 대기 (레이스 컨디션 방지)
-        sh "sleep 2"
-        
-        // 현재 디렉토리 내의 모든 status 파일 읽기
-        def files = sh(script: "ls ${statusDir}/*.status", returnStdout: true).trim().split('\n')
+        // 다른 병렬 파이프라인의 완료를 최대 3분(180초) 대기하는 폴링 루프
+        def timeoutSeconds = 180
+        def checkIntervalSeconds = 10
+        def elapsed = 0
+        def anyRunning = true
         def results = [:]
-        def anyRunning = false
         
-        for (file in files) {
-            if (file.trim() == "") continue
-            def name = file.substring(file.lastIndexOf('/') + 1, file.lastIndexOf('.status'))
-            def content = sh(script: "cat ${file}", returnStdout: true).trim()
-            def parts = content.split('\\|')
-            def jobStatus = parts[0]
-            def jobUrl = parts.size() > 1 ? parts[1] : ""
+        while (anyRunning && elapsed < timeoutSeconds) {
+            anyRunning = false
+            def files = sh(script: "ls ${statusDir}/*.status 2>/dev/null || true", returnStdout: true).trim().split('\n')
+            results = [:]
             
-            if (jobStatus == 'RUNNING') {
-                anyRunning = true
+            def expectedJobs = (jobGroup == "CI") ? ['fe-ci', 'be-ci'] : ['fe-cd', 'be-cd']
+            def registeredJobs = []
+            
+            for (file in files) {
+                if (file.trim() == "") continue
+                def name = file.substring(file.lastIndexOf('/') + 1, file.lastIndexOf('.status'))
+                registeredJobs.add(name)
+                def content = sh(script: "cat ${file}", returnStdout: true).trim()
+                def parts = content.split('\\|')
+                def jobStatus = parts[0]
+                def jobUrl = parts.size() > 1 ? parts[1] : ""
+                
+                if (jobStatus == 'RUNNING') {
+                    anyRunning = true
+                }
+                results[name] = [status: jobStatus, url: jobUrl]
             }
-            results[name] = [status: jobStatus, url: jobUrl]
+            
+            // 기대 작업 목록 중 미등록된 작업이 있다면 아직 실행 중/대기 중인 것으로 간주
+            for (expected in expectedJobs) {
+                if (!registeredJobs.contains(expected)) {
+                    anyRunning = true
+                    results[expected] = [status: 'RUNNING', url: '']
+                }
+            }
+            
+            if (anyRunning && elapsed < timeoutSeconds) {
+                echo "⏳ 타 파이프라인의 빌드 완료 대기 중... (경과: ${elapsed}초 / 최대 180초)"
+                sh "sleep ${checkIntervalSeconds}"
+                elapsed += checkIntervalSeconds
+            }
         }
         
-        // 아직 실행 중인 다른 작업이 있다면 알림 전송 보류
         if (anyRunning) {
-            echo "⏳ 다른 파이프라인이 아직 실행 중입니다. 알림 전송을 대기합니다."
-            return
+            echo "⚠️ 타 파이프라인 대기 타임아웃(3분 초과). 현재 수집된 상태만 취합하여 알림을 발송합니다."
         }
         
         // 🔒 중복 알림 발송을 방지하기 위한 원자적(Atomic) 락 획득 시도
