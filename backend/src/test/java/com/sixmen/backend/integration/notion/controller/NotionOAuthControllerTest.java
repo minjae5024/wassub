@@ -52,8 +52,8 @@ import tools.jackson.databind.ObjectMapper;
 @Transactional
 class NotionOAuthControllerTest {
 
-    private static final String AUTHORIZE_PATH = "/api/v1/notion/oauth/authorize";
-    private static final String CALLBACK_PATH = "/api/v1/notion/oauth/callback";
+    private static final String AUTHORIZE_PATH = "/api/notion/oauth/authorize";
+    private static final String CALLBACK_PATH = "/api/notion/oauth/callback";
     private static final String ALLOWED_RETURN_PATH = "/notion/complete";
 
     @Autowired

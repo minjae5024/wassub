@@ -41,7 +41,7 @@ class NotionOAuthPropertiesTest {
             NotionOAuthProperties properties = context.getBean(NotionOAuthProperties.class);
 
             assertThat(properties.clientId()).isEqualTo("test-client-id");
-            assertThat(properties.redirectUri()).isEqualTo(URI.create("http://localhost:8080/api/v1/notion/oauth/callback"));
+            assertThat(properties.redirectUri()).isEqualTo(URI.create("http://localhost:8080/api/notion/oauth/callback"));
             assertThat(properties.authorizationUri()).isEqualTo(URI.create("https://api.notion.com/v1/oauth/authorize"));
             assertThat(properties.tokenUri()).isEqualTo(URI.create("https://api.notion.com/v1/oauth/token"));
             assertThat(properties.attemptTtl()).isEqualTo(Duration.ofMinutes(5));
@@ -105,7 +105,7 @@ class NotionOAuthPropertiesTest {
         NotionOAuthProperties properties = new NotionOAuthProperties(
                 "test-client-id",
                 CLIENT_SECRET,
-                URI.create("http://localhost:8080/api/v1/notion/oauth/callback"),
+                URI.create("http://localhost:8080/api/notion/oauth/callback"),
                 URI.create("https://api.notion.com/v1/oauth/authorize"),
                 URI.create("https://api.notion.com/v1/oauth/token"),
                 "2026-03-11",
@@ -147,7 +147,7 @@ class NotionOAuthPropertiesTest {
         return new String[] {
                 PREFIX + "client-id=test-client-id",
                 PREFIX + "client-secret=" + CLIENT_SECRET,
-                PREFIX + "redirect-uri=http://localhost:8080/api/v1/notion/oauth/callback",
+                PREFIX + "redirect-uri=http://localhost:8080/api/notion/oauth/callback",
                 PREFIX + "authorization-uri=https://api.notion.com/v1/oauth/authorize",
                 PREFIX + "token-uri=https://api.notion.com/v1/oauth/token",
                 PREFIX + "api-version=2026-03-11",

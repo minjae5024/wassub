@@ -17,7 +17,7 @@
 
 ### 2. JWT 기반 OAuth 시작
 
-- `POST /api/v1/notion/oauth/authorize`에서 요청 body가 아닌 JWT Principal로 서비스 사용자 ID를 확인합니다.
+- `POST /api/notion/oauth/authorize`에서 요청 body가 아닌 JWT Principal로 서비스 사용자 ID를 확인합니다.
 - 허용된 `returnPath`만 받아 state와 승인 URL을 만들고, Attempt 쿠키와 승인 URL·만료 시각을 반환합니다.
 - 담당 파일: `NotionOAuthController`가 JWT 사용자와 요청을 받고, `NotionOAuthStartService`가 실행 순서를 조정하며, `NotionAuthorizationUrlFactory`가 승인 URL을 생성합니다.
 
@@ -55,7 +55,7 @@
 ### OAuth 시작
 
 ```http
-POST /api/v1/notion/oauth/authorize
+POST /api/notion/oauth/authorize
 Authorization: Bearer {serviceAccessToken}
 Content-Type: application/json
 

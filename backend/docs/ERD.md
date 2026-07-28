@@ -10,7 +10,8 @@
 erDiagram
     USERS ||--o{ EXTERNAL_OAUTH_TOKENS : "외부 도구 연동"
     USERS ||--o| JIRA_CONNECTION_DETAILS : "Jira 상세"
-    USERS ||--o| NOTION_CONNECTIONS : "Notion 연동"
+    USERS ||--o{ JIRA_ISSUE_EVENTS : "Jira 활동"
+    USERS ||--o| NOTION_CONNECTION : "Notion 연동"
 
     USERS {
         BIGSERIAL id PK "사용자 고유 ID"
@@ -46,7 +47,21 @@ erDiagram
         VARCHAR webhook_token UK "수신 검증 토큰"
     }
 
-    NOTION_CONNECTIONS {
+    JIRA_ISSUE_EVENTS {
+        BIGSERIAL id PK "고유 ID"
+        BIGINT owner_id "서비스 사용자 ID"
+        VARCHAR project_key "Jira 프로젝트 키"
+        VARCHAR issue_key "Jira 이슈 키"
+        VARCHAR issue_summary "이슈 제목"
+        VARCHAR event_type "원본 Jira 이벤트 이름"
+        VARCHAR actor_name "변경 수행자 표시 이름"
+        VARCHAR change_field "변경 필드"
+        VARCHAR from_value "변경 전 값"
+        VARCHAR to_value "변경 후 값"
+        TIMESTAMP occurred_at "이벤트 발생 시각"
+    }
+
+    NOTION_CONNECTION {
         BIGSERIAL id PK "고유 ID"
         BIGINT service_user_id UK "서비스 사용자 ID"
         VARCHAR workspace_id "Notion 워크스페이스 ID"
@@ -114,7 +129,38 @@ erDiagram
 - 연동 흐름은 [`flows/gitlab-integration.md`](flows/gitlab-integration.md) 참조.
 - Jira 연동 흐름은 [`flows/jira-integration.md`](flows/jira-integration.md) 참조.
 
-### notion_connections
+### jira_connection_details
+
+Jira의 사이트와 동적 웹훅 상태를 보관한다. 토큰은 `external_oauth_tokens`의
+`provider=JIRA` 행에 저장하며, 두 테이블은 `owner_id`와 `user_id`로 논리적으로 연결된다.
+
+| 컬럼 | 비즈니스 의미 | 제약 |
+|---|---|---|
+| `owner_id` | Jira 연동을 소유한 서비스 사용자 ID | `UNIQUE`, `NOT NULL` |
+| `cloud_id` | Atlassian Cloud 사이트 ID | `VARCHAR(128)`, nullable |
+| `site_url` | Jira 사이트 URL. 이슈 딥링크 조립에 사용 | `VARCHAR(512)`, nullable |
+| `webhook_id` | Jira가 발급한 동적 웹훅 ID | `VARCHAR(64)`, nullable |
+| `webhook_expires_at` | 동적 웹훅 만료 시각 | nullable |
+| `webhook_status` | 웹훅 등록·실패 상태 | `VARCHAR(32)`, nullable |
+| `webhook_token` | 수신 URL 경로의 검증 토큰 | `UNIQUE`, `VARCHAR(64)`, nullable |
+
+### jira_issue_events
+
+Jira 웹훅에서 받은 이슈 변경 이벤트를 활동 피드용으로 저장한다. 웹훅을 활성화한 뒤부터
+쌓이며, 과거 이벤트는 자동으로 백필하지 않는다.
+
+| 컬럼 | 비즈니스 의미 | 제약 |
+|---|---|---|
+| `owner_id` | 이벤트를 조회할 서비스 사용자 ID | `NOT NULL` |
+| `project_key` | Jira 프로젝트 키 | `NOT NULL`, `VARCHAR(64)` |
+| `issue_key` | Jira 이슈 키 | `NOT NULL`, `VARCHAR(64)` |
+| `event_type` | `jira:issue_updated` 등 원본 이벤트 이름 | `NOT NULL`, `VARCHAR(64)` |
+| `change_field` | 변경된 필드. changelog가 없으면 null | `VARCHAR(128)`, nullable |
+| `occurred_at` | Jira 이벤트 발생 시각 | `NOT NULL` |
+
+- 활동 피드 조회를 위해 `(owner_id, project_key, occurred_at)` 복합 인덱스를 둔다.
+
+### notion_connection
 
 Notion 연동은 `external_oauth_tokens`를 쓰지 않고 **별도 테이블**을 사용한다.
 워크스페이스·Bot 등 Notion 고유 필드를 함께 보관하기 때문이다.
@@ -132,7 +178,7 @@ Notion 연동은 `external_oauth_tokens`를 쓰지 않고 **별도 테이블**�
 - 동시 갱신은 `PESSIMISTIC_WRITE` 행 잠금으로 직렬화한다.
 - 연동 흐름은 [`flows/notion-integration.md`](flows/notion-integration.md) 참조.
 
-> 외부 도구 토큰 저장 방식이 두 갈래(`external_oauth_tokens` vs `notion_connections`)로
+> 외부 도구 토큰 저장 방식이 두 갈래(`external_oauth_tokens` vs `notion_connection`)로
 > 나뉘어 있다. 통합 여부는 미결정 — [`decisions-later.md`](decisions-later.md) 참조.
 
 ## Redis 키

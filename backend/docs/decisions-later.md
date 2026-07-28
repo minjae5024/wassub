@@ -41,7 +41,6 @@
 | 연동 구현 방식 이원화 | GitLab은 Spring Security OAuth2 Client + 세션, Notion은 직접 구현 + 암호화 쿠키([ADR-0003](adr/0003-notion-oauth-cookie-based-flow.md)). 각 결정은 기록됐으나 **새 provider가 어느 쪽을 따를지** 기준이 없다 | A: Notion 방식으로 통일 / B: GitLab 방식으로 통일 / C: provider 특성에 따라 선택 | 미정 |
 | 토큰 갱신 전략 이원화 | GitLab은 만료 5분 전 사전 갱신, Notion은 401 기반 사후 갱신([ADR-0004](adr/0004-notion-token-refresh-on-401.md)). Notion은 provider가 만료 시각을 주지 않아서였지만 통일 여부는 미정 | A: 통일 / B: provider 응답에 따라 선택 | 미정 |
 | 토큰 암호화 구현 이원화 | `OAuthTokenCipher`(GitLab)와 `AesGcmNotionTokenCipher`(Notion)가 별개다. 후자만 목적별 AAD와 버전 접두사를 쓴다 | A: Notion 구현으로 통일 / B: 현행 유지 | 미정 |
-| `/api/v1/notion/**` 경로 | `conventions/api.md`의 "버전 세그먼트 금지"와 어긋난다. `SecurityConfig`에도 callback 경로가 개별 permitAll로 등록돼 있다 | A: `/api/notion/**`로 변경 / B: 규칙 예외로 인정 | 미정 |
 | `users.role` 타입 | `String`이라 값 집합 검증 지점이 없다. 권한이 늘면 오타가 런타임까지 통과 | A: enum 전환 / B: 현행 유지 | 미정 |
 | 연동 예외의 HTTP 매핑 | `GitLabIntegrationException`·`OAuthTokenException`에 `GlobalExceptionHandler` 전용 핸들러가 없어 500으로 나간다. Notion 예외는 502/503/409로 매핑돼 있어 일관되지 않다 | A: GitLab도 502 매핑 / B: 공통 연동 예외 도입 | 미정 |
 | GitLab 설정 경로 이원화 | `spring.security.oauth2.client`와 `integration.gitlab`이 client-id/secret을 각각 참조한다. 같은 환경변수지만 설정 지점이 둘이어서 한쪽만 바꾸면 어긋난다 | A: 통합 / B: 현행 유지 | 미정 |

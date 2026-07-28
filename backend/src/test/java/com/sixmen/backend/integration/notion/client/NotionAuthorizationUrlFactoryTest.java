@@ -31,7 +31,7 @@ class NotionAuthorizationUrlFactoryTest {
         assertThat(authorizationUrl.getPath()).isEqualTo("/v1/oauth/authorize");
         assertThat(decoded(query, "client_id")).isEqualTo("test-client-id");
         assertThat(decoded(query, "redirect_uri"))
-                .isEqualTo("http://localhost:8080/api/v1/notion/oauth/callback");
+                .isEqualTo("http://localhost:8080/api/notion/oauth/callback");
         assertThat(decoded(query, "response_type")).isEqualTo("code");
         assertThat(decoded(query, "owner")).isEqualTo("user");
         assertThat(decoded(query, "state")).isEqualTo("generated-state");
@@ -73,7 +73,7 @@ class NotionAuthorizationUrlFactoryTest {
         return new NotionOAuthProperties(
                 "test-client-id",
                 CLIENT_SECRET,
-                URI.create("http://localhost:8080/api/v1/notion/oauth/callback"),
+                URI.create("http://localhost:8080/api/notion/oauth/callback"),
                 URI.create("https://api.notion.com/v1/oauth/authorize"),
                 URI.create("https://api.notion.com/v1/oauth/token"),
                 "2026-03-11",
