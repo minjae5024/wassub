@@ -73,6 +73,7 @@ function looksLikePath(value) {
     value.includes("...") ||
     value.includes("{{") ||
     value.includes("}}") ||
+    /<[^>]+>/.test(value) ||
     ignoredPrefixes.some((prefix) => value.startsWith(prefix)) ||
     optional.has(value)
   ) {

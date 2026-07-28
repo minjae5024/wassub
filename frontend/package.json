@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "node scripts/prepare-typecheck.mjs && next typegen && tsc --noEmit",
     "check": "pnpm lint && pnpm typecheck && pnpm build",
     "check:agent": "node scripts/check-harness.mjs"
   },

@@ -63,6 +63,9 @@ export default function JiraComponentsPreviewPage() {
 
       <div className="space-y-5 border-2 border-line bg-surface p-4 shadow-[5px_5px_0_var(--theme-line)] sm:p-5">
         <JiraSprintSummary
+          sprintName="Sprint 3"
+          periodLabel="07.22 – 08.02"
+          remainingDays={4}
           totalStoryPoints={25}
           completedStoryPoints={17}
         />
