@@ -1,68 +1,38 @@
 "use client";
 
-import {
-  DndContext,
-  MouseSensor,
-  TouchSensor,
-  closestCenter,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from "@dnd-kit/core";
-import {
-  SortableContext,
-  arrayMove,
-  rectSortingStrategy,
-  useSortable,
-} from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
-import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import {
   CompactWidgetContent,
   DetailWidgetActions,
   DetailWidgetContent,
 } from "@/features/dashboard/components/DashboardWidgetContent";
-import { readVisibleWidgetIds } from "@/features/dashboard/widget-preferences";
 import {
   DASHBOARD_WIDGET_BY_ID,
-  DEFAULT_WIDGET_ORDER,
   type DashboardWidget,
   type DashboardWidgetId,
 } from "@/features/dashboard/widgets";
 
-const STORAGE_KEY = "wassub.dashboard.widget-order";
-const LEGACY_STORAGE_KEY = "syncly.dashboard.widget-order";
+const DASHBOARD_LAYOUT: {
+  id: Extract<DashboardWidgetId, "jira" | "gitlab" | "notion">;
+  className: string;
+}[] = [
+  {
+    id: "jira",
+    className: "min-h-0 md:row-span-2 md:col-start-1 md:row-start-1",
+  },
+  {
+    id: "gitlab",
+    className: "min-h-0 md:col-start-2 md:row-start-1",
+  },
+  {
+    id: "notion",
+    className: "min-h-0 md:col-start-2 md:row-start-2",
+  },
+];
 
 export function DashboardWidgets() {
-  const [order, setOrder] =
-    useState<DashboardWidgetId[]>(DEFAULT_WIDGET_ORDER);
-  const [visibleWidgetIds, setVisibleWidgetIds] =
-    useState<DashboardWidgetId[]>(DEFAULT_WIDGET_ORDER);
   const [expandedWidgetId, setExpandedWidgetId] =
     useState<DashboardWidgetId | null>(null);
-  const sensors = useSensors(
-    useSensor(MouseSensor, {
-      activationConstraint: { distance: 6 },
-    }),
-    useSensor(TouchSensor, {
-      activationConstraint: { delay: 180, tolerance: 6 },
-    }),
-  );
-
-  useEffect(() => {
-    const frameId = window.requestAnimationFrame(() => {
-      const savedOrder = readSavedOrder();
-
-      if (savedOrder) {
-        setOrder(savedOrder);
-      }
-
-      setVisibleWidgetIds(readVisibleWidgetIds());
-    });
-
-    return () => window.cancelAnimationFrame(frameId);
-  }, []);
 
   useEffect(() => {
     if (!expandedWidgetId) {
@@ -77,65 +47,25 @@ export function DashboardWidgets() {
     };
   }, [expandedWidgetId]);
 
-  function handleDragEnd({ active, over }: DragEndEvent) {
-    if (!over || active.id === over.id) {
-      return;
-    }
-
-    setOrder((currentOrder) => {
-      const visibleOrder = currentOrder.filter((id) =>
-        visibleWidgetIds.includes(id),
-      );
-      const oldIndex = visibleOrder.indexOf(active.id as DashboardWidgetId);
-      const newIndex = visibleOrder.indexOf(over.id as DashboardWidgetId);
-
-      if (oldIndex === -1 || newIndex === -1) {
-        return currentOrder;
-      }
-
-      const nextVisibleOrder = arrayMove(visibleOrder, oldIndex, newIndex);
-      let visibleIndex = 0;
-      const nextOrder = currentOrder.map((id) =>
-        visibleWidgetIds.includes(id) ? nextVisibleOrder[visibleIndex++] : id,
-      );
-      saveOrder(nextOrder);
-      return nextOrder;
-    });
-  }
-
-  const visibleOrder = order.filter((id) => visibleWidgetIds.includes(id));
-
-  if (visibleOrder.length === 0) {
-    return <NoVisibleWidgets />;
-  }
-
   return (
-    <DndContext
-      id="dashboard-widgets-dnd"
-      sensors={sensors}
-      collisionDetection={closestCenter}
-      autoScroll={false}
-      onDragEnd={handleDragEnd}
-    >
-      <SortableContext items={visibleOrder} strategy={rectSortingStrategy}>
-        <section
-          aria-label="서비스 위젯"
-          className={`mt-8 grid min-h-0 flex-1 grid-cols-1 gap-5 ${
-            visibleOrder.length === 1 ? "" : "md:grid-cols-2"
-          }`}
-        >
-          {visibleOrder.map((id) => {
-            const widget = DASHBOARD_WIDGET_BY_ID.get(id);
-            return widget ? (
-              <SortableWidget
-                key={widget.id}
-                widget={widget}
-                onExpand={() => setExpandedWidgetId(widget.id)}
-              />
-            ) : null;
-          })}
-        </section>
-      </SortableContext>
+    <>
+      <section
+        aria-label="서비스 위젯"
+        className="grid h-full min-h-0 grid-cols-1 gap-4 overflow-y-auto pb-2 md:grid-cols-[minmax(0,3fr)_minmax(18rem,2fr)] md:grid-rows-2 md:overflow-hidden md:pb-0"
+      >
+        {DASHBOARD_LAYOUT.map(({ id, className }) => {
+          const widget = DASHBOARD_WIDGET_BY_ID.get(id);
+
+          return widget ? (
+            <DashboardWidgetCard
+              key={id}
+              widget={widget}
+              className={className}
+              onExpand={() => setExpandedWidgetId(id)}
+            />
+          ) : null;
+        })}
+      </section>
 
       {expandedWidgetId ? (
         <ExpandedWidget
@@ -143,72 +73,53 @@ export function DashboardWidgets() {
           onClose={() => setExpandedWidgetId(null)}
         />
       ) : null}
-    </DndContext>
+    </>
   );
 }
 
-function SortableWidget({
+function DashboardWidgetCard({
   widget,
+  className,
   onExpand,
 }: {
   widget: DashboardWidget;
+  className: string;
   onExpand: () => void;
 }) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: widget.id });
-
   return (
     <article
-      ref={setNodeRef}
-      style={{
-        transform: CSS.Transform.toString(transform),
-        transition: isDragging ? "none" : transition,
-        zIndex: isDragging ? 10 : undefined,
+      aria-label={`${widget.name} 위젯`}
+      role="button"
+      tabIndex={0}
+      onClick={onExpand}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onExpand();
+        }
       }}
-      className={`relative min-h-0 border-2 border-line bg-surface p-5 shadow-[6px_6px_0_var(--theme-line)] ${
-        isDragging
-          ? "opacity-80 shadow-[10px_10px_0_var(--theme-highlight)]"
-          : "transition-transform hover:-translate-y-0.5"
-      }`}
+      className={`relative flex min-w-0 cursor-pointer flex-col overflow-hidden border-2 border-line bg-surface shadow-[6px_6px_0_var(--theme-line)] focus-visible:outline-4 focus-visible:outline-offset-[-4px] focus-visible:outline-accent ${className}`}
     >
-      <button
-        type="button"
-        aria-label={`${widget.name} 위젯 상세 보기`}
-        onClick={onExpand}
-        className="absolute inset-0 cursor-pointer"
-      />
-
-      <div className="flex items-start justify-between gap-4">
-        <div>
+      <header
+        className="flex shrink-0 items-center justify-between gap-3 border-b-2 border-line px-3.5 py-2 text-white"
+        style={{ backgroundColor: widget.accent }}
+      >
+        <div className="flex min-w-0 items-center gap-2">
           <span
-            className="inline-block border-2 border-line px-2 py-1 font-mono text-[10px] font-black tracking-[0.16em] text-white"
-            style={{ backgroundColor: widget.accent }}
-          >
-            {widget.eyebrow}
-          </span>
-          <h2 className="mt-3 font-mono text-2xl font-black tracking-[-0.05em]">
+            aria-hidden="true"
+            className="size-2.5 shrink-0 rotate-45 border border-white/70 bg-white"
+          />
+          <strong className="truncate font-mono text-xs font-black tracking-[-0.02em]">
             {widget.name}
-          </h2>
+          </strong>
         </div>
-
-        <button
-          type="button"
-          aria-label={`${widget.name} 위젯 이동`}
-          className="relative z-10 grid size-10 shrink-0 cursor-grab touch-none place-items-center border-2 border-line bg-surface-subtle shadow-[3px_3px_0_var(--theme-line)] active:cursor-grabbing active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
-          {...attributes}
-          {...listeners}
-        >
-          <DragHandleIcon />
-        </button>
+        <span className="shrink-0 font-mono text-[9px] font-black tracking-[0.14em] text-white/85">
+          {widget.eyebrow}
+        </span>
+      </header>
+      <div className="min-h-0 min-w-0 flex-1 overflow-visible p-3.5 md:overflow-hidden">
+        <CompactWidgetContent widget={widget} />
       </div>
-
-      <CompactWidgetContent widget={widget} />
     </article>
   );
 }
@@ -230,50 +141,51 @@ function ExpandedWidget({
           onClose();
         }
       }}
-      className="fixed inset-0 z-50 overflow-y-auto bg-overlay p-3 sm:p-6"
+      className="fixed inset-0 z-50 overflow-hidden bg-overlay p-3 sm:p-6"
     >
-      <article className="mx-auto flex min-h-[calc(100vh-1.5rem)] max-w-7xl flex-col border-2 border-line bg-canvas p-5 shadow-[8px_8px_0_var(--theme-highlight)] sm:min-h-[calc(100vh-3rem)] sm:p-8">
-        <header className="flex flex-col items-start justify-between gap-5 border-b-2 border-line pb-6 sm:flex-row">
-          <div>
+      <article className="mx-auto flex h-[calc(100dvh-1.5rem)] max-w-7xl flex-col overflow-hidden border-2 border-line bg-canvas shadow-[8px_8px_0_var(--theme-highlight)] sm:h-[calc(100dvh-3rem)]">
+        <header className="relative z-20 flex shrink-0 items-center justify-between gap-3 border-b-2 border-line bg-canvas px-4 py-3 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
             <span
-              className="inline-block border-2 border-line px-2 py-1 font-mono text-[10px] font-black tracking-[0.16em] text-white"
+              className="hidden shrink-0 border-2 border-line px-2 py-1 font-mono text-[9px] font-black tracking-[0.14em] text-white sm:inline-block"
               style={{ backgroundColor: widget.accent }}
             >
               {widget.eyebrow}
             </span>
-            <h2
-              id={`${widget.id}-expanded-title`}
-              className="mt-3 font-mono text-3xl font-black tracking-[-0.06em] sm:text-5xl"
-            >
-              {widget.name} 상세 정보
-            </h2>
-            <p className="mt-3 text-sm text-content-muted">
-              연결된 {widget.name}의 주요 활동과 현재 상태를 확인하세요.
-            </p>
+            <div className="min-w-0">
+              <h2
+                id={`${widget.id}-expanded-title`}
+                className="truncate font-mono text-lg font-black tracking-[-0.04em] sm:text-xl"
+              >
+                {widget.name} 상세 정보
+              </h2>
+            </div>
           </div>
 
-          <button
-            type="button"
-            aria-label={`${widget.name} 상세 화면 닫기`}
-            onClick={onClose}
-            className="grid size-11 shrink-0 place-items-center border-2 border-line bg-surface shadow-[3px_3px_0_var(--theme-line)] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
-          >
-            <CloseIcon />
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <DetailWidgetActions widget={widget} />
+            {/* TODO(S15P11A502-68): 서비스별 연동 페이지가 확정되면 이동 동작을 연결한다. */}
+            <button
+              type="button"
+              className="border-2 border-line bg-highlight px-3 py-2 font-mono text-[10px] font-black shadow-[2px_2px_0_var(--theme-line)] sm:text-xs"
+            >
+              {widget.name}로 이동
+            </button>
+            <button
+              type="button"
+              aria-label={`${widget.name} 상세 화면 닫기`}
+              onClick={onClose}
+              className="grid size-9 shrink-0 place-items-center border-2 border-line bg-surface shadow-[2px_2px_0_var(--theme-line)] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
+            >
+              <CloseIcon />
+            </button>
+          </div>
         </header>
 
-        <DetailWidgetContent widget={widget} />
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 sm:px-6">
+          <DetailWidgetContent widget={widget} />
+        </div>
 
-        <footer className="flex flex-wrap justify-end gap-3 border-t-2 border-line pt-5">
-          <DetailWidgetActions widget={widget} />
-          {/* TODO(S15P11A502-68): 서비스별 연동 페이지가 확정되면 이동 동작을 연결한다. */}
-          <button
-            type="button"
-            className="border-2 border-line bg-highlight px-5 py-3 font-mono text-sm font-black shadow-[4px_4px_0_var(--theme-line)]"
-          >
-            {widget.name}로 이동
-          </button>
-        </footer>
       </article>
     </div>
   );
@@ -293,84 +205,4 @@ function CloseIcon(): ReactNode {
       <path d="m6 6 12 12M18 6 6 18" />
     </svg>
   );
-}
-
-function DragHandleIcon(): ReactNode {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      className="size-5"
-    >
-      <circle cx="8" cy="6" r="1.5" />
-      <circle cx="16" cy="6" r="1.5" />
-      <circle cx="8" cy="12" r="1.5" />
-      <circle cx="16" cy="12" r="1.5" />
-      <circle cx="8" cy="18" r="1.5" />
-      <circle cx="16" cy="18" r="1.5" />
-    </svg>
-  );
-}
-
-function NoVisibleWidgets() {
-  return (
-    <section className="mt-8 flex min-h-80 flex-col items-center justify-center border-2 border-dashed border-line bg-surface px-6 py-12 text-center shadow-[6px_6px_0_var(--theme-line)]">
-      <span
-        aria-hidden="true"
-        className="grid size-16 place-items-center border-2 border-line bg-highlight font-mono text-3xl font-black shadow-[4px_4px_0_var(--theme-line)]"
-      >
-        0
-      </span>
-      <h2 className="mt-7 font-mono text-2xl font-black tracking-[-0.04em]">
-        표시 중인 위젯이 없습니다
-      </h2>
-      <p className="mt-3 max-w-md text-sm leading-6 text-content-muted">
-        대시보드 관리에서 연동된 도구를 선택하면 위젯을 다시 표시할 수
-        있습니다.
-      </p>
-      <Link
-        href="/settings/dashboard"
-        className="mt-7 inline-flex h-12 items-center justify-center border-2 border-line bg-line px-6 font-mono text-sm font-black text-on-strong shadow-[4px_4px_0_var(--theme-accent-bright)] transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-bright active:translate-x-1 active:translate-y-1 active:shadow-none"
-      >
-        표시할 위젯 선택하기
-      </Link>
-    </section>
-  );
-}
-
-function readSavedOrder(): DashboardWidgetId[] | null {
-  try {
-    const savedValue =
-      window.localStorage.getItem(STORAGE_KEY) ??
-      window.localStorage.getItem(LEGACY_STORAGE_KEY);
-    const parsed: unknown = JSON.parse(savedValue ?? "null");
-
-    if (
-      !Array.isArray(parsed) ||
-      parsed.length !== DEFAULT_WIDGET_ORDER.length ||
-      new Set(parsed).size !== DEFAULT_WIDGET_ORDER.length ||
-      !parsed.every((id) =>
-        DEFAULT_WIDGET_ORDER.includes(id as DashboardWidgetId),
-      )
-    ) {
-      return null;
-    }
-
-    if (window.localStorage.getItem(STORAGE_KEY) === null) {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
-    }
-
-    return parsed as DashboardWidgetId[];
-  } catch {
-    return null;
-  }
-}
-
-function saveOrder(order: DashboardWidgetId[]) {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(order));
-  } catch {
-    // Storage may be unavailable in private browsing or restricted environments.
-  }
 }
