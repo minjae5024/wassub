@@ -79,7 +79,7 @@ Notion 연동에는 이 방식을 그대로 쓸 수 없었다.
   모니터링·사전 알림이 필요해지면 별도 수단이 필요하다.
 - 두 연동의 갱신 방식이 다르다. GitLab은 사전·조율 없음, Notion은 사후·조건·잠금이다
   ([decisions-later.md](../decisions-later.md)).
-- 갱신 경로는 현재 `/api/v1/notion/connection/diagnosis`(`/users/me`) 하나에서만 사용된다.
+- 갱신 경로는 현재 `/api/notion/connection/diagnosis`(`/users/me`) 하나에서만 사용된다.
   실제 데이터 수집 API가 붙으면 부하 특성이 달라질 수 있다.
 
 ## 후속 결정

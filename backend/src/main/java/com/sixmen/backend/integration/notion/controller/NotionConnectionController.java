@@ -3,19 +3,30 @@ package com.sixmen.backend.integration.notion.controller;
 import com.sixmen.backend.global.response.ApiResponse;
 import com.sixmen.backend.integration.notion.client.NotionBotUser;
 import com.sixmen.backend.integration.notion.service.NotionApiService;
+import com.sixmen.backend.integration.notion.service.NotionConnectionQueryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 인증된 사용자의 저장된 Notion 연결을 실제 users/me 호출로 진단한다. */
+/** 인증된 사용자의 Notion 연결 정보를 조회하거나 진단한다. GET /connection은 DB만 조회하고, /diagnosis는 Notion API를 호출한다. */
 @RestController
-@RequestMapping("/api/v1/notion/connection")
+@RequestMapping("/api/notion/connection")
 @RequiredArgsConstructor
 public class NotionConnectionController {
 
     private final NotionApiService notionApiService;
+    private final NotionConnectionQueryService notionConnectionQueryService;
+
+    @GetMapping
+    public ApiResponse<NotionConnectionResponse> getConnection(
+            @AuthenticationPrincipal Long userId
+    ) {
+        return ApiResponse.success(NotionConnectionResponse.from(
+                notionConnectionQueryService.getConnection(userId)
+        ));
+    }
 
     /** JWT principal로만 연결 소유자를 정하고 공개 가능한 bot/workspace 정보만 반환한다. */
     @GetMapping("/diagnosis")

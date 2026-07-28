@@ -38,7 +38,7 @@
 ### 5. 실제 Notion 통신 및 진단
 
 - 저장한 token으로 Notion `GET /v1/users/me`를 호출하는 공통 Client 경계를 추가했습니다.
-- `GET /api/v1/notion/connection/diagnosis`에서 현재 JWT 사용자의 Bot·Workspace 공개 정보만 반환합니다.
+- `GET /api/notion/connection/diagnosis`에서 현재 JWT 사용자의 Bot·Workspace 공개 정보만 반환합니다.
 - token, Client Secret과 provider 오류 원문은 API 응답과 예외 메시지에 노출하지 않습니다.
 - 담당 파일: `RestClientNotionApiClient`가 Notion API를 호출하고, `NotionApiService`가 401 갱신·재시도를 조정하며, `NotionConnectionController`가 진단 API를 제공합니다.
 
@@ -76,7 +76,7 @@ Content-Type: application/json
 ### 연결 진단
 
 ```http
-GET /api/v1/notion/connection/diagnosis
+GET /api/notion/connection/diagnosis
 Authorization: Bearer {serviceAccessToken}
 ```
 

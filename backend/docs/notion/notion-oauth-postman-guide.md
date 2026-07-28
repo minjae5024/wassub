@@ -329,7 +329,7 @@ exit
 Postman에서 다음 요청을 보낸다.
 
 ```http
-GET {{baseUrl}}/api/v1/notion/connection/diagnosis
+GET {{baseUrl}}/api/notion/connection/diagnosis
 Authorization: Bearer {{accessToken}}
 ```
 
