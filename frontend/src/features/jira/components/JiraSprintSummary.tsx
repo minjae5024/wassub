@@ -1,9 +1,15 @@
 export type JiraSprintSummaryProps = {
+  sprintName: string;
+  periodLabel: string;
+  remainingDays: number;
   totalStoryPoints: number;
   completedStoryPoints: number;
 };
 
 export function JiraSprintSummary({
+  sprintName,
+  periodLabel,
+  remainingDays,
   totalStoryPoints,
   completedStoryPoints,
 }: JiraSprintSummaryProps) {
@@ -17,9 +23,20 @@ export function JiraSprintSummary({
 
   return (
     <section
-      aria-label="스프린트 진행률"
-      className="border-2 border-line bg-surface-subtle px-3 py-2 shadow-[2px_2px_0_var(--theme-line)]"
+      aria-label={`${sprintName} 진행률`}
+      className="shrink-0 border-2 border-line bg-surface-subtle px-3 py-2"
     >
+      <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <strong className="font-mono text-xs font-black text-content">
+          {sprintName}
+        </strong>
+        <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] font-bold text-content-muted">
+          <span>{periodLabel}</span>
+          <span className="bg-highlight px-2 py-0.5 text-content">
+            D-{Math.max(0, remainingDays)}
+          </span>
+        </div>
+      </div>
       <div className="flex items-center gap-3">
         <div
           role="progressbar"

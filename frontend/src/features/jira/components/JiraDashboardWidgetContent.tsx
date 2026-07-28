@@ -17,7 +17,7 @@ const jiraIssues: JiraKanbanIssue[] = [
   },
   {
     id: "SCRUM-12",
-    title: "대시보드 칸반보드 및 모달 연동",
+    title: "대시보드 칸반 보드 및 모달 연동",
     priority: "High",
     status: "inProgress",
   },
@@ -32,7 +32,7 @@ const jiraIssues: JiraKanbanIssue[] = [
 const jiraUpcomingDueIssues: JiraUpcomingDueIssue[] = [
   {
     id: "SCRUM-12",
-    title: "대시보드 칸반보드 및 세부 모달 연동",
+    title: "대시보드 칸반 보드 및 상세 모달 연동",
     status: "In Progress",
     daysLeft: 1,
     dueDateLabel: "내일",
@@ -44,13 +44,26 @@ const jiraUpcomingDueIssues: JiraUpcomingDueIssue[] = [
     daysLeft: 3,
     dueDateLabel: "7/26",
   },
+  {
+    id: "SCRUM-18",
+    title: "대시보드 위젯 반응형 레이아웃 정리",
+    status: "To Do",
+    daysLeft: 5,
+    dueDateLabel: "7/28",
+  },
 ];
 
 export function JiraDashboardWidgetContent() {
   return (
-    <div className="relative z-[1] mt-5 space-y-4">
-      <JiraSprintSummary totalStoryPoints={25} completedStoryPoints={17} />
-      <JiraKanbanBoard ownerName="" issues={jiraIssues} />
+    <div className="relative z-[1] flex min-h-full flex-col gap-2.5">
+      <JiraSprintSummary
+        sprintName="Sprint 3"
+        periodLabel="07.22 – 08.02"
+        remainingDays={4}
+        totalStoryPoints={25}
+        completedStoryPoints={17}
+      />
+      <JiraKanbanBoard ownerName="" issues={jiraIssues} className="flex-1" />
       <JiraUpcomingDueIssues issues={jiraUpcomingDueIssues} />
     </div>
   );

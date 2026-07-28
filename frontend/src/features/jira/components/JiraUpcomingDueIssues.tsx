@@ -13,14 +13,14 @@ type JiraUpcomingDueIssuesProps = {
 export function JiraUpcomingDueIssues({
   issues,
 }: JiraUpcomingDueIssuesProps) {
-  const sortedIssues = [...issues].sort(
-    (first, second) => first.daysLeft - second.daysLeft,
-  );
+  const sortedIssues = [...issues]
+    .sort((first, second) => first.daysLeft - second.daysLeft)
+    .slice(0, 3);
 
   return (
     <section
       aria-labelledby="jira-upcoming-due-title"
-      className="border-2 border-line bg-surface-subtle p-2.5 shadow-[2px_2px_0_var(--theme-line)]"
+      className="shrink-0 border-2 border-line bg-surface-subtle p-2"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3
@@ -35,11 +35,11 @@ export function JiraUpcomingDueIssues({
       </div>
 
       {sortedIssues.length > 0 ? (
-        <ul className="mt-2 space-y-1.5">
+        <ul className="mt-1.5 grid gap-1 sm:grid-cols-3">
           {sortedIssues.map((issue) => (
             <li
               key={issue.id}
-              className="flex flex-col gap-2 border-2 border-line bg-surface px-2.5 py-2 transition-colors hover:border-accent sm:flex-row sm:items-center sm:justify-between"
+              className="flex min-w-0 flex-col gap-1 border-2 border-line bg-surface px-2 py-1.5 transition-colors hover:border-accent"
             >
               <div className="flex min-w-0 items-center gap-2.5">
                 <span className="shrink-0 font-mono text-xs font-black text-[#0052cc]">
@@ -50,7 +50,7 @@ export function JiraUpcomingDueIssues({
                 </span>
               </div>
 
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="flex shrink-0 items-center justify-between gap-1">
                 <span className="border border-line bg-surface-subtle px-1.5 py-0.5 text-[9px] font-black text-content">
                   {issue.status}
                 </span>

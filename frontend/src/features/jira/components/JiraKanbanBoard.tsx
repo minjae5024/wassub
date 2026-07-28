@@ -10,6 +10,7 @@ export type JiraKanbanIssue = {
 type JiraKanbanBoardProps = {
   ownerName: string;
   issues: JiraKanbanIssue[];
+  className?: string;
 };
 
 const columns: {
@@ -40,9 +41,13 @@ const columns: {
 
 export function JiraKanbanBoard({
   issues,
+  className = "",
 }: JiraKanbanBoardProps) {
   return (
-    <section aria-labelledby="jira-kanban-title">
+    <section
+      aria-labelledby="jira-kanban-title"
+      className={`flex min-h-0 flex-col ${className}`}
+    >
       <div className="flex flex-wrap items-center justify-between gap-1">
         <h3 id="jira-kanban-title" className="text-xs font-black text-content">
           내 담당 이슈 칸반보드
@@ -52,7 +57,7 @@ export function JiraKanbanBoard({
         </span>
       </div>
 
-      <div className="mt-2 grid gap-2 sm:grid-cols-3">
+      <div className="mt-1.5 grid min-h-0 flex-1 gap-2 sm:grid-cols-3">
         {columns.map((column) => {
           const columnIssues = issues.filter(
             (issue) => issue.status === column.status,
@@ -61,7 +66,7 @@ export function JiraKanbanBoard({
           return (
             <div
               key={column.status}
-              className="border-2 border-line bg-surface-subtle p-2"
+              className="flex min-h-0 min-w-0 flex-col border-2 border-line bg-surface-subtle p-1.5"
             >
               <div className="flex items-center justify-between border-b-2 border-line pb-1 font-mono text-[10px] font-black uppercase tracking-wider">
                 <span className="flex items-center gap-1.5">
@@ -78,11 +83,11 @@ export function JiraKanbanBoard({
                 </span>
               </div>
 
-              <ul className="mt-2 space-y-2">
+              <ul className="mt-1.5 flex flex-1 flex-col gap-1.5">
                 {columnIssues.map((issue) => (
                   <li
                     key={issue.id}
-                    className="border-2 border-line bg-surface p-2 shadow-[2px_2px_0_var(--theme-line)]"
+                    className="border-2 border-line bg-surface p-1.5 shadow-[2px_2px_0_var(--theme-line)]"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="bg-[#0052cc] px-1 py-0.5 font-mono text-[9px] font-black text-white">
@@ -98,13 +103,13 @@ export function JiraKanbanBoard({
                         {issue.priority}
                       </span>
                     </div>
-                    <p className="mt-1.5 line-clamp-2 text-xs font-black leading-snug">
+                    <p className="mt-1 line-clamp-1 text-[11px] font-black leading-snug">
                       {issue.title}
                     </p>
                   </li>
                 ))}
                 {columnIssues.length === 0 ? (
-                  <li className="border border-dashed border-line-subtle p-3 text-center text-[10px] text-content-subtle">
+                  <li className="border border-dashed border-line-subtle p-2 text-center text-[10px] text-content-subtle">
                     이슈 없음
                   </li>
                 ) : null}
