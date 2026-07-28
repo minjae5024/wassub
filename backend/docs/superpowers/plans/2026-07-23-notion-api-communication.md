@@ -164,7 +164,7 @@
 - Test: update global exception tests if present
 
 **Interfaces:**
-- Produces: `GET /api/v1/notion/connection/diagnosis`
+- Produces: `GET /api/notion/connection/diagnosis`
 - Response data: `botId`, nullable `botName`, nullable `botAvatarUrl`, nullable `workspaceId`, nullable `workspaceName`; no token fields.
 
 - [ ] **Step 1: Write failing Controller security and response tests**
@@ -194,6 +194,6 @@
 ## Manual verification boundary
 
 - Automated tests use `MockRestServiceServer`; they do not contact Notion.
-- Live verification requires a completed OAuth connection and calls `GET /api/v1/notion/connection/diagnosis` with the service JWT.
+- Live verification requires a completed OAuth connection and calls `GET /api/notion/connection/diagnosis` with the service JWT.
 - A normal live call validates stored access-token decryption and `GET /v1/users/me` communication.
 - Live 401 refresh requires a legitimately expired/revoked access token while the refresh token remains valid; DB ciphertext must not be manually replaced with plaintext or fabricated ciphertext.

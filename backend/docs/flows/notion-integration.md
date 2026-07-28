@@ -17,10 +17,11 @@ GitLab 연동과의 구조 차이는 [`gitlab-integration.md`](gitlab-integratio
 |---|---|---|---|
 | POST | `/api/v1/notion/oauth/authorize` | 서비스 AT | 연동 시작 (승인 URL 발급) |
 | GET | `/api/v1/notion/oauth/callback` | 없음 (permitAll) | Notion redirect 수신 |
-| GET | `/api/v1/notion/connection/diagnosis` | 서비스 AT | 연결 상태 진단 |
+| GET | `/api/notion/connection/diagnosis` | 서비스 AT | 연결 상태 진단 |
 
-> 이 경로들은 `/api/v1/`을 쓴다. `conventions/api.md`의 "버전 세그먼트 금지" 규칙과
-> 어긋나며, 정리 대상으로 남아 있다 ([`../decisions-later.md`](../decisions-later.md)).
+> 연결 조회·진단 경로는 versionless 형식을 사용한다. OAuth 경로는 아직 `/api/v1/`을 써서
+> `conventions/api.md`의 "버전 세그먼트 금지" 규칙에 따라 정리 대상으로 남아 있다
+> ([`../decisions-later.md`](../decisions-later.md)).
 
 ## 연동 시작
 

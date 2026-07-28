@@ -24,7 +24,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 @ExtendWith(OutputCaptureExtension.class)
 class GlobalExceptionHandlerTest {
 
-    private static final String DIAGNOSIS_PATH = "/api/v1/notion/connection/diagnosis";
+    private static final String DIAGNOSIS_PATH = "/api/notion/connection/diagnosis";
 
     private GlobalExceptionHandler handler;
     private MockHttpServletRequest request;
