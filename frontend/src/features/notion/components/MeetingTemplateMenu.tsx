@@ -8,18 +8,24 @@ export type MeetingTemplate = {
 type MeetingTemplateMenuProps = {
   templates: readonly MeetingTemplate[];
   placement?: "top" | "bottom";
+  compact?: boolean;
 };
 
 export function MeetingTemplateMenu({
   templates,
   placement = "top",
+  compact = false,
 }: MeetingTemplateMenuProps) {
   return (
     <div className="group relative">
       <button
         type="button"
         aria-haspopup="menu"
-        className="flex items-center gap-2 border-2 border-line bg-surface px-5 py-3 font-mono text-sm font-black shadow-[4px_4px_0_var(--theme-line)] transition-colors hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        className={`flex items-center border-2 border-line bg-surface font-mono font-black transition-colors hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+          compact
+            ? "gap-1.5 px-3 py-2 text-[10px] shadow-[2px_2px_0_var(--theme-line)] sm:text-xs"
+            : "gap-2 px-5 py-3 text-sm shadow-[4px_4px_0_var(--theme-line)]"
+        }`}
       >
         회의 진행하기
         <ChevronUpIcon />
