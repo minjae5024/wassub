@@ -42,7 +42,7 @@ docker compose -f compose.yml ps
 ```
 
 > **새 PostgreSQL 볼륨을 처음 생성할 때만** init SQL이 순서대로 실행된다.
-> 1. `db/init/01-schema.sql` — `users` 테이블 생성
+> 1. `db/init/01-schema.sql` — 모든 현재 애플리케이션 테이블과 인덱스 생성
 > 2. `db/init/02-test-user.sql` — `test@example.com` 테스트 계정 삽입 (BCrypt 해시만 저장)
 >
 > **기존 볼륨에서는 재실행되지 않는다.** 스키마를 바꿨다면 볼륨을 삭제해야 반영된다 (아래 6번).

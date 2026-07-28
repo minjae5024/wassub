@@ -17,7 +17,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 class NotionOAuthAttemptCookieRepositoryTest {
 
     private static final String COOKIE_NAME = "notion_oauth_attempt";
-    private static final String CALLBACK_PATH = "/api/v1/notion/oauth/callback";
+    private static final String CALLBACK_PATH = "/api/notion/oauth/callback";
     private static final Instant CREATED_AT = Instant.parse("2026-07-22T00:00:00Z");
     private static final String KEY_BASE64 = Base64.getEncoder().encodeToString(new byte[32]);
 

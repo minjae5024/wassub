@@ -6,7 +6,7 @@
 
 이 브랜치는 `feature/S15P11A502-15-notion-oauth`를 선행 기반으로 한다. Merge Request를 만들 때 OAuth 기반 브랜치가 아직 `develop`에 통합되지 않았다면 Target을 OAuth 기반 브랜치로 잡아 연결 정보 조회 변경만 검토한다. OAuth 기반 브랜치가 먼저 통합됐다면 최신 `develop` 반영 후 Target을 `develop`로 변경한다.
 
-> 현재 구현 경로는 `/api/v1/notion/**`이다. 버전 없는 `/api/notion/**` 전환은 후속 P0 작업에서 별도 브랜치로 수행하며 이 브랜치의 동작을 소급 변경하지 않는다.
+> 현재 구현 경로는 `/api/notion/**`이다. 프로젝트 API 컨벤션에 따라 버전 세그먼트를 사용하지 않는다.
 
 ## 제공 API
 
@@ -160,7 +160,7 @@ OAuth 연결 준비와 환경변수 생성은 `backend/docs/notion/notion-oauth-
 필수 조건:
 
 - Notion Public Integration Client ID와 Client Secret
-- Redirect URI: `http://localhost:8080/api/v1/notion/oauth/callback`
+- Redirect URI: `http://localhost:8080/api/notion/oauth/callback`
 - 32-byte Base64 OAuth Cookie 암호화 키
 - 32-byte Base64 Token 암호화 키
 - 로컬 HTTP 환경의 `NOTION_COOKIE_SECURE=false`
@@ -202,7 +202,7 @@ Authorization: Bearer {{accessToken}}
 
 ### 시나리오 B: OAuth 연결 후 상태 조회
 
-1. `POST /api/v1/notion/oauth/authorize`를 호출한다.
+1. `POST /api/notion/oauth/authorize`를 호출한다.
 2. 반환된 승인 URL을 브라우저에서 열고 Workspace와 Page를 승인한다.
 3. OAuth Attempt Cookie를 유지한 Postman에서 Callback을 완료한다.
 4. 동일한 서비스 JWT로 연결 정보를 조회한다.

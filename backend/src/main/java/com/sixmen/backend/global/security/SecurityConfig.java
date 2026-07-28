@@ -60,13 +60,10 @@ public class SecurityConfig {
 
     private static final String[] PUBLIC_PATHS = {
             "/health",
-            "/actuator/health",
-            "/actuator/info",
             "/swagger-ui/**",
             "/swagger-ui.html",
             "/v3/api-docs/**",
             "/h2-console/**",
-            // /auth/** 로 묶지 않는다. logout은 인증이 필요한데 함께 열려버린다.
             "/api/auth/login",
             "/api/auth/signup",
             "/api/auth/refresh",
@@ -89,7 +86,7 @@ public class SecurityConfig {
                     // 발신자 검증은 URL 경로의 토큰으로 한다(Jira 웹훅에는 서명 헤더가 없다).
                     // ★ 메서드(POST)와 경로 깊이(단일 세그먼트)를 함께 좁힌다 — 위 상수 주석 참고.
                     auth.requestMatchers(HttpMethod.POST, WEBHOOK_RECEIVE_PATH).permitAll();
-                    auth.requestMatchers(HttpMethod.GET, "/api/v1/notion/oauth/callback").permitAll();
+                    auth.requestMatchers(HttpMethod.GET, "/api/notion/oauth/callback").permitAll();
                     auth.requestMatchers(PUBLIC_PATHS).permitAll();
                     auth.anyRequest().authenticated();
                 })

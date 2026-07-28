@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** 인증된 서비스 사용자의 Notion OAuth 시작 요청을 HTTP 경계에서 처리한다. */
 @RestController
-@RequestMapping("/api/v1/notion/oauth")
+@RequestMapping("/api/notion/oauth")
 @RequiredArgsConstructor
 public class NotionOAuthController {
 

@@ -1,14 +1,5 @@
 package com.sixmen.backend.integration.notion.controller;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
 import com.sixmen.backend.global.security.JwtTokenProvider;
 import com.sixmen.backend.integration.notion.client.NotionBotUser;
 import com.sixmen.backend.integration.notion.domain.NotionConnectionStatus;
@@ -17,7 +8,6 @@ import com.sixmen.backend.integration.notion.service.NotionConnectionInfo;
 import com.sixmen.backend.integration.notion.service.NotionConnectionQueryService;
 import com.sixmen.backend.user.domain.User;
 import com.sixmen.backend.user.repository.UserRepository;
-import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -31,6 +21,15 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** 인증 기반 Notion 연결 진단 응답과 provider 실패의 안전한 HTTP 매핑을 검증한다. */
 @SpringBootTest(properties = {

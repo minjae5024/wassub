@@ -15,13 +15,10 @@ GitLab 연동과의 구조 차이는 [`gitlab-integration.md`](gitlab-integratio
 
 | 메서드 | 경로 | 인증 | 용도 |
 |---|---|---|---|
-| POST | `/api/v1/notion/oauth/authorize` | 서비스 AT | 연동 시작 (승인 URL 발급) |
-| GET | `/api/v1/notion/oauth/callback` | 없음 (permitAll) | Notion redirect 수신 |
+| POST | `/api/notion/oauth/authorize` | 서비스 AT | 연동 시작 (승인 URL 발급) |
+| GET | `/api/notion/oauth/callback` | 없음 (permitAll) | Notion redirect 수신 |
+| GET | `/api/notion/connection` | 서비스 AT | 저장된 연결 상태 조회 |
 | GET | `/api/notion/connection/diagnosis` | 서비스 AT | 연결 상태 진단 |
-
-> 연결 조회·진단 경로는 versionless 형식을 사용한다. OAuth 경로는 아직 `/api/v1/`을 써서
-> `conventions/api.md`의 "버전 세그먼트 금지" 규칙에 따라 정리 대상으로 남아 있다
-> ([`../decisions-later.md`](../decisions-later.md)).
 
 ## 연동 시작
 
@@ -235,4 +232,4 @@ sequenceDiagram
 - [ADR-0004](../adr/0004-notion-token-refresh-on-401.md) — 401 기반 갱신, 1회 재시도, 조건 갱신
 - [`gitlab-integration.md`](gitlab-integration.md) — 다른 방식의 연동 구현 (비교용)
 - [`../erd.md`](../erd.md) — `notion_connections` 스키마
-- [`../decisions-later.md`](../decisions-later.md) — 저장 구조 이원화, `/api/v1/` 경로
+- [`../decisions-later.md`](../decisions-later.md) — 저장 구조 이원화
