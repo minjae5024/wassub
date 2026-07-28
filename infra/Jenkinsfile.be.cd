@@ -80,7 +80,7 @@ pipeline {
 
                     if (branch.contains('main') || branch.contains('master')) {
                         echo "🚀 [PROD] main 브랜치 백엔드 배포"
-                        project = "project-main"
+                        project = "project-prod"
                         file = "infra/docker-compose.prod.yml"
                     } 
                     else if (branch.contains('develop') || branch.contains('dev') || branch.contains('jenkins') || branch.contains('config')) {
