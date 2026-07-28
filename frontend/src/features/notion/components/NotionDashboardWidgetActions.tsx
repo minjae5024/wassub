@@ -7,5 +7,11 @@ const notionMeetingTemplates = [
 ] as const;
 
 export function NotionDashboardWidgetActions() {
-  return <MeetingTemplateMenu templates={notionMeetingTemplates} />;
+  return (
+    <MeetingTemplateMenu
+      templates={notionMeetingTemplates}
+      placement="bottom"
+      compact
+    />
+  );
 }
