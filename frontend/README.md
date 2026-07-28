@@ -1,6 +1,6 @@
-# WASSUB
+# SSAFY 협업 도구 통합 대시보드
 
-WASSUB은 SSAFY 교육생이 여러 협업 도구에 흩어진 팀 작업 정보를 하나의 화면에서 확인하고 관리할 수 있도록 돕는 웹 대시보드입니다.
+SSAFY 교육생이 여러 협업 도구에 흩어진 팀 작업 정보를 하나의 화면에서 확인하고 관리할 수 있도록 돕는 웹 대시보드입니다.
 
 ## 해결하려는 문제
 
@@ -54,13 +54,6 @@ pnpm dev
 ```
 
 브라우저에서 [http://localhost:3000](http://localhost:3000)을 엽니다.
-
-백엔드 API 주소를 변경하려면 로컬 `.env` 파일에 다음 환경 변수를 설정합니다.
-설정하지 않으면 `http://localhost:8080`을 사용합니다.
-
-```dotenv
-NEXT_PUBLIC_API_BASE_URL=http://localhost:8080
-```
 
 ## 주요 명령
 
