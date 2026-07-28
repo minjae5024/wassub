@@ -25,53 +25,40 @@ return [
         def buildUrl = jenkinsEnv.BUILD_URL ?: ""
         sh "echo '${status}|${buildUrl}' > ${statusDir}/${jobName}.status"
         
-        // 다른 병렬 파이프라인의 완료를 최대 3분(180초) 대기하는 폴링 루프
-        def timeoutSeconds = 180
-        def checkIntervalSeconds = 10
-        def elapsed = 0
-        def anyRunning = true
-        def results = [:]
+        // 다른 병렬 파이프라인(예: fe-ci ↔ be-ci)의 실행 상태를 파악하여 알림 결합 제어
+        def expectedJobs = (jobGroup == "CI") ? ['fe-ci', 'be-ci'] : ['fe-cd', 'be-cd']
+        def otherJob = expectedJobs.find { it != jobName }
+        def otherStatusFile = "${statusDir}/${otherJob}.status"
         
-        while (anyRunning && elapsed < timeoutSeconds) {
-            anyRunning = false
-            def files = sh(script: "ls ${statusDir}/*.status 2>/dev/null || true", returnStdout: true).trim().split('\n')
-            results = [:]
-            
-            def expectedJobs = (jobGroup == "CI") ? ['fe-ci', 'be-ci'] : ['fe-cd', 'be-cd']
-            def registeredJobs = []
-            
-            for (file in files) {
-                if (file.trim() == "") continue
-                def name = file.substring(file.lastIndexOf('/') + 1, file.lastIndexOf('.status'))
-                registeredJobs.add(name)
-                def content = sh(script: "cat ${file}", returnStdout: true).trim()
-                def parts = content.split('\\|')
-                def jobStatus = parts[0]
-                def jobUrl = parts.size() > 1 ? parts[1] : ""
-                
-                if (jobStatus == 'RUNNING') {
-                    anyRunning = true
-                }
-                results[name] = [status: jobStatus, url: jobUrl]
-            }
-            
-            // 기대 작업 목록 중 미등록된 작업이 있다면 아직 실행 중/대기 중인 것으로 간주
-            for (expected in expectedJobs) {
-                if (!registeredJobs.contains(expected)) {
-                    anyRunning = true
-                    results[expected] = [status: 'RUNNING', url: '']
-                }
-            }
-            
-            if (anyRunning && elapsed < timeoutSeconds) {
-                echo "⏳ 타 파이프라인의 빌드 완료 대기 중... (경과: ${elapsed}초 / 최대 180초)"
-                sh "sleep ${checkIntervalSeconds}"
-                elapsed += checkIntervalSeconds
-            }
+        // 1. 상대 작업의 상태 파일 존재 여부 확인 (기동 딜레이를 감안해 최대 10초 대기)
+        def otherExists = sh(script: "test -f ${otherStatusFile} && echo 'yes' || echo 'no'", returnStdout: true).trim() == 'yes'
+        if (!otherExists) {
+            echo "⏳ 상대 작업(${otherJob})의 기동 지연 여부를 최대 10초간 대기하며 검사합니다."
+            sh "sleep 10"
+            otherExists = sh(script: "test -f ${otherStatusFile} && echo 'yes' || echo 'no'", returnStdout: true).trim() == 'yes'
         }
         
-        if (anyRunning) {
-            echo "⚠️ 타 파이프라인 대기 타임아웃(3분 초과). 현재 수집된 상태만 취합하여 알림을 발송합니다."
+        def results = [:]
+        results[jobName] = [status: status, url: buildUrl]
+        
+        if (otherExists) {
+            // 상대 작업의 상태 정보 로드
+            def content = sh(script: "cat ${otherStatusFile}", returnStdout: true).trim()
+            def parts = content.split('\\|')
+            def otherStatus = parts[0]
+            def otherUrl = parts.size() > 1 ? parts[1] : ""
+            results[otherJob] = [status: otherStatus, url: otherUrl]
+            
+            if (otherStatus == 'RUNNING') {
+                // 💡 핵심: 상대방이 현재 실행 중이므로, 알림 발송은 상대방 완료 시점으로 전적으로 위임하고 본 파이프라인은 즉시 종료합니다 (대기 시간 0초).
+                echo "⏳ 상대 작업(${otherJob})이 현재 실행 중입니다. 알림 전송을 위임하고 본 파이프라인을 즉시 종료합니다 (대기 시간 없음)."
+                return
+            }
+            // 상대방이 이미 종료되었으면(SUCCESS/FAILURE 등) 본 작업이 결합하여 Mattermost 알림을 최종 전송합니다.
+        } else {
+            // 10초 대기 후에도 상대 작업 파일이 없다면, 단독 빌드로 인지하여 단독 알림을 즉시 발송합니다.
+            echo "ℹ️ 상대 작업(${otherJob})이 기동되지 않았습니다. 단독 빌드로 인지하여 즉시 알림을 발송합니다."
+            results[otherJob] = [status: 'NOT_RUN', url: '']
         }
         
         // 🔒 중복 알림 발송을 방지하기 위한 원자적(Atomic) 락 획득 시도
