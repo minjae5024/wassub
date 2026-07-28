@@ -20,7 +20,6 @@ export type GitLabActivitySummaryProps = {
   hostLabel: string;
 };
 
-const GITLAB_COLOR = "#e24329";
 const JIRA_COLOR = "#0052cc";
 
 export function GitLabActivitySummary({
@@ -32,18 +31,10 @@ export function GitLabActivitySummary({
   return (
     <section
       aria-labelledby="gitlab-activity-title"
-      className="border-2 border-line bg-surface p-3.5 shadow-[4px_4px_0_var(--theme-line)]"
+      className="flex min-h-full min-w-0 flex-col"
     >
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="flex items-center gap-1.5 border-2 border-line bg-surface px-2 py-0.5 text-[10px] font-black">
-            <span
-              aria-hidden="true"
-              className="size-2.5 rotate-45"
-              style={{ backgroundColor: GITLAB_COLOR }}
-            />
-            GitLab
-          </span>
           <h3
             id="gitlab-activity-title"
             className="text-xs font-black text-content"
@@ -59,14 +50,14 @@ export function GitLabActivitySummary({
         </span>
       </header>
 
-      <div className="mt-3 space-y-1.5">
+      <div className="mt-2 flex-1 space-y-1 border-2 border-line bg-surface-subtle p-2">
         <ActivityHeading>Open Merge Requests</ActivityHeading>
         {mergeRequests.length > 0 ? (
           <ul className="space-y-1.5">
             {mergeRequests.map((mergeRequest) => (
               <li
                 key={mergeRequest.id}
-                className="flex items-center justify-between gap-3 border-2 border-line bg-surface-subtle p-1.5 text-xs"
+                className="flex items-center justify-between gap-2 border-2 border-line bg-surface p-1 text-xs"
               >
                 <div className="flex min-w-0 items-center gap-2">
                   <span className="shrink-0 border border-line bg-surface px-1 py-0.5 font-mono text-[9px] font-black">
@@ -93,7 +84,7 @@ export function GitLabActivitySummary({
             {commits.map((commit) => (
               <li
                 key={commit.hash}
-                className="flex items-center justify-between gap-3 border border-line bg-surface-subtle p-1.5 text-xs"
+                className="flex items-center justify-between gap-2 border-2 border-line bg-surface p-1 text-xs"
               >
                 <div className="flex min-w-0 items-center gap-2">
                   <span className="shrink-0 border border-line bg-surface px-1 py-0.5 font-mono text-[9px] font-black">
@@ -123,7 +114,7 @@ export function GitLabActivitySummary({
         )}
       </div>
 
-      <footer className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2 text-[10px] font-bold text-content-muted">
+      <footer className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-1.5 text-[10px] font-bold text-content-muted">
         <span>마지막 커밋 {latestCommitTime}</span>
         <span>{hostLabel}</span>
       </footer>

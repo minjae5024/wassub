@@ -32,7 +32,7 @@ const gitLabCommits: GitLabCommit[] = [
 
 export function GitLabDashboardWidgetContent() {
   return (
-    <div className="relative z-[1] mt-5">
+    <div className="relative z-[1] min-h-full">
       <GitLabActivitySummary
         mergeRequests={gitLabMergeRequests}
         commits={gitLabCommits}
