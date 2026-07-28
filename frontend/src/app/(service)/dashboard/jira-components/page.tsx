@@ -66,8 +66,9 @@ export default function JiraComponentsPreviewPage() {
           sprintName="Sprint 3"
           periodLabel="07.22 – 08.02"
           remainingDays={4}
-          totalStoryPoints={25}
-          completedStoryPoints={17}
+          totalIssues={25}
+          completedIssues={17}
+          progressPct={68}
         />
 
         <JiraKanbanBoard ownerName="" issues={previewIssues} />

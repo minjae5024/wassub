@@ -6,6 +6,7 @@ export type TokenPersistence = "persistent" | "session";
 
 export interface AuthTokenStore {
   save(tokens: TokenResponse, persistence: TokenPersistence): void;
+  load(): TokenResponse | null;
   clear(): void;
 }
 
@@ -18,6 +19,30 @@ class BrowserAuthTokenStore implements AuthTokenStore {
 
     stale.removeItem(AUTH_TOKENS_KEY);
     target.setItem(AUTH_TOKENS_KEY, JSON.stringify(tokens));
+  }
+
+  load() {
+    const saved =
+      window.sessionStorage.getItem(AUTH_TOKENS_KEY) ??
+      window.localStorage.getItem(AUTH_TOKENS_KEY);
+
+    if (!saved) {
+      return null;
+    }
+
+    try {
+      const tokens = JSON.parse(saved) as Partial<TokenResponse>;
+      if (
+        typeof tokens.accessToken !== "string" ||
+        typeof tokens.refreshToken !== "string" ||
+        typeof tokens.expiresIn !== "number"
+      ) {
+        return null;
+      }
+      return tokens as TokenResponse;
+    } catch {
+      return null;
+    }
   }
 
   clear() {
