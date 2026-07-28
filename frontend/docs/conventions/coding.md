@@ -39,7 +39,7 @@
 
 ## Verification
 
-- `pnpm lint`와 `pnpm typecheck`는 작업 중 반복 실행하지 않고, 최종 PR 작성 직전에 각각 한 번만 실행한다.
+- 기본 코드 변경: `pnpm lint`, `pnpm typecheck`
 - 라우팅, 설정, Server/Client 경계 변경: 위 명령과 `pnpm build`
 - 전체 Agent 게이트: `pnpm check:agent`
 

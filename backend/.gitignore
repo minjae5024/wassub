@@ -1,8 +1,6 @@
 .gradle/
 build/
 out/
-output/
-bin/
 
 # 개인 환경 및 인증 정보
 .env
@@ -19,4 +17,3 @@ bin/
 # OS
 .DS_Store
 Thumbs.db
-
