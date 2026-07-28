@@ -12,7 +12,7 @@ services:
       - "127.0.0.1:${PROD_BACKEND_PORT}:8080"
     environment:
       - SPRING_PROFILES_ACTIVE=prod
-      - SPRING_JPA_HIBERNATE_DDL_AUTO=${PROD_DDL_AUTO:-create}
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=${PROD_DDL_AUTO:-validate}
       - POSTGRES_HOST=${POSTGRES_HOST}
       - POSTGRES_PORT=${POSTGRES_PORT}
       - POSTGRES_DB=${POSTGRES_DB}?currentSchema=ssafydb_prod
