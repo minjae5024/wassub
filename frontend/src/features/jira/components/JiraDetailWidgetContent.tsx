@@ -1,9 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import {
+  jiraDependencyRepository,
+  type JiraDependency as Dependency,
+  type JiraDependencyKind as DependencyKind,
+} from "@/features/jira/storage/jira-dependency-repository";
 
 type JiraIssueStatus = "todo" | "inProgress" | "done" | "blocked";
-type DependencyKind = "required" | "blocking" | "reference";
 type Availability = "blocked" | "waiting" | "ready" | "unregistered";
 
 type JiraIssue = {
@@ -12,36 +16,24 @@ type JiraIssue = {
   status: JiraIssueStatus;
   priority: "High" | "Medium" | "Low";
   assignee: string | null;
-  storyPoints: number;
   dueLabel: string;
-  updatedLabel: string;
 };
-
-type Dependency = {
-  issueId: string;
-  prerequisiteId: string;
-  kind: DependencyKind;
-  note: string;
-  registeredBy: string;
-};
-
-const STORAGE_KEY = "wassub:jira-dependencies";
 
 const ISSUES: JiraIssue[] = [
-  { id: "SCRUM-18", title: "API 응답 명세 확정", status: "done", priority: "High", assignee: "박싸피", storyPoints: 3, dueLabel: "완료", updatedLabel: "어제" },
-  { id: "SCRUM-21", title: "Jira OAuth 인증 구현", status: "blocked", priority: "High", assignee: "김싸피", storyPoints: 5, dueLabel: "D-1", updatedLabel: "2시간 전" },
-  { id: "SCRUM-24", title: "대시보드 Jira API 연동", status: "todo", priority: "High", assignee: "나", storyPoints: 8, dueLabel: "D-1", updatedLabel: "1시간 전" },
-  { id: "SCRUM-27", title: "상세 모달 디자인", status: "inProgress", priority: "Medium", assignee: "최싸피", storyPoints: 3, dueLabel: "D-2", updatedLabel: "3시간 전" },
-  { id: "SCRUM-29", title: "데이터 매퍼 작성", status: "todo", priority: "Medium", assignee: null, storyPoints: 3, dueLabel: "D-2", updatedLabel: "3일 전" },
-  { id: "SCRUM-31", title: "이슈 상세 모달 데이터 바인딩", status: "todo", priority: "Medium", assignee: "나", storyPoints: 5, dueLabel: "D-3", updatedLabel: "5시간 전" },
-  { id: "SCRUM-32", title: "Jira 웹훅 수신", status: "inProgress", priority: "Medium", assignee: "김싸피", storyPoints: 5, dueLabel: "D-4", updatedLabel: "4시간 전" },
-  { id: "SCRUM-33", title: "마감 임박 알림 처리", status: "todo", priority: "Medium", assignee: "나", storyPoints: 3, dueLabel: "D-5", updatedLabel: "어제" },
-  { id: "SCRUM-35", title: "권한 오류 응답 명세", status: "inProgress", priority: "Low", assignee: "박싸피", storyPoints: 2, dueLabel: "D-5", updatedLabel: "오늘" },
-  { id: "SCRUM-36", title: "Jira 권한 오류 상태 UI", status: "todo", priority: "Low", assignee: "나", storyPoints: 2, dueLabel: "D-6", updatedLabel: "오늘" },
-  { id: "SCRUM-37", title: "필터 컴포넌트 구현", status: "done", priority: "Medium", assignee: "나", storyPoints: 3, dueLabel: "완료", updatedLabel: "어제" },
-  { id: "SCRUM-38", title: "빈 상태 안내 문구 적용", status: "todo", priority: "Low", assignee: "나", storyPoints: 1, dueLabel: "D-7", updatedLabel: "2일 전" },
-  { id: "SCRUM-40", title: "필터 접근성 개선", status: "todo", priority: "Medium", assignee: "나", storyPoints: 2, dueLabel: "D-8", updatedLabel: "오늘" },
-  { id: "SCRUM-42", title: "동기화 시각 표시", status: "todo", priority: "Low", assignee: "나", storyPoints: 1, dueLabel: "없음", updatedLabel: "오늘" },
+  { id: "SCRUM-18", title: "API 응답 명세 확정", status: "done", priority: "High", assignee: "박싸피", dueLabel: "완료" },
+  { id: "SCRUM-21", title: "Jira OAuth 인증 구현", status: "blocked", priority: "High", assignee: "김싸피", dueLabel: "D-1" },
+  { id: "SCRUM-24", title: "대시보드 Jira API 연동", status: "todo", priority: "High", assignee: "나", dueLabel: "D-1" },
+  { id: "SCRUM-27", title: "상세 모달 디자인", status: "inProgress", priority: "Medium", assignee: "최싸피", dueLabel: "D-2" },
+  { id: "SCRUM-29", title: "데이터 매퍼 작성", status: "todo", priority: "Medium", assignee: null, dueLabel: "D-2" },
+  { id: "SCRUM-31", title: "이슈 상세 모달 데이터 바인딩", status: "todo", priority: "Medium", assignee: "나", dueLabel: "D-3" },
+  { id: "SCRUM-32", title: "Jira 웹훅 수신", status: "inProgress", priority: "Medium", assignee: "김싸피", dueLabel: "D-4" },
+  { id: "SCRUM-33", title: "마감 임박 알림 처리", status: "todo", priority: "Medium", assignee: "나", dueLabel: "D-5" },
+  { id: "SCRUM-35", title: "권한 오류 응답 명세", status: "inProgress", priority: "Low", assignee: "박싸피", dueLabel: "D-5" },
+  { id: "SCRUM-36", title: "Jira 권한 오류 상태 UI", status: "todo", priority: "Low", assignee: "나", dueLabel: "D-6" },
+  { id: "SCRUM-37", title: "필터 컴포넌트 구현", status: "done", priority: "Medium", assignee: "나", dueLabel: "완료" },
+  { id: "SCRUM-38", title: "빈 상태 안내 문구 적용", status: "todo", priority: "Low", assignee: "나", dueLabel: "D-7" },
+  { id: "SCRUM-40", title: "필터 접근성 개선", status: "todo", priority: "Medium", assignee: "나", dueLabel: "D-8" },
+  { id: "SCRUM-42", title: "동기화 시각 표시", status: "todo", priority: "Low", assignee: "나", dueLabel: "없음" },
 ];
 
 const DEFAULT_DEPENDENCIES: Dependency[] = [
@@ -53,9 +45,7 @@ const DEFAULT_DEPENDENCIES: Dependency[] = [
   { issueId: "SCRUM-40", prerequisiteId: "SCRUM-37", kind: "required", note: "기본 필터 구현이 완료되었습니다.", registeredBy: "나" },
 ];
 
-const MY_ISSUES = ISSUES.filter(
-  (issue) => issue.assignee === "나" && issue.status !== "done",
-);
+const MOCK_ISSUES = ISSUES.filter((issue) => issue.status !== "done");
 
 const AVAILABILITY_LABEL: Record<Availability, string> = {
   blocked: "차단됨",
@@ -108,7 +98,6 @@ function getAvailability(
 
   return "ready";
 }
-
 function statusDotClass(status: Availability | JiraIssueStatus) {
   if (status === "blocked") return "bg-danger";
   if (status === "waiting" || status === "inProgress") return "bg-highlight";
@@ -144,7 +133,7 @@ export function JiraDetailWidgetContent() {
   const [confirmedNoDependency, setConfirmedNoDependency] = useState<string[]>(
     [],
   );
-  const [selectedIssueId, setSelectedIssueId] = useState(MY_ISSUES[0].id);
+  const [selectedIssueId, setSelectedIssueId] = useState(MOCK_ISSUES[0].id);
   const [filter, setFilter] = useState<Availability | "all">("all");
   const [isAdding, setIsAdding] = useState(false);
   const [search, setSearch] = useState("");
@@ -155,31 +144,11 @@ export function JiraDetailWidgetContent() {
 
   useEffect(() => {
     const frameId = window.requestAnimationFrame(() => {
-      const saved = window.localStorage.getItem(STORAGE_KEY);
-
+      const saved = jiraDependencyRepository.load();
       if (saved) {
-        try {
-          const parsed = JSON.parse(saved) as
-            | Dependency[]
-            | {
-                dependencies: Dependency[];
-                confirmedNoDependency: string[];
-              };
-          if (Array.isArray(parsed)) {
-            setDependencies(parsed);
-          } else {
-            if (Array.isArray(parsed.dependencies)) {
-              setDependencies(parsed.dependencies);
-            }
-            if (Array.isArray(parsed.confirmedNoDependency)) {
-              setConfirmedNoDependency(parsed.confirmedNoDependency);
-            }
-          }
-        } catch {
-          window.localStorage.removeItem(STORAGE_KEY);
-        }
+        setDependencies(saved.dependencies);
+        setConfirmedNoDependency(saved.confirmedNoDependency);
       }
-
       setHasLoadedStore(true);
     });
 
@@ -188,15 +157,12 @@ export function JiraDetailWidgetContent() {
 
   useEffect(() => {
     if (hasLoadedStore) {
-      window.localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({ dependencies, confirmedNoDependency }),
-      );
+      jiraDependencyRepository.save({ dependencies, confirmedNoDependency });
     }
   }, [confirmedNoDependency, dependencies, hasLoadedStore]);
 
   const selectedIssue =
-    ISSUES.find((issue) => issue.id === selectedIssueId) ?? MY_ISSUES[0];
+    ISSUES.find((issue) => issue.id === selectedIssueId) ?? MOCK_ISSUES[0];
   const selectedDependencies = dependencies.filter(
     (dependency) => dependency.issueId === selectedIssue.id,
   );
@@ -208,7 +174,7 @@ export function JiraDetailWidgetContent() {
 
   const counts = useMemo(
     () =>
-      MY_ISSUES.reduce(
+      MOCK_ISSUES.reduce(
         (result, issue) => {
           result[
             getAvailability(issue.id, dependencies, confirmedNoDependency)
@@ -220,7 +186,7 @@ export function JiraDetailWidgetContent() {
     [confirmedNoDependency, dependencies],
   );
 
-  const visibleIssues = MY_ISSUES.filter(
+  const visibleIssues = MOCK_ISSUES.filter(
     (issue) =>
       filter === "all" ||
       getAvailability(issue.id, dependencies, confirmedNoDependency) ===
@@ -280,34 +246,16 @@ export function JiraDetailWidgetContent() {
 
   return (
     <div className="flex-1 py-6">
-      <section
-        aria-label="스프린트 요약"
-        className="grid gap-3 sm:grid-cols-3"
-      >
-        <SummaryCard label="스프린트 진행률" value="68%">
-          <div
-            role="progressbar"
-            aria-label="스프린트 진행률"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={68}
-            className="mt-3 h-3 overflow-hidden border-2 border-line bg-surface-subtle"
-          >
-            <div className="h-full w-[68%] bg-success" />
-          </div>
-          <p className="mt-2 text-xs font-bold text-content-muted">
-            17 / 25 Story Point · D-4
-          </p>
-        </SummaryCard>
-        <SummaryCard label="내 작업" value={String(MY_ISSUES.length)}>
+      <section aria-label="선행 작업 목업 요약" className="grid gap-3 sm:grid-cols-2">
+        <SummaryCard label="목업 작업" value={String(MOCK_ISSUES.length)}>
           <p className="mt-2 text-xs font-bold text-content-muted">
             시작 가능 {counts.ready} · 대기 {counts.waiting} · 차단{" "}
             {counts.blocked}
           </p>
         </SummaryCard>
-        <SummaryCard label="주의 필요" value="4">
-          <p className="mt-2 text-xs font-bold text-danger">
-            Blocked 1 · 마감 임박 2 · 담당자 없음 1
+        <SummaryCard label="저장 방식" value="LOCAL">
+          <p className="mt-2 text-xs font-bold text-content-muted">
+            선행 작업 정보는 현재 이 브라우저에 임시 저장됩니다.
           </p>
         </SummaryCard>
       </section>
@@ -317,22 +265,22 @@ export function JiraDetailWidgetContent() {
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <p className="font-mono text-xs font-black tracking-[0.14em] text-content-muted">
-                MY WORK
+                DEPENDENCY MOCKUP
               </p>
               <h3
                 id="jira-my-work-title"
                 className="mt-1 text-xl font-black text-content"
               >
-                내 작업 시작 가능 여부
+                선행 작업 시작 가능 여부
               </h3>
               <p className="mt-1 text-xs text-content-muted">
-                WASSUB에 등록한 선행 관계와 Jira 상태로 판정합니다.
+                백엔드 API가 준비되기 전 목업 이슈와 로컬 관계로 판정합니다.
               </p>
             </div>
             <div className="flex flex-wrap gap-2" aria-label="작업 상태 필터">
               {(
                 [
-                  ["all", `전체 ${MY_ISSUES.length}`],
+                  ["all", `전체 ${MOCK_ISSUES.length}`],
                   ["blocked", `차단 ${counts.blocked}`],
                   ["waiting", `대기 ${counts.waiting}`],
                   ["ready", `시작 가능 ${counts.ready}`],
@@ -397,7 +345,6 @@ export function JiraDetailWidgetContent() {
                     </strong>
                     <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[10px] font-bold text-content-muted">
                       <span>{issue.priority}</span>
-                      <span>{issue.storyPoints} SP</span>
                       <span>마감 {issue.dueLabel}</span>
                       <span>
                         {dependencyCount > 0
@@ -450,7 +397,7 @@ export function JiraDetailWidgetContent() {
             <div>
               <h3 className="text-sm font-black text-content">선행 작업</h3>
               <p className="text-[10px] font-bold text-content-muted">
-                WASSUB 내부 저장 · Jira 원본 변경 없음
+                이 브라우저에 임시 저장 · Jira 원본 변경 없음
               </p>
             </div>
             <button
@@ -646,42 +593,9 @@ export function JiraDetailWidgetContent() {
         </aside>
       </div>
 
-      <section aria-labelledby="jira-attention-title" className="mt-8">
-        <div>
-          <p className="font-mono text-xs font-black tracking-[0.14em] text-content-muted">
-            ATTENTION
-          </p>
-          <h3
-            id="jira-attention-title"
-            className="mt-1 text-xl font-black text-content"
-          >
-            주의가 필요한 이슈
-          </h3>
-        </div>
-        <div className="mt-4 overflow-x-auto border-2 border-line bg-surface">
-          <table className="w-full min-w-[42rem] border-collapse text-left text-xs">
-            <thead className="border-b-2 border-line bg-surface-subtle font-mono text-[10px] uppercase tracking-wider">
-              <tr>
-                <th className="p-3">이슈</th>
-                <th className="p-3">주의 사유</th>
-                <th className="p-3">담당자</th>
-                <th className="p-3">상태</th>
-                <th className="p-3">마감</th>
-                <th className="p-3">최근 변경</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y-2 divide-line">
-              <AttentionRow issueId="SCRUM-21" reason="Blocked" />
-              <AttentionRow issueId="SCRUM-29" reason="담당자 없음" />
-              <AttentionRow issueId="SCRUM-24" reason="마감 임박" />
-            </tbody>
-          </table>
-        </div>
-      </section>
     </div>
   );
 }
-
 function SummaryCard({
   label,
   value,
@@ -771,36 +685,5 @@ function AvailabilityMessage({
         {messages[availability][1]}
       </p>
     </div>
-  );
-}
-
-function AttentionRow({
-  issueId,
-  reason,
-}: {
-  issueId: string;
-  reason: string;
-}) {
-  const issue = ISSUES.find((candidate) => candidate.id === issueId);
-  if (!issue) return null;
-
-  return (
-    <tr>
-      <td className="p-3 font-black">
-        <span className="font-mono text-[#0052cc]">{issue.id}</span>{" "}
-        {issue.title}
-      </td>
-      <td
-        className={`p-3 font-black ${
-          reason === "Blocked" ? "text-danger" : "text-content"
-        }`}
-      >
-        {reason}
-      </td>
-      <td className="p-3">{issue.assignee ?? "미지정"}</td>
-      <td className="p-3">{STATUS_LABEL[issue.status]}</td>
-      <td className="p-3 font-mono font-black">{issue.dueLabel}</td>
-      <td className="p-3 text-content-muted">{issue.updatedLabel}</td>
-    </tr>
   );
 }

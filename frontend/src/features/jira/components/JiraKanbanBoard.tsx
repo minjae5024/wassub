@@ -3,7 +3,7 @@ export type JiraKanbanStatus = "todo" | "inProgress" | "done";
 export type JiraKanbanIssue = {
   id: string;
   title: string;
-  priority: "High" | "Medium" | "Low";
+  priority: "High" | "Medium" | "Low" | null;
   status: JiraKanbanStatus;
 };
 
@@ -100,7 +100,7 @@ export function JiraKanbanBoard({
                             : "bg-surface text-content-muted"
                         }`}
                       >
-                        {issue.priority}
+                        {issue.priority ?? "미설정"}
                       </span>
                     </div>
                     <p className="mt-1 line-clamp-1 text-[11px] font-black leading-snug">

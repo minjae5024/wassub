@@ -4,6 +4,7 @@ const AUTH_TOKENS_KEY = "wassub.auth.tokens";
 
 export interface AuthTokenStore {
   save(tokens: TokenResponse): void;
+  load(): TokenResponse | null;
   getAccessToken(): string | null;
   getRefreshToken(): string | null;
   clear(): void;
@@ -21,6 +22,10 @@ class BrowserAuthTokenStore implements AuthTokenStore {
 
   getRefreshToken() {
     return this.getTokens()?.refreshToken ?? null;
+  }
+
+  load() {
+    return this.getTokens();
   }
 
   clear() {

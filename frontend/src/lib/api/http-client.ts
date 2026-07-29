@@ -11,8 +11,10 @@ export function getApiBaseUrl() {
 }
 
 type ApiRequestOptions = {
+  accessToken?: string;
   authenticated?: boolean;
   headers?: HeadersInit;
+  signal?: AbortSignal;
 };
 
 let refreshRequest: Promise<TokenResponse> | null = null;
@@ -77,7 +79,8 @@ async function requestJson<TResponse>(
   const headers = new Headers(init.headers);
 
   if (authenticated) {
-    const accessToken = authTokenStore.getAccessToken();
+    const accessToken =
+      options.accessToken ?? authTokenStore.getAccessToken();
     if (!accessToken) {
       clearAuthentication();
       throw new ApiRequestError(401, "로그인이 필요합니다.");
@@ -89,8 +92,12 @@ async function requestJson<TResponse>(
     response = await fetch(`${getApiBaseUrl()}${path}`, {
       ...init,
       headers,
+      signal: options.signal,
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw error;
+    }
     throw new ApiRequestError(
       0,
       "서버에 연결할 수 없습니다. 잠시 후 다시 시도해주세요.",
@@ -237,6 +244,7 @@ export function getJson<TResponse>(
     {
       method: "GET",
       headers: options.headers,
+      signal: options.signal,
     },
     parseData,
     options,
@@ -258,6 +266,7 @@ export function postJson<TRequest, TResponse>(
         ...options.headers,
       },
       body: JSON.stringify(body),
+      signal: options.signal,
     },
     parseData,
     options,
@@ -274,6 +283,7 @@ export function postWithoutBody<TResponse>(
     {
       method: "POST",
       headers: options.headers,
+      signal: options.signal,
     },
     parseData,
     options,
