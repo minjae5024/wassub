@@ -6,11 +6,14 @@ import static org.mockito.Mockito.mock;
 import com.sixmen.backend.integration.notion.client.NotionTokenClient;
 import com.sixmen.backend.integration.notion.client.NotionTokenRefreshClient;
 import com.sixmen.backend.integration.notion.client.NotionApiClient;
+import com.sixmen.backend.integration.notion.client.NotionTokenRevokeClient;
 import com.sixmen.backend.integration.notion.repository.NotionConnectionRepository;
 import com.sixmen.backend.integration.notion.security.NotionOAuthAttemptCookieRepository;
 import com.sixmen.backend.integration.notion.security.NotionTokenCipher;
 import com.sixmen.backend.integration.notion.service.NotionAccessTokenService;
 import com.sixmen.backend.integration.notion.service.NotionApiService;
+import com.sixmen.backend.integration.notion.service.NotionConnectionDisconnectService;
+import com.sixmen.backend.integration.notion.service.NotionConnectionDisconnectTransactionService;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
@@ -29,6 +32,8 @@ class NotionOAuthCallbackConfigurationTest {
             .withBean(NotionTokenClient.class, () -> mock(NotionTokenClient.class))
             .withBean(NotionTokenRefreshClient.class,
                     () -> mock(NotionTokenRefreshClient.class))
+            .withBean(NotionTokenRevokeClient.class,
+                    () -> mock(NotionTokenRevokeClient.class))
             .withBean(NotionApiClient.class, () -> mock(NotionApiClient.class))
             .withBean(NotionOAuthAttemptCookieRepository.class,
                     () -> mock(NotionOAuthAttemptCookieRepository.class))
@@ -53,6 +58,16 @@ class NotionOAuthCallbackConfigurationTest {
         });
     }
 
+    /** 해제 요청도 token 경계를 직접 우회하지 않도록 Service Bean으로 조립한다. */
+    @Test
+    void assemblesNotionConnectionDisconnectServiceBean() {
+        contextRunner.run(context -> {
+            assertThat(context.getStartupFailure()).isNull();
+            assertThat(context).hasSingleBean(NotionConnectionDisconnectService.class);
+            assertThat(context).hasSingleBean(NotionConnectionDisconnectTransactionService.class);
+        });
+    }
+
     private NotionOAuthProperties oauthProperties() {
         return new NotionOAuthProperties(
                 "client-id",
@@ -60,6 +75,7 @@ class NotionOAuthCallbackConfigurationTest {
                 URI.create("http://localhost:8080/api/notion/oauth/callback"),
                 URI.create("https://api.notion.com/v1/oauth/authorize"),
                 URI.create("https://api.notion.com/v1/oauth/token"),
+                URI.create("https://api.notion.com/v1/oauth/revoke"),
                 "2026-03-11",
                 "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
                 Duration.ofMinutes(5),

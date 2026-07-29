@@ -35,7 +35,7 @@ public class NotionConnectionService {
                     : null;
             Instant now = clock.instant();
 
-            NotionConnection connection = repository.findByServiceUserId(serviceUserId)
+            NotionConnection connection = repository.findByServiceUserIdForUpdate(serviceUserId)
                     .map(existing -> reconnect(existing, tokenResult, accessCiphertext, refreshCiphertext, now))
                     .orElseGet(() -> create(serviceUserId, tokenResult, accessCiphertext, refreshCiphertext, now));
             return repository.save(connection);

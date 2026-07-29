@@ -3,10 +3,12 @@ package com.sixmen.backend.integration.notion.config;
 import com.sixmen.backend.integration.notion.client.NotionAuthorizationUrlFactory;
 import com.sixmen.backend.integration.notion.client.NotionApiClient;
 import com.sixmen.backend.integration.notion.client.NotionTokenClient;
+import com.sixmen.backend.integration.notion.client.NotionTokenRefreshClient;
+import com.sixmen.backend.integration.notion.client.NotionTokenRevokeClient;
 import com.sixmen.backend.integration.notion.client.RestClientNotionApiClient;
 import com.sixmen.backend.integration.notion.client.RestClientNotionTokenClient;
-import com.sixmen.backend.integration.notion.client.NotionTokenRefreshClient;
 import com.sixmen.backend.integration.notion.client.RestClientNotionTokenRefreshClient;
+import com.sixmen.backend.integration.notion.client.RestClientNotionTokenRevokeClient;
 import com.sixmen.backend.integration.notion.domain.NotionOAuthAttemptFactory;
 import com.sixmen.backend.integration.notion.domain.OAuthStateGenerator;
 import com.sixmen.backend.integration.notion.domain.SecureRandomOAuthStateGenerator;
@@ -150,6 +152,15 @@ public class NotionOAuthConfiguration {
             NotionOAuthProperties properties
     ) {
         return new RestClientNotionTokenRefreshClient(restClientBuilder.build(), properties);
+    }
+
+    /** 연결 해제도 다른 Notion 호출과 같은 timeout 정책을 공유하도록 client를 등록한다. */
+    @Bean
+    public NotionTokenRevokeClient notionTokenRevokeClient(
+            @Qualifier("notionRestClientBuilder") RestClient.Builder restClientBuilder,
+            NotionOAuthProperties properties
+    ) {
+        return new RestClientNotionTokenRevokeClient(restClientBuilder.build(), properties);
     }
 
     /** OAuth token Client와 같은 timeout 정책 및 API version을 사용하는 resource API Client를 등록한다. */

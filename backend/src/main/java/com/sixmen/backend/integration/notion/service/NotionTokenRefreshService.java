@@ -50,7 +50,7 @@ public class NotionTokenRefreshService {
         }
 
         NotionConnection connection = repository.findByServiceUserIdForUpdate(serviceUserId).orElse(null);
-        if (connection == null || connection.requiresReauthentication()) {
+        if (connection == null || !connection.isAvailableForUse()) {
             return NotionTokenRefreshOutcome.REAUTH_REQUIRED;
         }
         if (!Objects.equals(connection.getAccessTokenCiphertext(), rejectedAccessTokenCiphertext)) {
@@ -61,7 +61,7 @@ public class NotionTokenRefreshService {
 
     /** 잠금 조회가 끝난 연결에 기존 refresh 알고리즘을 한 번만 적용한다. */
     private NotionTokenRefreshOutcome refreshLockedConnection(NotionConnection connection) {
-        if (connection == null || connection.requiresReauthentication()) {
+        if (connection == null || !connection.isAvailableForUse()) {
             return NotionTokenRefreshOutcome.REAUTH_REQUIRED;
         }
         String refreshCiphertext = connection.getRefreshTokenCiphertext();
