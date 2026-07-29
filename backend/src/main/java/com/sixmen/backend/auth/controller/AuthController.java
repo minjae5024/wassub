@@ -1,9 +1,7 @@
 package com.sixmen.backend.auth.controller;
 
 import com.sixmen.backend.auth.service.AuthService;
-import com.sixmen.backend.auth.dto.LoginRequest;
 import com.sixmen.backend.auth.dto.RefreshRequest;
-import com.sixmen.backend.auth.dto.SignupRequest;
 import com.sixmen.backend.auth.dto.TokenResponse;
 import com.sixmen.backend.global.response.ApiResponse;
 import jakarta.validation.Valid;
@@ -20,18 +18,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController implements AuthApi {
 
     private final AuthService authService;
-
-    @Override
-    @PostMapping("/login")
-    public ApiResponse<TokenResponse> login(@Valid @RequestBody LoginRequest request) {
-        return ApiResponse.success(authService.login(request));
-    }
-
-    @Override
-    @PostMapping("/signup")
-    public ApiResponse<TokenResponse> signup(@Valid @RequestBody SignupRequest request) {
-        return ApiResponse.success(authService.signup(request));
-    }
 
     @Override
     @PostMapping("/refresh")

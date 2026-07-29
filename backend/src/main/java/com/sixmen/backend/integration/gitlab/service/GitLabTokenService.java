@@ -11,6 +11,13 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * 저장된 외부 도구 토큰을 만료 5분 전 사전 갱신해 반환한다.
+ *
+ * <p><b>현재 호출부가 없다.</b> GitLab은 로그인 수단이 되어 장기 토큰을 저장하지 않으므로
+ * ({@code ADR-0005}, setup ticket 방식) {@code external_oauth_tokens}에 GITLAB 행이 생기지 않는다.
+ * Jira·Notion이 이 테이블을 쓰기 시작할 때 사전 갱신 방식의 참조 구현으로 남겨둔다.
+ */
 @Service
 @RequiredArgsConstructor
 public class GitLabTokenService {

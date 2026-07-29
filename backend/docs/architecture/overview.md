@@ -17,19 +17,44 @@ com.sixmen.backend/
 │   ├── response/                    — ApiResponse / ErrorResponse 포맷
 │   └── security/                    — Spring Security + JWT
 ├── auth/                            — 서비스 인증 도메인
-│   ├── controller/                  — AuthController + AuthApi (Swagger 분리)
+│   ├── controller/                  — 로그인·재발급·로그아웃 + GitLab OAuth 로그인 진입,
+│   │                                  code 교환 (Api/Controller Swagger 분리)
 │   ├── dto/
 │   └── service/
 ├── user/                            — 사용자 도메인
 │   ├── domain/
-│   └── repository/
+│   ├── repository/
+│   └── toolaccount/                 — 외부 도구 계정 연결 (user_tool_accounts, ADR-0005)
+│       ├── domain/
+│       ├── repository/
+│       └── service/
 ├── integration/                     — 외부 도구 연동
 │   ├── oauth/                       — provider 공통: 엔티티·암호화·설정
 │   ├── gitlab/                      — GitLab 연동
 │   ├── jira/                        — Jira 연동
 │   ├── mattermost/                  — Mattermost 연동
 │   └── notion/                      — Notion 연동
+└── workspace/                       — GitLab 프로젝트 ↔ 워크스페이스
+    ├── domain/                      — Workspace/WorkspaceMember 등 엔티티
+    ├── repository/
+    ├── service/                     — 생성·참여·접근 상태 조회
+    ├── controller/                  — 생성·참여·접근 상태 조회 + GitLab 프로젝트 발견 진입,
+    │                                  setup ticket 기반 후보 조회
+    ├── dto/
+    └── exception/
 ```
+
+### 워크스페이스 도메인
+
+`workspace/`는 GitLab 프로젝트 하나와 SSAGY 워크스페이스 하나를 연결하고, 실제 참여자와
+GitLab에서 발견한 미참여 후보를 분리해 관리한다. 워크스페이스 생성은 `integration/gitlab/`이
+제공하는 프로젝트 발견·재검증(`GitLabProjectDiscoveryService`)과 setup ticket
+(`GitLabSetupAuthorizationService`)에 의존한다 — GitLab 관련 호출은 여전히 `integration/gitlab/`
+안에서만 하고, `workspace/service/`는 그 결과만 받아 워크스페이스 데이터로 저장한다.
+용어는 [`../CONTEXT.md`](../CONTEXT.md#워크스페이스), 흐름은
+[`../flows/workspace-setup.md`](../flows/workspace-setup.md), 스키마는
+[`../erd.md`](../erd.md) 참조.
+
 
 ### 외부 도구 연동 구조
 
@@ -37,18 +62,22 @@ com.sixmen.backend/
 
 | 위치 | 책임 |
 |---|---|
-| `integration/oauth/` | GitLab·Jira 공통. `ExternalOAuthToken` 엔티티, `OAuthTokenCipher`(AES-GCM), 키 설정 |
+| `integration/oauth/` | provider 공통. `ExternalOAuthToken` 엔티티, `OAuthTokenCipher`(AES-GCM), 키 설정 |
 | `integration/{provider}/client/` | 외부 API 호출만. 응답을 record로 매핑하고 실패는 provider 전용 예외로 감싼다 |
 | `integration/{provider}/handler/` | Spring Security OAuth2 콜백 후처리 (토큰 저장·검증) |
 | `integration/{provider}/service/` | 저장된 토큰의 유효성 판단과 갱신 |
-| `integration/jira/cache/` | Jira 위젯 캐시, single-flight 갱신, rate-limit 보류 저장소 |
 
 - 외부 HTTP 호출은 **client 클래스 안에서만** 한다. handler·service는 client를 통해 호출한다.
 - 토큰 암호화는 `integration/oauth/`의 공통 컴포넌트를 쓴다. provider별로 만들지 않는다.
-- Jira의 cloudId·사이트 URL·웹훅 상태는 `JiraConnectionDetail`에 두고 토큰은 `ExternalOAuthToken`에 저장한다.
-- Jira에서만 사용하는 캐시와 웹훅 상태 타입은 `integration/jira/` 아래에 둔다.
 - Self-hosted라 provider URI가 표준(`gitlab.com` 등)과 다르다. 설정값을 하드코딩하지 않고
   `integration.{provider}.*`로 주입받는다.
+- **OAuth 인가 시작 엔드포인트는 `integration/{provider}/`에 두지 않는다.** 목적(로그인,
+  워크스페이스 생성용 발견 등)을 가진 소비 도메인(`auth/`, `workspace/`)이 각자 소유한다.
+  `integration/{provider}/`에는 handler·service·client만 있다 — Spring Security의
+  성공/실패 핸들러가 세션의 목적(purpose)으로 분기해 각 도메인의 후속 처리로 넘긴다
+  ([`../flows/gitlab-integration.md`](../flows/gitlab-integration.md)).
+- Jira의 cloudId·사이트 URL·웹훅 상태는 `JiraConnectionDetail`에 두고 토큰은 `ExternalOAuthToken`에 저장한다.
+- Jira에서만 사용하는 캐시와 웹훅 상태 타입은 `integration/jira/` 아래에 둔다.
 
 ### Notion 연동의 내부 구조
 
@@ -133,3 +162,22 @@ GitLab과 달리 **Spring Security OAuth2 Client를 쓰지 않고 OAuth 흐름�
 - 제공 도구: Self-hosted GitLab/Mattermost, Jira, Jenkins, Notion.
 - 배포·에이전트 설치 절차를 단순하게 유지한다.
 
+
+## GitLab dashboard 읽기 API
+
+`integration/gitlab/` 아래에 OAuth/프로젝트 발견과 분리된 dashboard read 계층을 둔다.
+
+| 위치 | 책임 |
+|---|---|
+| `integration/gitlab/controller/GitLab*DashboardController` | `/api/workspaces/{workspaceId}/gitlab/**` 경로 노출, query record 검증, `ApiResponse` 반환 |
+| `integration/gitlab/controller/GitLab*DashboardApi` | Swagger 그룹 문서화와 endpoint 계약 분리 |
+| `integration/gitlab/service/WorkspaceGitLabContextService` | 워크스페이스 존재 여부, 멤버십, GitLab 연결, 외부 도구 AT 해석 |
+| `integration/gitlab/service/GitLab*DashboardService` | endpoint use case 조합, 기본 page/size 결정, mapper 위임 |
+| `integration/gitlab/service/mapper/GitLab*DashboardMapper` | raw client record -> service DTO 변환 |
+| `integration/gitlab/client/GitLab*DashboardClient` | GitLab HTTP 호출, pagination header 읽기, provider 오류 안전 매핑 |
+| `integration/gitlab/service/dto/dashboard/**` | 외부 응답과 분리된 공개 dashboard DTO 계약 |
+
+- 모든 dashboard 요청은 `workspaceId`만 받으며 GitLab project id는 `workspace_tool_connections.external_project_id`에서만 읽는다.
+- GitLab HTTP 호출은 dashboard client 안에서만 수행하고, service와 controller는 raw provider body나 access token을 다루지 않는다.
+- Merge Request 상세/changes 경로는 GitLab 전역 `id`가 아니라 프로젝트 내부 `iid`를 사용한다.
+- 상세 흐름은 [`../flows/gitlab-dashboard.md`](../flows/gitlab-dashboard.md)에 따로 정리한다.

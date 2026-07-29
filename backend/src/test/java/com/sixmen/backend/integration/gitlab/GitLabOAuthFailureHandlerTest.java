@@ -1,49 +1,57 @@
 package com.sixmen.backend.integration.gitlab;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.mockito.Mockito.verify;
 
-import com.sixmen.backend.global.security.SecurityErrorResponseSender;
 import java.time.Instant;
 
 import com.sixmen.backend.integration.gitlab.handler.GitLabOAuthFailureHandler;
 import com.sixmen.backend.integration.gitlab.handler.GitLabOAuthSuccessHandler;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
-import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 
-@ExtendWith(MockitoExtension.class)
 class GitLabOAuthFailureHandlerTest {
-    @Mock SecurityErrorResponseSender sender;
-    @Mock AuthenticationException exception;
 
     private GitLabOAuthFailureHandler handler;
 
     @BeforeEach
     void setUp() {
-        handler = new GitLabOAuthFailureHandler(sender);
+        handler = new GitLabOAuthFailureHandler("http://localhost:3000");
     }
 
     @Test
-    void sends_common_error_response_and_clears_oauth_session_attributes() throws Exception {
+    @DisplayName("LOGIN 목적 실패 시 세션을 정리하고 고정된 에러 코드로 로그인 콜백으로 리다이렉트한다")
+    void loginFailure_clearsContextAndRedirectsFixedErrorCode() throws Exception {
         MockHttpSession session = new MockHttpSession();
-        session.setAttribute(GitLabOAuthSuccessHandler.SESSION_USER_ID, 1L);
+        session.setAttribute(GitLabOAuthSuccessHandler.SESSION_PURPOSE, GitLabOAuthSuccessHandler.PURPOSE_LOGIN);
         session.setAttribute(GitLabOAuthSuccessHandler.SESSION_STARTED_AT, Instant.now());
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setSession(session);
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        handler.onAuthenticationFailure(request, response, exception);
+        handler.onAuthenticationFailure(requestWith(session), response, new OAuth2AuthenticationException("x"));
 
-        verify(sender).send(response, HttpStatus.BAD_GATEWAY, "GitLab OAuth 연동에 실패했습니다.", request);
-        assertNull(session.getAttribute(GitLabOAuthSuccessHandler.SESSION_USER_ID));
+        assertNull(session.getAttribute(GitLabOAuthSuccessHandler.SESSION_PURPOSE));
         assertNull(session.getAttribute(GitLabOAuthSuccessHandler.SESSION_STARTED_AT));
+        assertEquals("http://localhost:3000/auth/callback?error=gitlab_oauth_failed", response.getRedirectedUrl());
+    }
+
+    @Test
+    @DisplayName("purpose를 알 수 없는 실패도 JSON이 아니라 로그인 콜백 리다이렉트로 끝난다")
+    void unknownPurposeFailure_redirectsToLoginCallbackInsteadOfJson() throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        handler.onAuthenticationFailure(new MockHttpServletRequest(), response, new OAuth2AuthenticationException("x"));
+
+        assertEquals("http://localhost:3000/auth/callback?error=gitlab_oauth_failed", response.getRedirectedUrl());
+    }
+
+    private MockHttpServletRequest requestWith(MockHttpSession session) {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setSession(session);
+        return request;
     }
 }

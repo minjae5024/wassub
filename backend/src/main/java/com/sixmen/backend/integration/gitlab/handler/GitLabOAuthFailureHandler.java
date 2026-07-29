@@ -1,27 +1,40 @@
 package com.sixmen.backend.integration.gitlab.handler;
 
-import com.sixmen.backend.global.security.SecurityErrorResponseSender;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
-import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.stereotype.Component;
+import org.springframework.web.util.UriComponentsBuilder;
 
 @Component
-@RequiredArgsConstructor
 public class GitLabOAuthFailureHandler implements AuthenticationFailureHandler {
-    private final SecurityErrorResponseSender sender;
-    @Override public void onAuthenticationFailure(HttpServletRequest request, HttpServletResponse response,
-                                                  AuthenticationException exception) throws IOException {
-        clear(request);
-        sender.send(response, HttpStatus.BAD_GATEWAY, "GitLab OAuth 연동에 실패했습니다.", request);
+    private static final String LOGIN_CALLBACK_PATH = "/auth/callback";
+
+    private final String frontendBaseUrl;
+
+    public GitLabOAuthFailureHandler(@Value("${app.frontend-base-url}") String frontendBaseUrl) {
+        this.frontendBaseUrl = frontendBaseUrl;
     }
-    void clear(HttpServletRequest request) {
-        if (request.getSession(false) == null) return;
-        request.getSession(false).removeAttribute(GitLabOAuthSuccessHandler.SESSION_USER_ID);
-        request.getSession(false).removeAttribute(GitLabOAuthSuccessHandler.SESSION_STARTED_AT);
+
+    // Why: 유일한 목적(LOGIN)이 브라우저 리다이렉트 흐름이다.
+    // 콜백 실패에 JSON을 쓰면 사용자는 네비게이션 도중 원시 응답 문서를 보게 된다.
+    @Override
+    public void onAuthenticationFailure(HttpServletRequest request, HttpServletResponse response,
+                                        AuthenticationException exception) throws IOException {
+        clear(request.getSession(false));
+        String redirectUrl = UriComponentsBuilder.fromUriString(frontendBaseUrl)
+                .path(LOGIN_CALLBACK_PATH).queryParam("error", "gitlab_oauth_failed").toUriString();
+        response.sendRedirect(redirectUrl);
+    }
+
+    void clear(HttpSession session) {
+        if (session == null) return;
+        session.removeAttribute(GitLabOAuthSuccessHandler.SESSION_USER_ID);
+        session.removeAttribute(GitLabOAuthSuccessHandler.SESSION_STARTED_AT);
+        session.removeAttribute(GitLabOAuthSuccessHandler.SESSION_PURPOSE);
     }
 }

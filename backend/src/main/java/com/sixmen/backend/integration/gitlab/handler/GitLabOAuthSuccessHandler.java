@@ -1,106 +1,129 @@
 package com.sixmen.backend.integration.gitlab.handler;
 
-import com.sixmen.backend.global.response.ApiResponse;
 import com.sixmen.backend.integration.gitlab.client.GitLabApiClient;
 import com.sixmen.backend.integration.gitlab.exception.GitLabIntegrationException;
-import com.sixmen.backend.integration.oauth.ExternalOAuthToken;
-import com.sixmen.backend.integration.oauth.ExternalOAuthTokenRepository;
 import com.sixmen.backend.integration.oauth.OAuthTokenCipher;
+import com.sixmen.backend.auth.service.OAuthLoginCodeService;
+import com.sixmen.backend.user.domain.User;
+import com.sixmen.backend.user.toolaccount.service.GitLabUserAccountService;
+import com.sixmen.backend.integration.gitlab.service.GitLabSetupAuthorizationService;
+import com.sixmen.backend.workspace.repository.WorkspaceMemberRepository;
+import java.security.SecureRandom;
+import java.util.Base64;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
-import java.time.Duration;
-import java.time.Instant;
-import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.MediaType;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
-import org.springframework.security.oauth2.core.OAuth2AccessToken;
-import org.springframework.security.oauth2.core.OAuth2RefreshToken;
 import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.ObjectMapper;
+import org.springframework.web.util.UriComponentsBuilder;
 
 @Component
 @Slf4j
 public class GitLabOAuthSuccessHandler implements AuthenticationSuccessHandler {
     public static final String SESSION_USER_ID = "gitlab.oauth.user-id";
     public static final String SESSION_STARTED_AT = "gitlab.oauth.started-at";
-    private static final String PROVIDER = "GITLAB";
-    private static final Duration CALLBACK_TTL = Duration.ofMinutes(5);
+    public static final String SESSION_PURPOSE = "gitlab.oauth.purpose";
+    public static final String PURPOSE_LOGIN = "LOGIN";
     private final OAuth2AuthorizedClientService authorizedClientService;
     private final GitLabApiClient apiClient;
-    private final ExternalOAuthTokenRepository repository;
     private final OAuthTokenCipher cipher;
     private final GitLabOAuthFailureHandler failureHandler;
-    private final ObjectMapper objectMapper;
+    private final GitLabUserAccountService accountService;
+    private final OAuthLoginCodeService loginCodeService;
+    private final GitLabSetupAuthorizationService setupAuthorizationService;
+    private final WorkspaceMemberRepository memberRepository;
+    private final String frontendBaseUrl;
 
     public GitLabOAuthSuccessHandler(OAuth2AuthorizedClientService authorizedClientService, GitLabApiClient apiClient,
-                                     ExternalOAuthTokenRepository repository, OAuthTokenCipher cipher,
-                                     GitLabOAuthFailureHandler failureHandler, ObjectMapper objectMapper) {
+                                     OAuthTokenCipher cipher, GitLabOAuthFailureHandler failureHandler,
+                                     GitLabUserAccountService accountService, OAuthLoginCodeService loginCodeService,
+                                     GitLabSetupAuthorizationService setupAuthorizationService,
+                                     WorkspaceMemberRepository memberRepository,
+                                     @Value("${app.frontend-base-url}") String frontendBaseUrl) {
         this.authorizedClientService = authorizedClientService; this.apiClient = apiClient;
-        this.repository = repository; this.cipher = cipher; this.failureHandler = failureHandler; this.objectMapper = objectMapper;
+        this.cipher = cipher; this.failureHandler = failureHandler;
+        this.accountService = accountService; this.loginCodeService = loginCodeService;
+        this.setupAuthorizationService = setupAuthorizationService; this.memberRepository = memberRepository;
+        this.frontendBaseUrl = frontendBaseUrl;
     }
 
+    // Why: DB 쓰기는 GitLabUserAccountWriter가 REQUIRES_NEW로 직접 관리한다.
+    // 이 메서드에 @Transactional을 걸면 예외를 잡고 rethrow하지 않는 아래 catch가 커밋으로 이어진다.
     @Override
-    @Transactional
     public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response,
                                         Authentication authentication) throws IOException {
+        HttpSession session = request.getSession(false);
+        String purpose = session == null ? null : (String) session.getAttribute(SESSION_PURPOSE);
         try {
-            if (!(authentication instanceof OAuth2AuthenticationToken oauth)) throw new GitLabIntegrationException("Invalid OAuth authentication");
-            HttpSession session = request.getSession(false);
-            Long userId = session == null ? null : (Long) session.getAttribute(SESSION_USER_ID);
-            if (userId == null) throw new GitLabIntegrationException("OAuth user context is missing");
-            Instant startedAt = (Instant) session.getAttribute(SESSION_STARTED_AT);
-            if (startedAt == null || Instant.now().isAfter(startedAt.plus(CALLBACK_TTL))) {
-                clear(session);
-                throw new GitLabIntegrationException("OAuth connection has expired");
-            }
-            OAuth2AuthorizedClient client = authorizedClientService.loadAuthorizedClient(
-                    oauth.getAuthorizedClientRegistrationId(), oauth.getName());
-            if (client == null || client.getAccessToken() == null || client.getRefreshToken() == null) {
-                throw new GitLabIntegrationException("OAuth token response is incomplete");
-            }
-            OAuth2AccessToken access = client.getAccessToken();
-            OAuth2RefreshToken refresh = client.getRefreshToken();
-            if (access.getExpiresAt() == null) throw new GitLabIntegrationException("OAuth token expiry is missing");
-            GitLabApiClient.GitLabUser gitLabUser = apiClient.findCurrentUser(access.getTokenValue());
-            ExternalOAuthToken token = repository.findByUserIdAndProvider(userId, PROVIDER).orElse(null);
-            repository.findByProviderAndProviderId(PROVIDER, String.valueOf(gitLabUser.id())).ifPresent(existing -> {
-                if (!existing.getUserId().equals(userId)) throw new GitLabIntegrationException("GitLab account is already linked");
-            });
-            String scope = access.getScopes() == null ? "" : access.getScopes().stream().sorted().collect(Collectors.joining(","));
-            String tokenType = access.getTokenType() == null ? "Bearer" : access.getTokenType().getValue();
-            if (token == null) {
-                repository.save(ExternalOAuthToken.of(userId, PROVIDER, String.valueOf(gitLabUser.id()),
-                        cipher.encrypt(access.getTokenValue()), cipher.encrypt(refresh.getTokenValue()),
-                        tokenType, scope, access.getExpiresAt()));
+            if (PURPOSE_LOGIN.equals(purpose)) {
+                handleLogin(response, authentication, session);
             } else {
-                token.rotate(String.valueOf(gitLabUser.id()), cipher.encrypt(access.getTokenValue()), cipher.encrypt(refresh.getTokenValue()),
-                        tokenType, scope, access.getExpiresAt());
-                repository.save(token);
+                rejectUnsupportedPurpose(authentication, session, purpose);
             }
-            clear(session);
-            response.setStatus(HttpServletResponse.SC_OK);
-            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-            response.setCharacterEncoding("UTF-8");
-            response.getWriter().write(objectMapper.writeValueAsString(
-                    ApiResponse.success("GitLab 연동이 완료되었습니다.", null)));
         } catch (RuntimeException e) {
-            log.warn("GitLab OAuth integration failed", e);
+            log.warn("GitLab OAuth failed: purpose={}", purpose, e);
             failureHandler.onAuthenticationFailure(request, response,
-                    new AuthenticationServiceException("GitLab OAuth integration failed", e));
+                    new AuthenticationServiceException("GitLab OAuth failed", e));
         }
     }
+
+    private void handleLogin(HttpServletResponse response, Authentication authentication,
+                             HttpSession session) throws IOException {
+        if (!(authentication instanceof OAuth2AuthenticationToken oauth)) throw new GitLabIntegrationException("Invalid OAuth authentication");
+        try {
+            OAuth2AuthorizedClient client = authorizedClientService.loadAuthorizedClient(
+                    oauth.getAuthorizedClientRegistrationId(), oauth.getName());
+            if (client == null || client.getAccessToken() == null) {
+                throw new GitLabIntegrationException("OAuth token response is incomplete");
+            }
+            GitLabApiClient.GitLabUser gitLabUser = apiClient.findCurrentUser(client.getAccessToken().getTokenValue());
+            User user = accountService.findOrCreate(gitLabUser);
+            String code = loginCodeService.issue(user.getId());
+            UriComponentsBuilder redirect = UriComponentsBuilder.fromUriString(frontendBaseUrl)
+                    .path("/auth/callback").queryParam("code", code);
+            // Why: 워크스페이스가 없는 사용자는 로그인 직후 온보딩에서 GitLab 프로젝트 목록을 조회해야 한다.
+            // 여기서 토큰을 버리면 같은 scope의 토큰을 얻으려 OAuth를 한 번 더 타야 하므로, 이 경우에만
+            // 5분 TTL로 보관한다. ADR-0005가 금지하는 것은 DB 영속화이며 짧은 Redis 보관은 그 대상이 아니다.
+            if (memberRepository.findAllByUserId(user.getId()).isEmpty()) {
+                String ticket = generateTicket();
+                setupAuthorizationService.store(ticket, user.getId(),
+                        cipher.encrypt(client.getAccessToken().getTokenValue()));
+                redirect.queryParam("setupTicket", ticket);
+            }
+            response.sendRedirect(redirect.toUriString());
+        } finally {
+            authorizedClientService.removeAuthorizedClient(oauth.getAuthorizedClientRegistrationId(), oauth.getName());
+            clear(session);
+        }
+    }
+
+    // Why: 세션이 유실되면 purpose도 함께 사라진다. 알 수 없는 목적을 특정 흐름으로 추측해 처리하지 않고 거부한다.
+    private void rejectUnsupportedPurpose(Authentication authentication, HttpSession session, String purpose) {
+        if (authentication instanceof OAuth2AuthenticationToken oauth) {
+            authorizedClientService.removeAuthorizedClient(oauth.getAuthorizedClientRegistrationId(), oauth.getName());
+        }
+        clear(session);
+        throw new GitLabIntegrationException("Unsupported GitLab OAuth purpose: " + purpose);
+    }
+
+    private String generateTicket() {
+        byte[] randomBytes = new byte[32];
+        new SecureRandom().nextBytes(randomBytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes);
+    }
+
     private void clear(HttpSession session) {
         if (session == null) return;
         session.removeAttribute(SESSION_USER_ID);
         session.removeAttribute(SESSION_STARTED_AT);
+        session.removeAttribute(SESSION_PURPOSE);
     }
 }
