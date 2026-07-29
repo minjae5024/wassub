@@ -15,7 +15,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -49,7 +48,6 @@ class NotionConnectionControllerTest {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private UserRepository userRepository;
-    @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private JwtTokenProvider jwtTokenProvider;
     @MockitoBean private NotionApiService notionApiService;
     @MockitoBean private NotionConnectionQueryService notionConnectionQueryService;
@@ -60,11 +58,9 @@ class NotionConnectionControllerTest {
     /** 운영과 같은 JWT 필터 경로를 사용하도록 DB 사용자의 access token을 매 테스트마다 발급한다. */
     @BeforeEach
     void setUpAuthenticatedUser() {
-        User user = userRepository.save(User.of(
+        User user = userRepository.save(User.create(
                 "notion-diagnosis-user",
-                "notion-diagnosis-user@example.com",
-                passwordEncoder.encode("password"),
-                "USER"
+                "notion-diagnosis-user@example.com"
         ));
         authenticatedUserId = user.getId();
         accessToken = jwtTokenProvider.generateAccessToken(user);

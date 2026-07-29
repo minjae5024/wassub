@@ -36,6 +36,7 @@ spring:
             user-name-attribute: id
 
 app:
+  frontend-base-url: http://localhost:3000
   jwt:
     secret: test-secret-must-be-at-least-32-bytes-long-for-hs256
     access-token-expiration: 3600
@@ -48,6 +49,11 @@ app:
     jira:
       client-id: test-client-id
       client-secret: test-client-secret
+    mattermost:
+      base-url: http://localhost
+      incoming-webhook-id: test-incoming-webhook-id
+      outgoing-webhook-token: test-outgoing-webhook-token
+      slash-command-token: test-slash-command-token
 
 # 통합 테스트는 실제 Notion 자격 증명에 의존하지 않아야 한다.
 # 암호화 키는 AES-256 생성 조건을 만족하는 테스트 전용 32바이트 값이며 운영에서 재사용하지 않는다.
@@ -64,6 +70,11 @@ integration:
       client-id: test-notion-client-id
       client-secret: test-notion-client-secret
       cookie-encryption-key-base64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      redirect-uri: http://localhost:8080/api/v1/notion/oauth/callback
+      authorization-uri: https://api.notion.com/v1/oauth/authorize
+      token-uri: https://api.notion.com/v1/oauth/token
+      api-version: 2026-03-11
+      frontend-base-uri: http://localhost:3000
   gitlab:
     base-url: http://localhost
     api-base-url: http://localhost/api/v4

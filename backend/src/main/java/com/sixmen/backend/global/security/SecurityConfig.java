@@ -64,9 +64,10 @@ public class SecurityConfig {
             "/swagger-ui.html",
             "/v3/api-docs/**",
             "/h2-console/**",
-            "/api/auth/login",
-            "/api/auth/signup",
             "/api/auth/refresh",
+            "/api/auth/oauth/gitlab",
+            "/api/auth/oauth/exchange",
+            // /auth/** 로 묶지 않는다. logout은 인증이 필요한데 함께 열려버린다.
             "/api/jira/oauth/callback",
             "/api/mattermost/webhook/incoming/messages",
             "/api/mattermost/webhook/outgoing",

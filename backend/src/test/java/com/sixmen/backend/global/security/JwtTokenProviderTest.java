@@ -27,8 +27,8 @@ class JwtTokenProviderTest {
     @Test
     @DisplayName("Access Token을 발급하면 이메일·권한·type=access 클레임과 발급자가 설정된다")
     void generateAccessToken() {
-        // User.of()는 id가 null이므로 sub="null". email/role/type 검증에 집중.
-        User user = User.of("Test User", "user@example.com", "hashed", "USER");
+        // User.create()는 id가 null이므로 sub="null". email/role/type 검증에 집중.
+        User user = User.create("Test User", "user@example.com");
 
         String token = provider.generateAccessToken(user);
         Jws<Claims> parsed = provider.parse(token);

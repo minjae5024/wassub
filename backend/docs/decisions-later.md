@@ -17,14 +17,27 @@
 | Redis 운영 설정 (AUTH, TLS, 클러스터/센티넬) | 로컬·개발 단계는 평문 단독 인스턴스 | P2 | [ADR-0002](adr/0002-refresh-token-redis-storage.md) |
 | Actuator 도입 | health endpoint로 애플리케이션 상태를 확인할 수 없음 (의존성 미추가) | P2 | — |
 | `JwtAuthenticationFilter` DB 재조회 | 현재 클레임만으로 Authentication 생성. 사용자 삭제/권한 즉시 회수가 필요해지면 DB 조회로 전환 | P2 | — |
-| 대시보드/인프라/알림/스크럼/AI 모듈 분리 | 요구사항 확정 후 별도 모듈로 추가. 현재 모듈은 `global`, `auth`, `user`, `integration`, `notion` | P2 | [project-overview.md](project-overview.md) |
+| 대시보드/인프라/알림/스크럼/AI 모듈 분리 | 요구사항 확정 후 별도 모듈로 추가. 현재 모듈은 `global`, `auth`, `user`, `integration`, `notion`, `workspace` | P2 | [project-overview.md](project-overview.md) |
 | DB 마이그레이션 도구 도입 | `ddl-auto=update`는 컬럼 삭제·타입 축소를 반영하지 않아 스키마가 조용히 어긋난다 | P2 | [erd.md](erd.md) |
 | `users` 프로필 컬럼 확장 | 닉네임·아바타 등. `updated_at`도 없다 | P3 | — |
-| 외부 도구 토큰 동시 갱신 조율 | `GitLabTokenService`가 같은 사용자에 대해 동시 갱신되면 마지막 쓰기가 이긴다. 코드에 "측정된 필요가 생길 때까지 미룬다"고 명시 | P2 | [flows/gitlab-integration.md](flows/gitlab-integration.md) |
+| 외부 도구 토큰 동시 갱신 조율 | `GitLabTokenService`가 같은 사용자에 대해 동시 갱신되면 마지막 쓰기가 이긴다. **현재 이 서비스는 호출부가 없다**(GitLab이 로그인 수단이 되어 장기 토큰을 저장하지 않음, ADR-0005) — Jira·Notion이 이 서비스를 쓰기 시작할 때 재검토 | P2 | [flows/gitlab-integration.md](flows/gitlab-integration.md) |
 | 연동 해제 API | `ExternalOAuthTokenRepository.deleteAllByUserId`는 있으나 호출하는 엔드포인트가 없다 | P2 | — |
 | 외부 도구 토큰 암호화 키 교체 절차 | 키를 바꾸면 기존 암호문을 복호화할 수 없다. 재암호화 절차가 없다. Notion은 키 교체 시 `REAUTH_REQUIRED`로 떨어져 전원 재연동이 필요하다 | P1 | [flows/notion-integration.md](flows/notion-integration.md) |
 | Notion 연동 해제 API | `NotionConnectionRepository`에 삭제 메서드도, 해제 엔드포인트도 없다. GitLab도 동일 | P2 | — |
 | Notion 연결 진단 외 실사용 API | 현재 Notion 호출은 `/connection/diagnosis`(`/users/me`) 하나뿐이다. 실제 데이터 수집 API가 붙어야 갱신 경로가 검증된다 | P2 | — |
+| GitLab 프로젝트 멤버 변경 재동기화 | 워크스페이스 생성 시점 GitLab 프로젝트 멤버 스냅샷(`workspace_member_candidates`)이 이후 GitLab 쪽 멤버 추가·제거·권한 변경과 재동기화되지 않는다 | P2 | [ADR-0006](adr/0006-workspace-role-not-synced-with-gitlab.md) |
+| 워크스페이스 종료 API | `Workspace.end()`는 구현됐으나 호출하는 엔드포인트가 없다 | P2 | [flows/workspace-setup.md](flows/workspace-setup.md) |
+| 워크스페이스 멤버 탈퇴/제거 API | `WorkspaceMember`를 삭제하거나 탈퇴시키는 API가 없다 | P2 | [flows/workspace-setup.md](flows/workspace-setup.md) |
+| 워크스페이스 소유권 이전(OWNER 변경) | 최초 연결한 사용자만 영구 `OWNER`다. 이전이 필요해지는 상황(탈퇴 등)에 대한 API 여부 미정 | P2 | [ADR-0006](adr/0006-workspace-role-not-synced-with-gitlab.md) |
+| **만료된 GitLab PAT 복구 경로** | PAT rotate는 회전 대상 토큰 자신으로 인증하므로, 21일 만료를 넘기면 self-rotate가 불가능해져 **해당 워크스페이스 대시보드를 복구할 수 없다.** 현재는 잔여 7일 이하일 때 설정 화면 경고만 있다. 필요한 것: OWNER 재인증 기반 PAT 재발급 API 또는 만료 임박 자동 rotate 스케줄러. MVP(3주 데모) 기간 내에는 만료가 발생하지 않아 의도적으로 미룬 상태 | P1 | [ADR-0007](adr/0007-gitlab-project-access-token-for-dashboard.md) |
+| GitLab 고아 PAT 정리 | `WorkspaceSetupService.create`에서 PAT 생성이 GitLab에서 성공한 뒤 트랜잭션이 롤백되면 DB에는 기록이 없고 GitLab에는 PAT가 남는다. 보상 트랜잭션(revoke)이 없어 수동 정리가 필요 | P2 | [ADR-0007](adr/0007-gitlab-project-access-token-for-dashboard.md) |
+| 활성 워크스페이스 전환 UI | 프론트 `ActiveWorkspaceProvider`가 "참여 중인 첫 번째 non-readonly 워크스페이스"를 자동 선택한다. 여러 워크스페이스 소속 시 선택·전환 UI가 없다 | P2 | — |
+| 대시보드 경로에 workspaceId 부재 | 프론트 라우트가 `/dashboard`로 workspaceId를 담지 않는다. 여러 워크스페이스 소속 시 북마크·새로고침·링크 공유가 어느 워크스페이스인지 특정하지 못한다. `/dashboard/{workspaceId}` 형태가 필요 | P2 | 위 "활성 워크스페이스 전환 UI"와 같은 문제의 다른 면 |
+| 도구 컨텍스트 조회 이원화 | GitLab은 `WorkspaceGitLabContextService`(PAT rotate·webhook 등 GitLab 전용 상태 포함), 나머지 도구는 신규 `WorkspaceToolContextService`를 쓴다. 동작하는 GitLab 경로를 깨지 않으려고 의도적으로 남긴 중복이다. GitLab 전용 상태를 어떻게 수용할지 정해지면 통합 검토 | P2 | [erd.md](erd.md) "도구별 데이터 연동 규약" |
+| `provider_user_id` 이름 통일 | `user_tool_accounts`·`workspace_member_candidates`는 `provider_user_id`로 바꿨으나, `external_oauth_tokens`는 같은 의미를 `provider_id`로 부른다. 통일하려면 GitLab/Jira 토큰 코드까지 건드려야 해 미뤘다 | P3 | — |
+| 이메일 매칭 실패 사용자의 수동 짝짓기 | GitLab 이메일과 Jira 이메일이 다르게 설정된 사용자(SSAFY 발급 계정 vs 개인 Atlassian 계정), 또는 Atlassian에서 이메일을 비공개로 둔 사용자는 자동 매칭이 실패한다. 보완 경로가 없다 — "내 Jira 계정은 이것" 선택 UI와 저장 위치가 필요 | P2 | [ADR-0008](adr/0008-cross-tool-user-matching-by-email.md) |
+| Jira 연동을 온보딩 필수로 둘지 | 도구 간 지표에는 본인 Jira 연동이 필요하지만 단일 도구 화면은 연동 없이 동작한다. 온보딩에서 필수로 요구할지, 도구 간 지표를 볼 때만 유도할지 미정 | P2 | [ADR-0008](adr/0008-cross-tool-user-matching-by-email.md) |
+| 도구 간 매칭 결과 저장 여부 | 조회 시점에 이메일로 매칭할지, 별도 테이블에 결과를 저장할지. 저장하면 이메일 변경 시 갱신 경로가 필요하고, 조회 시점 계산은 사람 수만큼 비교가 반복된다 | P3 | [ADR-0008](adr/0008-cross-tool-user-matching-by-email.md) |
 
 ## ⚠️ 보류/조율 (지금 갈등이거나 미정인 것)
 
@@ -38,6 +51,9 @@
 | 외부 도구 장애 격리 방식 | 한 도구 연동 실패가 대시보드 전체 장애로 전파되지 않아야 한다는 원칙만 있음 | A: 부분 응답 / B: 캐시 fallback / C: 서킷 브레이커 | 미정 |
 | ADR-0001·0002 상태 승격 | 두 ADR이 `제안` 상태인데 코드는 이미 그 결정대로 구현됨 | `승인`으로 올릴지 팀 확인 | 미정 |
 | 외부 도구 토큰 저장 구조 이원화 | GitLab은 `external_oauth_tokens`, Notion은 `notion_connections` 별도 테이블을 쓴다. Notion 고유 필드(workspace, bot) 때문이지만 provider가 늘면 판단 기준이 필요 | A: 공통 테이블 + provider별 확장 / B: 현행 유지 | 미정 |
+| **도구 토큰의 소유 단위 (사용자 vs 워크스페이스)** | GitLab만 워크스페이스 공용 PAT([ADR-0007](adr/0007-gitlab-project-access-token-for-dashboard.md))이고, Jira는 `external_oauth_tokens`·Notion은 `notion_connection`에 **사용자별**로 저장한다. 팀장이 한 번 연동하면 팀원 전원이 쓰는 방식으로 통일하려면 `JiraApiClient`가 `userId` 대신 `workspaceId`로 토큰을 찾도록 바꿔야 한다. 신규 `WorkspaceToolContextService`는 워크스페이스 공용 토큰을 전제로 이미 만들어 뒀다 | A: 전부 워크스페이스 공용으로 이동 / B: 현행(도구별 제각각) 유지 | **미정 — 각 도구 담당자 조율 필요** |
+| **Jira/Notion 라우트에 workspaceId 부재** | GitLab만 `/api/workspaces/{workspaceId}/gitlab/**`이고 Jira는 `/api/jira/boards/{boardId}/**`, Notion은 `/api/v1/notion/**`이다. Jira는 지금 "요청자 본인 토큰으로 호출하므로 볼 수 없는 보드면 Jira가 403" 방식으로 **권한 검사를 Jira에 위임**한다(`JiraApiClient.board()` 주석). 팀장 토큰 공용 방식으로 바꾸면 이 위임이 무너져(팀장이 볼 수 있는 모든 보드에 접근됨) 우리가 직접 검증해야 하고, 그러려면 URL에 `workspaceId`가 필요하다 | A: `/api/workspaces/{workspaceId}/jira/**`로 이동 / B: boardId 소유권을 별도 검증 | **미정 — 위 "토큰 소유 단위"와 함께 결정** |
+| 팀원의 비-GitLab 도구 계정 식별 | GitLab은 로그인 수단이라 매핑이 자동이지만, Jira는 팀장 토큰으로 **남의 이메일을 가져올 수 없다**(실측: `/users/search` 39명 전원 `emailAddress` 없음, `/user/email`은 401 `scope does not match`). `read:email-address:jira`는 Forge/Connect 앱 전용이고 3LO 앱은 쓸 수 없다. `/myself`는 본인 이메일을 준다 | A: 팀원도 Jira OAuth 1회 → `/myself`로 `accountId` 확보(토큰은 버림) / B: 후보 목록에서 팀원이 직접 선택 / C: 매핑 안 함(개인 단위 조회 포기) | **미정 — A가 구현이 가장 적고 정확도 100%** |
 | 연동 구현 방식 이원화 | GitLab은 Spring Security OAuth2 Client + 세션, Notion은 직접 구현 + 암호화 쿠키([ADR-0003](adr/0003-notion-oauth-cookie-based-flow.md)). 각 결정은 기록됐으나 **새 provider가 어느 쪽을 따를지** 기준이 없다 | A: Notion 방식으로 통일 / B: GitLab 방식으로 통일 / C: provider 특성에 따라 선택 | 미정 |
 | 토큰 갱신 전략 이원화 | GitLab은 만료 5분 전 사전 갱신, Notion은 401 기반 사후 갱신([ADR-0004](adr/0004-notion-token-refresh-on-401.md)). Notion은 provider가 만료 시각을 주지 않아서였지만 통일 여부는 미정 | A: 통일 / B: provider 응답에 따라 선택 | 미정 |
 | 토큰 암호화 구현 이원화 | `OAuthTokenCipher`(GitLab)와 `AesGcmNotionTokenCipher`(Notion)가 별개다. 후자만 목적별 AAD와 버전 접두사를 쓴다 | A: Notion 구현으로 통일 / B: 현행 유지 | 미정 |

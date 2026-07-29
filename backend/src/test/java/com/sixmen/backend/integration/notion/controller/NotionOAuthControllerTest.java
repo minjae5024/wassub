@@ -31,7 +31,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -66,9 +65,6 @@ class NotionOAuthControllerTest {
     private UserRepository userRepository;
 
     @Autowired
-    private PasswordEncoder passwordEncoder;
-
-    @Autowired
     private JwtTokenProvider jwtTokenProvider;
 
     @MockitoSpyBean
@@ -92,11 +88,9 @@ class NotionOAuthControllerTest {
      */
     @BeforeEach
     void setUpAuthenticatedUser() {
-        User user = userRepository.save(User.of(
+        User user = userRepository.save(User.create(
                 "notion-user",
-                "notion-user@example.com",
-                passwordEncoder.encode("password"),
-                "USER"
+                "notion-user@example.com"
         ));
         authenticatedUserId = user.getId();
         accessToken = jwtTokenProvider.generateAccessToken(user);
