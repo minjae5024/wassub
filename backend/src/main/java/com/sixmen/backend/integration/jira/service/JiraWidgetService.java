@@ -66,18 +66,10 @@ public class JiraWidgetService {
     /** 마감일은 변경 빈도가 낮아 길게 잡는다. */
     private static final Duration DUE_TTL = Duration.ofMinutes(5);
 
-    /**
-     * 보드 접근 권한 확인 결과의 수명.
-     *
-     * <p>권한이 회수돼도 이 시간만큼은 통과하므로 짧게 잡는다. 반대로 너무 짧으면 위젯 호출마다
-     * Jira 확인 요청이 붙는다.
-     */
-    private static final Duration ACCESS_TTL = Duration.ofMinutes(15);
-
-
     private final JiraApiClient apiClient;
     private final SingleFlightCache cache;
     private final JiraEventLogService eventLogService;
+    private final JiraBoardAccessGuard accessGuard;
 
     /**
      * 연동 계정이 접근 가능한 보드 목록.
@@ -212,32 +204,13 @@ public class JiraWidgetService {
     /**
      * 요청자가 이 보드를 볼 수 있는지 확인한다. <b>캐시를 읽기 전에 반드시 호출한다.</b>
      *
-     * <p>위젯 캐시는 boardId 단위라 사용자 간에 공유된다. 확인 없이 내려주면, 캐시가 채워져 있는
-     * 동안 <b>권한 없는 사용자도 남의 보드 데이터를 받게 된다</b> — 캐시가 없을 때는 요청자 토큰으로
-     * 호출해 403이 나던 것이, 캐시 히트만으로 통과해 버린다.
-     *
-     * <p>확인 결과는 사용자별로 짧게 캐시한다. 권한이 회수돼도 이 TTL 동안은 통과하므로 길게 잡지
-     * 않는다. 실패는 캐시하지 않으므로(단일 비행 캐시의 규칙) 권한이 생기면 즉시 반영된다.
-     *
-     * <p>팀 모델이 도입되면 이 확인을 "요청자가 그 팀 소속인가"로 대체하고 캐시 키를
-     * {@code w:{teamId}:{widget}}으로 바꾸는 편이 호출 없이 끝나 더 저렴하다.
-     *
-     * <p><b>확인 결과로 projectKey를 함께 담아 둔다.</b> 같은 {@code board/{id}} 응답에서 나오는
-     * 값이라, 활동 피드가 필요로 하는 boardId→projectKey 변환을 위해 따로 호출할 이유가 없다.
+     * <p>확인 자체는 {@link JiraBoardAccessGuard}가 한다 — 내 작업·상태 변경도 같은 확인을 거쳐야
+     * 하므로 공유 컴포넌트로 옮겼다. 이유와 캐시 정책은 그쪽 문서를 참고한다.
      *
      * @return 보드가 속한 프로젝트 키. 프로젝트 정보가 없으면 null
      */
     private String assertBoardAccessible(Long userId, long boardId) {
-        // 캐시는 null을 "값 없음"과 구분하지 못하므로 빈 문자열로 저장하고 여기서 되돌린다.
-        String projectKey = cache.getOrLoad(
-                "jira:access:" + userId + ":" + boardId, ACCESS_TTL, new TypeReference<String>() {
-                },
-                () -> {
-                    // 볼 수 없는 보드면 여기서 403/404가 그대로 올라간다.
-                    var location = apiClient.board(userId, boardId).location();
-                    return location == null || location.projectKey() == null ? "" : location.projectKey();
-                });
-        return projectKey == null || projectKey.isEmpty() ? null : projectKey;
+        return accessGuard.assertAccessible(userId, boardId);
     }
 
     // --- W1 ---
