@@ -6,19 +6,19 @@
 
 ## 인증 및 연동
 
-- 백엔드가 Jira 연동 시작 URL을 확정하면 비활성화된 연동 버튼을 실제 페이지
-  이동으로 교체한다. OAuth 리다이렉트이므로 `fetch`가 아니라
-  `window.location.assign()`을 사용한다.
-- access token 만료 시 재발급 후 원 요청을 한 번만 재시도한다.
+- Jira 연동 버튼은 인증된 `GET /api/jira/oauth/authorize` 요청으로
+  `authorizeUrl`을 받은 뒤 `window.location.assign()`으로 이동한다.
+- access token 만료 시 공용 HTTP 클라이언트가 재발급 후 원 요청을 한 번만
+  재시도한다. feature 저장소에서 access token을 옵션으로 고정하지 않는다.
 - 404가 미연동인지 리소스 부재인지 연결 상태 응답을 기준으로 구분한다.
 - 현재 사용자 담당 이슈를 지원하려면 `assignedToCurrentUser` 또는 비교 가능한
   Jira 사용자 고유 ID가 필요하다. 이름 비교는 사용하지 않는다.
 
 ## 설정 페이지와 보드
 
-- `getSelectedJiraBoardId()`의 고정값을 설정 저장소 조회로 교체한다.
-- 접근 가능한 보드가 사라지거나 권한이 변경됐을 때 대체 보드를 선택하는
-  정책이 필요하다.
+- `getSelectedJiraBoardId()`는 브라우저 설정 저장소의 선택값을 조회한다.
+- 선택한 보드가 사라지거나 권한이 변경되면 접근 가능한 첫 번째 보드를
+  대체 보드로 저장한다.
 - 보드 선택값의 사용자별 저장 위치와 초기 기본값을 결정한다.
 
 ## 선행 작업 백엔드 전환

@@ -2,7 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { jiraDashboardRepository } from "@/features/jira/api/jira-api";
-import { getSelectedJiraBoardId } from "@/features/jira/config/jira-board-selection";
+import {
+  getSelectedJiraBoardId,
+  setSelectedJiraBoardId,
+} from "@/features/jira/config/jira-board-selection";
 import {
   mapJiraDashboard,
   type JiraDashboardViewModel,
@@ -49,11 +52,23 @@ export function useJiraDashboard(): JiraDashboardState {
         const connection =
           await jiraDashboardRepository.getConnection(controller.signal);
         if (!connection.connected) {
+          console.log(`{ connection } first`)
           setState({ status: "disconnected" });
           return;
         }
 
-        const boardId = getSelectedJiraBoardId();
+        const boards = await jiraDashboardRepository.getBoards(controller.signal);
+        if (boards.length === 0) {
+          setState({ status: "empty" });
+          return;
+        }
+        const savedBoardId = getSelectedJiraBoardId();
+        const boardId = boards.some((board) => board.id === savedBoardId)
+          ? savedBoardId!
+          : boards[0].id;
+        if (boardId !== savedBoardId) {
+          setSelectedJiraBoardId(boardId);
+        }
         const [dashboard, dueIssues] = await Promise.all([
           jiraDashboardRepository.getSprintDashboard(
             boardId,
@@ -63,6 +78,7 @@ export function useJiraDashboard(): JiraDashboardState {
         ]);
         const data = mapJiraDashboard(dashboard, dueIssues);
         setState(data ? { status: "ready", data } : { status: "empty" });
+        console.log(`{ connection } second`)
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") {
           return;

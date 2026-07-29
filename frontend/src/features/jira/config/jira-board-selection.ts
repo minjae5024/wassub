@@ -1,15 +1,13 @@
-export interface JiraBoardSelection {
-  getSelectedBoardId(): number;
-}
-
-class FixedJiraBoardSelection implements JiraBoardSelection {
-  getSelectedBoardId() {
-    return 1;
-  }
-}
-
-const jiraBoardSelection: JiraBoardSelection = new FixedJiraBoardSelection();
+const STORAGE_KEY = "wassub:jira:selected-board-id";
 
 export function getSelectedJiraBoardId() {
-  return jiraBoardSelection.getSelectedBoardId();
+  if (typeof window === "undefined") return null;
+  const value = window.localStorage.getItem(STORAGE_KEY);
+  if (value === null) return null;
+  const boardId = Number(value);
+  return Number.isSafeInteger(boardId) && boardId > 0 ? boardId : null;
+}
+
+export function setSelectedJiraBoardId(boardId: number) {
+  window.localStorage.setItem(STORAGE_KEY, String(boardId));
 }

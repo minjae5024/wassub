@@ -1,4 +1,3 @@
-import { authTokenStore } from "@/features/auth/storage/auth-token-store";
 import { getJson } from "@/lib/api/http-client";
 
 export type JiraStatusCategory = "new" | "indeterminate" | "done";
@@ -7,6 +6,12 @@ export type JiraConnectionResponse = {
   connected: boolean;
   connectedAt: string | null;
   siteUrl: string | null;
+};
+
+export type JiraBoardResponse = {
+  id: number;
+  name: string;
+  projectName: string;
 };
 
 export type JiraIssueCardResponse = {
@@ -56,6 +61,8 @@ export type JiraDueItemResponse = {
 
 export interface JiraDashboardRepository {
   getConnection(signal?: AbortSignal): Promise<JiraConnectionResponse>;
+  getBoards(signal?: AbortSignal): Promise<JiraBoardResponse[]>;
+  getAuthorizeUrl(signal?: AbortSignal): Promise<string>;
   getSprintDashboard(
     boardId: number,
     signal?: AbortSignal,
@@ -105,6 +112,23 @@ function parseConnection(value: unknown): JiraConnectionResponse {
     connectedAt: asNullableString(connection.connectedAt),
     siteUrl: asNullableString(connection.siteUrl),
   };
+}
+
+function parseBoards(value: unknown): JiraBoardResponse[] {
+  if (!Array.isArray(value)) throw new TypeError("Expected board list");
+  return value.map((item) => {
+    const board = asRecord(item);
+    return {
+      id: asNumber(board.id),
+      name: asString(board.name),
+      projectName: asString(board.projectName),
+    };
+  });
+}
+
+function parseAuthorizeUrl(value: unknown) {
+  const response = asRecord(value);
+  return asString(response.authorizeUrl);
 }
 
 function parseIssueCard(value: unknown): JiraIssueCardResponse {
@@ -178,15 +202,24 @@ function parseDueIssues(value: unknown): JiraDueItemResponse[] {
 }
 
 class HttpJiraDashboardRepository implements JiraDashboardRepository {
-  private getAccessToken() {
-    return authTokenStore.load()?.accessToken;
-  }
-
   async getConnection(signal?: AbortSignal) {
     const response = await getJson("/api/jira/connection", parseConnection, {
-      accessToken: this.getAccessToken(),
       signal,
     });
+    return response.data;
+  }
+
+  async getBoards(signal?: AbortSignal) {
+    const response = await getJson("/api/jira/boards", parseBoards, { signal });
+    return response.data;
+  }
+
+  async getAuthorizeUrl(signal?: AbortSignal) {
+    const response = await getJson(
+      "/api/jira/oauth/authorize",
+      parseAuthorizeUrl,
+      { signal },
+    );
     return response.data;
   }
 
@@ -194,7 +227,7 @@ class HttpJiraDashboardRepository implements JiraDashboardRepository {
     const response = await getJson(
       `/api/jira/boards/${boardId}/sprint-dashboard`,
       parseSprintDashboard,
-      { accessToken: this.getAccessToken(), signal },
+      { signal },
     );
     return response.data;
   }
@@ -203,7 +236,7 @@ class HttpJiraDashboardRepository implements JiraDashboardRepository {
     const response = await getJson(
       `/api/jira/boards/${boardId}/due-issues`,
       parseDueIssues,
-      { accessToken: this.getAccessToken(), signal },
+      { signal },
     );
     return response.data;
   }
