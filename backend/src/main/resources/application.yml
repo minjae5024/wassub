@@ -108,6 +108,7 @@ integration:
       redirect-uri: ${NOTION_REDIRECT_URI:http://localhost:8080/api/notion/oauth/callback}
       authorization-uri: ${NOTION_AUTHORIZATION_URI:https://api.notion.com/v1/oauth/authorize}
       token-uri: ${NOTION_TOKEN_URI:https://api.notion.com/v1/oauth/token}
+      revoke-uri: ${NOTION_REVOKE_URI:https://api.notion.com/v1/oauth/revoke}
       api-version: ${NOTION_API_VERSION:2026-03-11}
       cookie-encryption-key-base64: ${NOTION_COOKIE_ENCRYPTION_KEY_BASE64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
       attempt-ttl: ${NOTION_OAUTH_ATTEMPT_TTL:5m}

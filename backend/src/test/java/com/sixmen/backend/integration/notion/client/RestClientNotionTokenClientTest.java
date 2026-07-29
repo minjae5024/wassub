@@ -217,6 +217,7 @@ class RestClientNotionTokenClientTest {
                 URI.create("http://localhost:8080/api/notion/oauth/callback"),
                 URI.create("https://api.notion.com/v1/oauth/authorize"),
                 TOKEN_URI,
+                URI.create("https://api.notion.com/v1/oauth/revoke"),
                 "2026-03-11",
                 "cookie-encryption-key",
                 Duration.ofMinutes(5),

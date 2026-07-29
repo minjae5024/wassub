@@ -78,6 +78,17 @@ class NotionAccessTokenServiceTest {
         verifyNoInteractions(cipher);
     }
 
+    @Test
+    void rejectsConnectionBeingDisconnected() {
+        NotionConnection connection = activeConnection();
+        connection.beginDisconnect(NOW);
+        when(repository.findByServiceUserId(7L)).thenReturn(Optional.of(connection));
+
+        assertSafeUnavailable(() -> service.load(7L));
+
+        verifyNoInteractions(cipher);
+    }
+
     /** 저장 암호문 복호화 실패는 암호문이나 하위 원인을 노출하지 않는 안전 예외로 변환해야 한다. */
     @Test
     void hidesStoredTokenWhenDecryptionFails() {

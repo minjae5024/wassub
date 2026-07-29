@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.sixmen.backend.integration.notion.client.NotionAuthorizationUrlFactory;
 import com.sixmen.backend.integration.notion.client.NotionApiClient;
 import com.sixmen.backend.integration.notion.client.NotionTokenClient;
+import com.sixmen.backend.integration.notion.client.NotionTokenRevokeClient;
 import com.sixmen.backend.integration.notion.domain.NotionOAuthAttemptFactory;
 import com.sixmen.backend.integration.notion.domain.OAuthStateGenerator;
 import com.sixmen.backend.integration.notion.security.NotionOAuthAttemptCookieCodec;
@@ -15,7 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.web.client.RestClient;
 
-/** 4-B 시작 흐름에 필요한 순수 객체가 Spring Bean으로 조립되는지 검증한다. */
+/** 4-B 시작 흐름에 필요한 필수 객체가 Spring Bean으로 조립되는지 검증한다. */
 class NotionOAuthConfigurationTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
@@ -26,6 +27,7 @@ class NotionOAuthConfigurationTest {
                     "integration.notion.oauth.redirect-uri=http://localhost:8080/api/notion/oauth/callback",
                     "integration.notion.oauth.authorization-uri=https://api.notion.com/v1/oauth/authorize",
                     "integration.notion.oauth.token-uri=https://api.notion.com/v1/oauth/token",
+                    "integration.notion.oauth.revoke-uri=https://api.notion.com/v1/oauth/revoke",
                     "integration.notion.oauth.api-version=2026-03-11",
                     "integration.notion.oauth.cookie-encryption-key-base64=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
                     "integration.notion.oauth.attempt-ttl=5m",
@@ -60,6 +62,15 @@ class NotionOAuthConfigurationTest {
             assertThat(context.getStartupFailure()).isNull();
             assertThat(context).hasSingleBean(RestClient.Builder.class);
             assertThat(context).hasSingleBean(NotionTokenClient.class);
+        });
+    }
+
+    /** revoke Client Bean이 하나만 등록되는지 검증한다. */
+    @Test
+    void registersNotionTokenRevokeClientBean() {
+        contextRunner.run(context -> {
+            assertThat(context.getStartupFailure()).isNull();
+            assertThat(context).hasSingleBean(NotionTokenRevokeClient.class);
         });
     }
 

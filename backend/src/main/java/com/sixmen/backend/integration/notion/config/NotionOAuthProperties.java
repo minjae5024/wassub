@@ -19,6 +19,7 @@ public record NotionOAuthProperties(
         URI redirectUri, // 사용자가 Notion에서 승인을 끝낸 후 돌아오는 백엔드 주소
         URI authorizationUri, // 사용자를 Notion 승인 화면으로 보낼 주소
         URI tokenUri, // access token을 refresh token으로 바꾸는 Notion 서버 주소
+        URI revokeUri, // 연결 해제 시 access token을 폐기하는 Notion 서버 주소
         String apiVersion,
         String cookieEncryptionKeyBase64, // OAuth 시도 정보를 쿠키에 저장할 때 암호화 하는 키
         Duration attemptTtl, // OAuth 시도가 얼마나 오래 유효한지
@@ -49,6 +50,7 @@ public record NotionOAuthProperties(
         requireHttpUri(redirectUri, "redirectUri");
         requireHttpsUri(authorizationUri, "authorizationUri");
         requireHttpsUri(tokenUri, "tokenUri");
+        requireHttpsUri(revokeUri, "revokeUri");
         requireHttpUri(frontendBaseUri, "frontendBaseUri");
         requireAttemptTtl(attemptTtl);
         allowedReturnPaths = validateReturnPaths(allowedReturnPaths);
@@ -67,6 +69,7 @@ public record NotionOAuthProperties(
                 + ", redirectUri=" + redirectUri
                 + ", authorizationUri=" + authorizationUri
                 + ", tokenUri=" + tokenUri
+                + ", revokeUri=" + revokeUri
                 + ", apiVersion=" + apiVersion
                 + ", cookieEncryptionKeyBase64=***"
                 + ", attemptTtl=" + attemptTtl

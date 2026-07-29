@@ -23,7 +23,7 @@ public final class NotionAccessTokenService {
         requirePositiveServiceUserId(serviceUserId);
         NotionConnection connection = repository.findByServiceUserId(serviceUserId)
                 .orElseThrow(NotionConnectionUnavailableException::new);
-        if (connection.requiresReauthentication()) {
+        if (!connection.isAvailableForUse()) {
             throw new NotionConnectionUnavailableException();
         }
 

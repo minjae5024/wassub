@@ -2,12 +2,15 @@ package com.sixmen.backend.integration.notion.config;
 
 import com.sixmen.backend.integration.notion.client.NotionTokenClient;
 import com.sixmen.backend.integration.notion.client.NotionTokenRefreshClient;
+import com.sixmen.backend.integration.notion.client.NotionTokenRevokeClient;
 import com.sixmen.backend.integration.notion.client.NotionApiClient;
 import com.sixmen.backend.integration.notion.repository.NotionConnectionRepository;
 import com.sixmen.backend.integration.notion.security.NotionOAuthAttemptCookieRepository;
 import com.sixmen.backend.integration.notion.security.NotionTokenCipher;
 import com.sixmen.backend.integration.notion.service.NotionAccessTokenService;
 import com.sixmen.backend.integration.notion.service.NotionApiService;
+import com.sixmen.backend.integration.notion.service.NotionConnectionDisconnectService;
+import com.sixmen.backend.integration.notion.service.NotionConnectionDisconnectTransactionService;
 import com.sixmen.backend.integration.notion.service.NotionConnectionService;
 import com.sixmen.backend.integration.notion.service.NotionOAuthCallbackRedirectFactory;
 import com.sixmen.backend.integration.notion.service.NotionOAuthCallbackService;
@@ -56,6 +59,24 @@ public class NotionOAuthCallbackConfiguration {
             Clock notionOAuthClock
     ) {
         return new NotionTokenRefreshService(repository, cipher, client, notionOAuthClock);
+    }
+
+    /** provider token 폐기와 로컬 연결 삭제의 순서를 보장할 해제 Service를 등록한다. */
+    @Bean
+    public NotionConnectionDisconnectTransactionService notionConnectionDisconnectTransactionService(
+            NotionConnectionRepository repository,
+            Clock notionOAuthClock
+    ) {
+        return new NotionConnectionDisconnectTransactionService(repository, notionOAuthClock);
+    }
+
+    @Bean
+    public NotionConnectionDisconnectService notionConnectionDisconnectService(
+            NotionConnectionDisconnectTransactionService transactionService,
+            NotionTokenCipher cipher,
+            NotionTokenRevokeClient client
+    ) {
+        return new NotionConnectionDisconnectService(transactionService, cipher, client);
     }
 
     /** 활성 연결의 access token을 후속 provider 호출용 snapshot으로 복원하는 경계를 등록한다. */
