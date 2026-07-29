@@ -1,8 +1,30 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { logout } from "@/features/auth/api/auth-api";
+import { authTokenStore } from "@/features/auth/storage/auth-token-store";
+import { workspaceSetupStore } from "@/features/workspace/storage/workspace-setup-store";
 
 export function ServiceHeader() {
+  const router = useRouter();
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  const handleLogout = async () => {
+    if (isLoggingOut) {
+      return;
+    }
+    setIsLoggingOut(true);
+    try {
+      await logout();
+    } finally {
+      authTokenStore.clear();
+      workspaceSetupStore.clear();
+      router.replace("/login");
+    }
+  };
+
   return (
     <header className="relative z-40 flex h-14 shrink-0 items-center justify-between border-b-2 border-line bg-surface-subtle px-4 sm:px-6">
       <Link
@@ -78,6 +100,16 @@ export function ServiceHeader() {
               <SettingsIcon />
               설정
             </Link>
+            <button
+              type="button"
+              role="menuitem"
+              disabled={isLoggingOut}
+              onClick={() => void handleLogout()}
+              className="flex w-full items-center gap-2 px-3 py-2 text-left font-mono text-xs font-black hover:bg-highlight focus-visible:bg-highlight focus-visible:outline-none disabled:cursor-wait disabled:opacity-60"
+            >
+              <LogoutIcon />
+              {isLoggingOut ? "로그아웃 중..." : "로그아웃"}
+            </button>
           </div>
         </div>
       </div>
@@ -115,6 +147,14 @@ function SettingsIcon() {
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-4">
       <circle cx="12" cy="12" r="3" />
       <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l-2.86 2.86A1.7 1.7 0 0 0 15 19.4 1.7 1.7 0 0 0 14 21h-4a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.88.34l-2.86-2.86A1.7 1.7 0 0 0 4.6 15 1.7 1.7 0 0 0 3 14v-4a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.34-1.88l2.86-2.86A1.7 1.7 0 0 0 9 4.6 1.7 1.7 0 0 0 10 3h4a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.88-.34l2.86 2.86A1.7 1.7 0 0 0 19.4 9 1.7 1.7 0 0 0 21 10v4a1.7 1.7 0 0 0-1.6 1Z" />
+    </svg>
+  );
+}
+
+function LogoutIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-4">
+      <path d="M10 17l5-5-5-5M15 12H3M14 3h6a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1h-6" />
     </svg>
   );
 }
