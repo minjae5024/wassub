@@ -19,6 +19,7 @@ Accepted
 - `compact`: 대시보드의 작은 위젯 카드 본문
 - `detail`: 위젯을 확장했을 때 표시하는 상세 본문
 - `detailActions`: 상세 화면 하단의 서비스별 액션
+- `expandable`: `false`이면 카드의 확장 클릭·키보드 트리거를 제거한다. 내부 링크나 버튼을 직접 조작하는 위젯에 사용한다.
 
 중앙 레지스트리는 모든 `DashboardWidgetId`를 한 번만 선언한다. 각 서비스는
 `src/features/<service>/dashboard-widget-renderer.ts`에서 자기 슬롯만 구성한다.
