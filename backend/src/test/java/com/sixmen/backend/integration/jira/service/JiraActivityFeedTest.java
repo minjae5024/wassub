@@ -53,8 +53,9 @@ class JiraActivityFeedTest {
     @BeforeEach
     void setUp() {
         store = new FakeCacheStore();
+        SingleFlightCache cache = new SingleFlightCache(store, new ObjectMapper());
         widgetService = new JiraWidgetService(
-                apiClient, new SingleFlightCache(store, new ObjectMapper()), eventLogService);
+                apiClient, cache, eventLogService, new JiraBoardAccessGuard(apiClient, cache));
 
         when(apiClient.board(anyLong(), anyLong())).thenReturn(new JiraBoardsResponse.Board(
                 BOARD_ID, "보드", "scrum",
@@ -66,7 +67,7 @@ class JiraActivityFeedTest {
                                 "로그인 페이지",
                                 new JiraIssuesResponse.Status("완료",
                                         new JiraIssuesResponse.StatusCategory("done", "완료")),
-                                null, null, null, "2026-07-22T13:29:40.677+0900", null)))));
+                                null, null, null, "2026-07-22T13:29:40.677+0900", null, null)))));
     }
 
     private List<JiraIssueEvent> events(int count) {

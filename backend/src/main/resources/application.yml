@@ -75,8 +75,11 @@ app:
       redirect-uri: ${JIRA_REDIRECT_URI:http://localhost:8080/api/jira/oauth/callback}
       success-redirect-uri: ${JIRA_SUCCESS_REDIRECT_URI:http://localhost:3000/dashboard}
       failure-redirect-uri: ${JIRA_FAILURE_REDIRECT_URI:http://localhost:3000/dashboard?jira=failed}
+      # write:jira-work는 칸반 드래그 상태 변경(전이)에만 쓴다. 스코프가 늘었으므로
+      # 기존 연동 사용자는 재연동해야 상태 변경이 동작한다(그 전에는 403).
       scopes: >-
         read:jira-work
+        write:jira-work
         read:board-scope:jira-software
         read:sprint:jira-software
         read:issue-details:jira
