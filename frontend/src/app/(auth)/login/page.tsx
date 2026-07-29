@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { AuthShell } from "@/features/auth/components/AuthShell";
 import { LoginForm } from "@/features/auth/components/LoginForm";
 
@@ -18,16 +17,6 @@ export default function LoginPage() {
       </div>
 
       <LoginForm />
-
-      <p className="mt-7 border-t-2 border-dashed border-line-subtle pt-5 text-center font-sans text-sm text-content-muted">
-        아직 계정이 없나요?{" "}
-        <Link
-          href="/signup"
-          className="font-bold text-content underline decoration-accent-bright decoration-2 underline-offset-4"
-        >
-          회원가입
-        </Link>
-      </p>
     </AuthShell>
   );
 }

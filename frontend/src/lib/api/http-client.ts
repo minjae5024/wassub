@@ -1,11 +1,21 @@
+import { authTokenStore } from "@/features/auth/storage/auth-token-store";
+import type { TokenResponse } from "@/features/auth/types";
+
 const DEFAULT_API_BASE_URL = "http://localhost:8080";
 
-function getApiBaseUrl() {
+export function getApiBaseUrl() {
   return (process.env.NEXT_PUBLIC_API_BASE_URL ?? DEFAULT_API_BASE_URL).replace(
     /\/+$/,
     "",
   );
 }
+
+type ApiRequestOptions = {
+  authenticated?: boolean;
+  headers?: HeadersInit;
+};
+
+let refreshRequest: Promise<TokenResponse> | null = null;
 
 export type ApiSuccessResponse<T> = {
   success: true;
@@ -55,20 +65,30 @@ function isApiErrorResponse(value: unknown): value is ApiErrorResponse {
   );
 }
 
-export async function postJson<TRequest, TResponse>(
+async function requestJson<TResponse>(
   path: string,
-  body: TRequest,
+  init: RequestInit,
   parseData: (value: unknown) => TResponse,
+  options: ApiRequestOptions,
+  allowRefresh = true,
 ): Promise<ApiSuccessResponse<TResponse>> {
   let response: Response;
+  const authenticated = options.authenticated ?? true;
+  const headers = new Headers(init.headers);
+
+  if (authenticated) {
+    const accessToken = authTokenStore.getAccessToken();
+    if (!accessToken) {
+      clearAuthentication();
+      throw new ApiRequestError(401, "로그인이 필요합니다.");
+    }
+    headers.set("Authorization", `Bearer ${accessToken}`);
+  }
 
   try {
     response = await fetch(`${getApiBaseUrl()}${path}`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(body),
+      ...init,
+      headers,
     });
   } catch {
     throw new ApiRequestError(
@@ -78,6 +98,16 @@ export async function postJson<TRequest, TResponse>(
   }
 
   const payload: unknown = await response.json().catch(() => undefined);
+
+  if (response.status === 401 && authenticated && allowRefresh) {
+    try {
+      await refreshAccessToken();
+      return requestJson(path, init, parseData, options, false);
+    } catch {
+      clearAuthentication();
+      throw new ApiRequestError(401, "로그인이 만료되었습니다.");
+    }
+  }
 
   if (!response.ok) {
     const details = isApiErrorResponse(payload) ? payload : undefined;
@@ -100,8 +130,7 @@ export async function postJson<TRequest, TResponse>(
     success.success !== true ||
     typeof success.status !== "number" ||
     typeof success.message !== "string" ||
-    typeof success.timestamp !== "string" ||
-    !("data" in success)
+    typeof success.timestamp !== "string"
   ) {
     throw new ApiRequestError(
       response.status,
@@ -126,4 +155,127 @@ export async function postJson<TRequest, TResponse>(
     data,
     timestamp: success.timestamp,
   };
+}
+
+function parseTokenResponse(value: unknown): TokenResponse {
+  if (!value || typeof value !== "object") {
+    throw new TypeError("Invalid token response");
+  }
+
+  const tokens = value as Partial<TokenResponse>;
+  if (
+    typeof tokens.accessToken !== "string" ||
+    typeof tokens.refreshToken !== "string" ||
+    typeof tokens.expiresIn !== "number"
+  ) {
+    throw new TypeError("Invalid token response");
+  }
+
+  return {
+    accessToken: tokens.accessToken,
+    refreshToken: tokens.refreshToken,
+    expiresIn: tokens.expiresIn,
+  };
+}
+
+async function requestTokenRefresh(refreshToken: string) {
+  const response = await fetch(`${getApiBaseUrl()}/api/auth/refresh`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ refreshToken }),
+  });
+  const payload: unknown = await response.json().catch(() => undefined);
+
+  if (!response.ok || !payload || typeof payload !== "object") {
+    throw new ApiRequestError(response.status, "토큰을 재발급하지 못했습니다.");
+  }
+
+  const success = payload as Partial<ApiSuccessResponse<unknown>>;
+  if (success.success !== true) {
+    throw new ApiRequestError(response.status, "토큰을 재발급하지 못했습니다.");
+  }
+
+  return parseTokenResponse(success.data);
+}
+
+function refreshAccessToken() {
+  if (refreshRequest) {
+    return refreshRequest;
+  }
+
+  const refreshToken = authTokenStore.getRefreshToken();
+  if (!refreshToken) {
+    return Promise.reject(new ApiRequestError(401, "로그인이 만료되었습니다."));
+  }
+
+  refreshRequest = requestTokenRefresh(refreshToken)
+    .then((tokens) => {
+      authTokenStore.save(tokens);
+      return tokens;
+    })
+    .finally(() => {
+      refreshRequest = null;
+    });
+
+  return refreshRequest;
+}
+
+function clearAuthentication() {
+  authTokenStore.clear();
+  if (typeof window !== "undefined" && window.location.pathname !== "/login") {
+    window.location.assign("/login");
+  }
+}
+
+export function getJson<TResponse>(
+  path: string,
+  parseData: (value: unknown) => TResponse,
+  options: ApiRequestOptions = {},
+) {
+  return requestJson(
+    path,
+    {
+      method: "GET",
+      headers: options.headers,
+    },
+    parseData,
+    options,
+  );
+}
+
+export function postJson<TRequest, TResponse>(
+  path: string,
+  body: TRequest,
+  parseData: (value: unknown) => TResponse,
+  options: ApiRequestOptions = {},
+) {
+  return requestJson(
+    path,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...options.headers,
+      },
+      body: JSON.stringify(body),
+    },
+    parseData,
+    options,
+  );
+}
+
+export function postWithoutBody<TResponse>(
+  path: string,
+  parseData: (value: unknown) => TResponse,
+  options: ApiRequestOptions = {},
+) {
+  return requestJson(
+    path,
+    {
+      method: "POST",
+      headers: options.headers,
+    },
+    parseData,
+    options,
+  );
 }
