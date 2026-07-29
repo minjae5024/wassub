@@ -41,11 +41,14 @@ pipeline {
         stage('Check Changes') {
             steps {
                 script {
-                    if (env.gitlabTargetBranch) {
+                    // MR 빌드인 경우에만 타겟 브랜치와 비교하고, 일반 Push 빌드는 최근 커밋의 변경사항만 감지하도록 개선
+                    def isMergeRequest = env.gitlabMergeRequestIid ? true : false
+                    
+                    if (isMergeRequest && env.gitlabTargetBranch) {
                         sh "git fetch origin ${env.gitlabTargetBranch} --prune || true"
                     }
 
-                    def diffCmd = env.gitlabTargetBranch ?
+                    def diffCmd = (isMergeRequest && env.gitlabTargetBranch) ?
                         "git diff --name-only origin/${env.gitlabTargetBranch}...HEAD" :
                         "git diff-tree --no-commit-id --name-only -r -m HEAD"
 
@@ -69,7 +72,7 @@ pipeline {
             }
         }
 
-        // 2. 배포 처리
+        // 2. 배포 처리 (deploy.sh 무중단 배포 적용)
         stage('Deploy') {
             when {
                 expression { return env.SKIP_PIPELINE != 'true' }
@@ -77,91 +80,29 @@ pipeline {
             steps {
                 script {
                     def branch = env.GIT_BRANCH ?: env.BRANCH_NAME ?: ''
+                    def envType = ""
                     def project = ""
-                    def file = ""
 
                     if (branch.contains('main') || branch.contains('master')) {
                         echo "🚀 [PROD] main 브랜치 백엔드 배포"
+                        envType = "prod"
                         project = "project-prod"
-                        file = "infra/docker-compose.prod.yml"
                     } 
                     else if (branch.contains('develop') || branch.contains('dev') || branch.contains('jenkins') || branch.contains('config')) {
                         echo "🛠️ [DEV] 개발/테스트 브랜치 백엔드 배포"
+                        envType = "dev"
                         project = "project-dev"
-                        file = "infra/docker-compose.dev.yml"
                     }
 
-                    if (project) {
+                    if (envType) {
                         sh """
-                        # 1. 기존 안정 이미지 백업 검사
-                        if docker image inspect ${project}-backend:latest >/dev/null 2>&1; then
-                            docker tag ${project}-backend:latest ${project}-backend:backup
-                            HAS_BACKUP=true
-                            echo "📦 기존 안정 이미지를 백업했습니다. (${project}-backend:backup)"
-                        else
-                            HAS_BACKUP=false
-                            echo "⚠️ 이전 안정 이미지가 없습니다. 최초 배포로 인식합니다."
-                        fi
-
-                        # 2. BuildKit을 사용해 컴파일 & 이미지 생성 일괄 처리
+                        # 1. BuildKit을 사용해 컴파일 & 이미지 생성
                         echo "🏗️ BuildKit 기반 컴파일 및 이미지 빌드 진행..."
                         DOCKER_BUILDKIT=1 docker build -t ${project}-backend:latest backend
 
-                        # 3. 새로운 컨테이너 가동
-                        echo "🚀 신규 백엔드 컨테이너 구동..."
-                        docker-compose --env-file infra/.env -p ${project} -f ${file} up -d backend
-                        curl --unix-socket /var/run/docker.sock -X POST http://localhost/images/prune || true
-
-                        # 4. 헬스체크 검증 루프
-                        echo "🔍 백엔드 컨테이너 헬스체크 진행..."
-                        i=1
-                        success=0
-                        while [ \$i -le 30 ]; do
-                            status_line=\$(docker-compose --env-file infra/.env -p ${project} -f ${file} ps -a backend | grep -v -E "Name|NAME|---" | head -n 1 || echo "")
-                            if [ -z "\$status_line" ]; then
-                                echo "❌ 백엔드 컨테이너 상태를 확인할 수 없습니다."
-                                break
-                            fi
-
-                            if ! echo "\$status_line" | grep -E -q "Up|running"; then
-                                echo "❌ 백엔드 컨테이너가 실행 중이 아닙니다 (즉시 종료/크래시)."
-                                break
-                            fi
-
-                            if echo "\$status_line" | grep -q "healthy"; then
-                                echo "✅ 백엔드가 성공적으로 정상 구동되었습니다! (Status: healthy)"
-                                success=1
-                                break
-                            fi
-                            echo "⏳ 대기 중... (현재 상태: \$status_line, 경과: \$((\$i * 5))초)"
-                            i=\$((\$i + 1))
-                            sleep 5
-                        done
-
-                        # 5. 배포 검증 실패 시 자동 롤백 및 청소
-                        if [ \$success -ne 1 ]; then
-                            echo "=========================================================="
-                            echo "🚨 [ROLLBACK DETECTED] 컨테이너 헬스체크 검증에 실패했습니다!"
-                            echo "상태 상세: \$status_line"
-                            echo "===== 백엔드 컨테이너 상세 로그 ====="
-                            docker-compose --env-file infra/.env -p ${project} -f ${file} logs --tail=100 backend
-                            echo "====================================="
-                            
-                            if [ "\$HAS_BACKUP" = "true" ]; then
-                                echo "🔄 기존 안정 버전 이미지(${project}-backend:backup)로 자동 롤백을 수행합니다."
-                                docker tag ${project}-backend:backup ${project}-backend:latest
-                                docker-compose --env-file infra/.env -p ${project} -f ${file} up -d backend
-                                echo "✅ 롤백 완료: 서비스가 안정 상태로 복구되었습니다."
-                            else
-                                echo "⚠️ 이전 백업 이미지(이전 배포 이력)가 존재하지 않습니다."
-                                echo "🧹 시스템 잔재 청소: 구동 실패한 컨테이너를 정지 및 제거합니다."
-                                docker-compose --env-file infra/.env -p ${project} -f ${file} stop backend
-                                docker-compose --env-file infra/.env -p ${project} -f ${file} rm -f backend
-                                echo "✅ 청소 완료."
-                            fi
-                            echo "=========================================================="
-                            exit 1
-                        fi
+                        # 2. 무중단 배포 스크립트 실행
+                        chmod +x infra/deploy.sh
+                        ./infra/deploy.sh backend ${envType}
                         """
                     }
                 }
