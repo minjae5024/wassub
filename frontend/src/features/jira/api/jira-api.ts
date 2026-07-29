@@ -1,6 +1,8 @@
-import { getJson } from "@/lib/api/http-client";
+import { getJson, postJson } from "@/lib/api/http-client";
 
 export type JiraStatusCategory = "new" | "indeterminate" | "done";
+export type JiraAvailability = "blocked" | "waiting" | "ready";
+export type JiraDependencyRelation = "blocking" | "reference" | "required";
 
 export type JiraConnectionResponse = {
   connected: boolean;
@@ -9,45 +11,47 @@ export type JiraConnectionResponse = {
 };
 
 export type JiraBoardResponse = {
-  id: number;
+  boardId: number;
   name: string;
   projectName: string;
 };
 
-export type JiraIssueCardResponse = {
+export type JiraMyWorkIssueResponse = {
   key: string;
   summary: string;
+  statusName: string;
   statusCategory: JiraStatusCategory;
-  assigneeName: string | null;
-  assigneeAvatar: string | null;
-  issueType: string;
   priority: string | null;
+  assigneeDisplayName: string | null;
+  dueDate: string | null;
+  availability: JiraAvailability;
 };
 
-export type JiraSprintDashboardResponse = {
-  hasActiveSprint: boolean;
-  summary: {
+export type JiraMyWorkResponse = {
+  sprint: {
     name: string;
-    goal: string;
-    startDate: string | null;
     endDate: string | null;
-    dDay: number | null;
-    totalIssues: number;
-    doneIssues: number;
-    progressPct: number;
+    remainingDays: number;
+    totalIssueCount: number;
+    doneIssueCount: number;
   } | null;
-  kanban: {
-    todo: JiraIssueCardResponse[];
-    inProgress: JiraIssueCardResponse[];
-    done: JiraIssueCardResponse[];
-  };
-  workload: {
-    name: string;
-    avatar: string | null;
-    done: number;
-    doing: number;
-    todo: number;
-  }[];
+  issues: JiraMyWorkIssueResponse[];
+};
+
+export type JiraDependencyResponse = {
+  linkId: string;
+  issueKey: string;
+  summary: string;
+  statusName: string;
+  statusCategory: JiraStatusCategory;
+  priority: string | null;
+  relationType: JiraDependencyRelation;
+};
+
+export type JiraIssueDetailResponse = {
+  issue: Omit<JiraMyWorkIssueResponse, "availability">;
+  availability: JiraAvailability;
+  dependencies: JiraDependencyResponse[];
 };
 
 export type JiraDueItemResponse = {
@@ -63,10 +67,20 @@ export interface JiraDashboardRepository {
   getConnection(signal?: AbortSignal): Promise<JiraConnectionResponse>;
   getBoards(signal?: AbortSignal): Promise<JiraBoardResponse[]>;
   getAuthorizeUrl(signal?: AbortSignal): Promise<string>;
-  getSprintDashboard(
+  getMyWork(
     boardId: number,
     signal?: AbortSignal,
-  ): Promise<JiraSprintDashboardResponse>;
+  ): Promise<JiraMyWorkResponse>;
+  getIssueDetail(
+    issueKey: string,
+    signal?: AbortSignal,
+  ): Promise<JiraIssueDetailResponse>;
+  transitionIssue(
+    boardId: number,
+    issueKey: string,
+    targetStatusCategory: JiraStatusCategory,
+    signal?: AbortSignal,
+  ): Promise<JiraMyWorkIssueResponse>;
   getDueIssues(
     boardId: number,
     signal?: AbortSignal,
@@ -91,8 +105,7 @@ function asNumber(value: unknown) {
 }
 
 function asNullableString(value: unknown) {
-  if (value === null) return null;
-  return asString(value);
+  return value === null ? null : asString(value);
 }
 
 function parseStatusCategory(value: unknown): JiraStatusCategory {
@@ -100,6 +113,20 @@ function parseStatusCategory(value: unknown): JiraStatusCategory {
     return value;
   }
   throw new TypeError("Invalid status category");
+}
+
+function parseAvailability(value: unknown): JiraAvailability {
+  if (value === "blocked" || value === "waiting" || value === "ready") {
+    return value;
+  }
+  throw new TypeError("Invalid availability");
+}
+
+function parseRelationType(value: unknown): JiraDependencyRelation {
+  if (value === "blocking" || value === "reference" || value === "required") {
+    return value;
+  }
+  throw new TypeError("Invalid relation type");
 }
 
 function parseConnection(value: unknown): JiraConnectionResponse {
@@ -119,7 +146,7 @@ function parseBoards(value: unknown): JiraBoardResponse[] {
   return value.map((item) => {
     const board = asRecord(item);
     return {
-      id: asNumber(board.id),
+      boardId: asNumber(board.boardId),
       name: asString(board.name),
       projectName: asString(board.projectName),
     };
@@ -127,60 +154,68 @@ function parseBoards(value: unknown): JiraBoardResponse[] {
 }
 
 function parseAuthorizeUrl(value: unknown) {
-  const response = asRecord(value);
-  return asString(response.authorizeUrl);
+  return asString(asRecord(value).authorizeUrl);
 }
 
-function parseIssueCard(value: unknown): JiraIssueCardResponse {
+function parseMyWorkIssue(value: unknown): JiraMyWorkIssueResponse {
   const issue = asRecord(value);
   return {
     key: asString(issue.key),
     summary: asString(issue.summary),
+    statusName: asString(issue.statusName),
     statusCategory: parseStatusCategory(issue.statusCategory),
-    assigneeName: asNullableString(issue.assigneeName),
-    assigneeAvatar: asNullableString(issue.assigneeAvatar),
-    issueType: asString(issue.issueType),
     priority: asNullableString(issue.priority),
+    assigneeDisplayName: asNullableString(issue.assigneeDisplayName),
+    dueDate: asNullableString(issue.dueDate),
+    availability: parseAvailability(issue.availability),
   };
 }
 
-function parseSprintDashboard(value: unknown): JiraSprintDashboardResponse {
-  const dashboard = asRecord(value);
-  const kanban = asRecord(dashboard.kanban);
-  const summary =
-    dashboard.summary === null ? null : asRecord(dashboard.summary);
-
-  if (typeof dashboard.hasActiveSprint !== "boolean") {
-    throw new TypeError("Invalid sprint state");
-  }
-
+function parseMyWork(value: unknown): JiraMyWorkResponse {
+  const work = asRecord(value);
+  const sprint = work.sprint === null ? null : asRecord(work.sprint);
+  if (!Array.isArray(work.issues)) throw new TypeError("Expected issue list");
   return {
-    hasActiveSprint: dashboard.hasActiveSprint,
-    summary: summary
+    sprint: sprint
       ? {
-          name: asString(summary.name),
-          goal: asString(summary.goal),
-          startDate: asNullableString(summary.startDate),
-          endDate: asNullableString(summary.endDate),
-          dDay: summary.dDay === null ? null : asNumber(summary.dDay),
-          totalIssues: asNumber(summary.totalIssues),
-          doneIssues: asNumber(summary.doneIssues),
-          progressPct: asNumber(summary.progressPct),
+          name: asString(sprint.name),
+          endDate: asNullableString(sprint.endDate),
+          remainingDays: asNumber(sprint.remainingDays),
+          totalIssueCount: asNumber(sprint.totalIssueCount),
+          doneIssueCount: asNumber(sprint.doneIssueCount),
         }
       : null,
-    kanban: {
-      todo: (kanban.todo as unknown[]).map(parseIssueCard),
-      inProgress: (kanban.inProgress as unknown[]).map(parseIssueCard),
-      done: (kanban.done as unknown[]).map(parseIssueCard),
+    issues: work.issues.map(parseMyWorkIssue),
+  };
+}
+
+function parseIssueDetail(value: unknown): JiraIssueDetailResponse {
+  const detail = asRecord(value);
+  const issue = asRecord(detail.issue);
+  if (!Array.isArray(detail.dependencies)) {
+    throw new TypeError("Expected dependency list");
+  }
+  return {
+    issue: {
+      key: asString(issue.key),
+      summary: asString(issue.summary),
+      statusName: asString(issue.statusName),
+      statusCategory: parseStatusCategory(issue.statusCategory),
+      priority: asNullableString(issue.priority),
+      assigneeDisplayName: asNullableString(issue.assigneeDisplayName),
+      dueDate: asNullableString(issue.dueDate),
     },
-    workload: (dashboard.workload as unknown[]).map((value) => {
-      const member = asRecord(value);
+    availability: parseAvailability(detail.availability),
+    dependencies: detail.dependencies.map((value) => {
+      const dependency = asRecord(value);
       return {
-        name: asString(member.name),
-        avatar: asNullableString(member.avatar),
-        done: asNumber(member.done),
-        doing: asNumber(member.doing),
-        todo: asNumber(member.todo),
+        linkId: asString(dependency.linkId),
+        issueKey: asString(dependency.issueKey),
+        summary: asString(dependency.summary),
+        statusName: asString(dependency.statusName),
+        statusCategory: parseStatusCategory(dependency.statusCategory),
+        priority: asNullableString(dependency.priority),
+        relationType: parseRelationType(dependency.relationType),
       };
     }),
   };
@@ -223,10 +258,37 @@ class HttpJiraDashboardRepository implements JiraDashboardRepository {
     return response.data;
   }
 
-  async getSprintDashboard(boardId: number, signal?: AbortSignal) {
+  async getMyWork(boardId: number, signal?: AbortSignal) {
     const response = await getJson(
-      `/api/jira/boards/${boardId}/sprint-dashboard`,
-      parseSprintDashboard,
+      `/api/jira/boards/${boardId}/my-work`,
+      parseMyWork,
+      { signal },
+    );
+    return response.data;
+  }
+
+  async getIssueDetail(issueKey: string, signal?: AbortSignal) {
+    const response = await getJson(
+      `/api/jira/issues/${encodeURIComponent(issueKey)}/detail`,
+      parseIssueDetail,
+      { signal },
+    );
+    return response.data;
+  }
+
+  async transitionIssue(
+    boardId: number,
+    issueKey: string,
+    targetStatusCategory: JiraStatusCategory,
+    signal?: AbortSignal,
+  ) {
+    const response = await postJson<
+      { targetStatusCategory: JiraStatusCategory },
+      JiraMyWorkIssueResponse
+    >(
+      `/api/jira/boards/${boardId}/issues/${encodeURIComponent(issueKey)}/transition`,
+      { targetStatusCategory },
+      parseMyWorkIssue,
       { signal },
     );
     return response.data;

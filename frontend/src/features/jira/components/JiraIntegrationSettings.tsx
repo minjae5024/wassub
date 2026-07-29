@@ -46,10 +46,10 @@ export function JiraIntegrationSettings() {
         const boards = await jiraDashboardRepository.getBoards(controller.signal);
         const savedBoardId = getSelectedJiraBoardId();
         const selectedBoardId = boards.some(
-          (board) => board.id === savedBoardId,
+          (board) => board.boardId === savedBoardId,
         )
           ? savedBoardId
-          : (boards[0]?.id ?? null);
+          : (boards[0]?.boardId ?? null);
         if (selectedBoardId !== null && selectedBoardId !== savedBoardId) {
           setSelectedJiraBoardId(selectedBoardId);
         }
@@ -127,7 +127,7 @@ export function JiraIntegrationSettings() {
                 className="mt-2 block w-full border-2 border-line bg-canvas px-3 py-2 font-sans text-sm text-content"
               >
                 {state.boards.map((board) => (
-                  <option key={board.id} value={board.id}>
+                  <option key={board.boardId} value={board.boardId}>
                     {board.projectName} · {board.name}
                   </option>
                 ))}

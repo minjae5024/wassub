@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted
+Superseded by
+`docs/decisions/004-jira-my-work-transitions-and-dependencies.md`
 
 ## Context
 

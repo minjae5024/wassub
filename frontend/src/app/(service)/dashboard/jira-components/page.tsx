@@ -14,18 +14,30 @@ const previewIssues: JiraKanbanIssue[] = [
     title: "SSE 구독 예외 처리 및 백오프 로직",
     priority: "Medium",
     status: "todo",
+    statusName: "To Do",
+    assigneeName: "홍길동",
+    dueDate: "2026-08-02",
+    availability: "ready",
   },
   {
     id: "SCRUM-12",
     title: "대시보드 칸반보드 및 모달 연동",
     priority: "High",
     status: "inProgress",
+    statusName: "In Progress",
+    assigneeName: "홍길동",
+    dueDate: "2026-08-01",
+    availability: "waiting",
   },
   {
     id: "SCRUM-07",
     title: "OAuth 2.0 토큰 암호화 저장소",
     priority: "High",
     status: "done",
+    statusName: "Done",
+    assigneeName: "홍길동",
+    dueDate: null,
+    availability: "ready",
   },
 ];
 
@@ -71,7 +83,7 @@ export default function JiraComponentsPreviewPage() {
           progressPct={68}
         />
 
-        <JiraKanbanBoard ownerName="" issues={previewIssues} />
+        <JiraKanbanBoard issues={previewIssues} />
 
         <JiraUpcomingDueIssues issues={previewUpcomingDueIssues} />
       </div>
