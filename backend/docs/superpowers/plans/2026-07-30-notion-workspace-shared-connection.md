@@ -297,8 +297,6 @@ git commit -m "feat: [S15P11A502-132] Notion OAuth에 Workspace 권한 적용"
 ### Task 4: Workspace 경로의 OWNER/MEMBER Notion API
 
 **Files:**
-- Create: `backend/src/main/java/com/sixmen/backend/integration/notion/controller/WorkspaceNotionOAuthController.java`
-- Create: `backend/src/test/java/com/sixmen/backend/integration/notion/controller/WorkspaceNotionOAuthControllerTest.java`
 - Modify: `backend/src/main/java/com/sixmen/backend/integration/notion/controller/NotionOAuthController.java`
 - Modify: `backend/src/main/java/com/sixmen/backend/integration/notion/controller/NotionConnectionController.java`
 - Modify: `backend/src/test/java/com/sixmen/backend/integration/notion/controller/NotionOAuthControllerTest.java`
@@ -330,7 +328,7 @@ Add tests proving:
 
 - [ ] **Step 2: Verify RED**
 
-Run: `gradlew.bat test --tests '*WorkspaceNotionOAuthControllerTest' --tests '*NotionOAuthControllerTest' --tests '*NotionConnectionControllerTest' --console=plain`
+Run: `gradlew.bat test --tests '*NotionOAuthControllerTest' --tests '*NotionConnectionControllerTest' --console=plain`
 
 Expected: new route is 404 or new controller does not compile.
 
@@ -338,13 +336,12 @@ Expected: new route is 404 or new controller does not compile.
 
 ```java
 @RestController
-@RequestMapping("/api/workspaces/{workspaceId}/integrations/notion/oauth")
 @RequiredArgsConstructor
-public class WorkspaceNotionOAuthController {
+public class NotionOAuthController {
     private final WorkspaceAuthorizationService authorizationService;
     private final NotionOAuthStartService startService;
 
-    @PostMapping("/authorize")
+    @PostMapping("/api/workspaces/{workspaceId}/integrations/notion/oauth/authorize")
     public ApiResponse<NotionOAuthAuthorizeResponse> authorize(
             @AuthenticationPrincipal Long userId,
             @PathVariable Long workspaceId,
@@ -397,15 +394,14 @@ public class NotionConnectionController {
 }
 ```
 
-Keep `NotionOAuthController` callback-only at `/api/notion/oauth/callback`.
+같은 `NotionOAuthController`의 callback 메서드는
+`@GetMapping("/api/notion/oauth/callback")`으로 유지한다. 시작 경로는 JWT와 OWNER 검증을 요구하고,
+callback 경로만 공개한다.
 
 - [ ] **Step 4: Verify GREEN and security behavior**
 
-Run Task 4 focused tests plus:
-
-```bash
-gradlew.bat test --tests '*NotionOAuthSecurityConfigTest' --tests '*NotionOAuthCallbackIntegrationTest' --console=plain
-```
+Run Task 4 focused tests. `NotionOAuthControllerTest`는 실제 `SecurityFilterChain`을 사용하는
+`@SpringBootTest`이므로 authorize의 JWT 요구와 callback의 공개 접근을 함께 검증한다.
 
 Expected: PASS; authorize requires JWT, callback remains public.
 

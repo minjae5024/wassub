@@ -27,10 +27,11 @@ class NotionOAuthAttemptFactoryTest {
                 Set.of("/notion/complete")
         );
 
-        NotionOAuthAttempt attempt = factory.create(42L, "/notion/complete");
+        NotionOAuthAttempt attempt = factory.create(42L, 10L, "/notion/complete");
 
         assertThat(attempt.state()).isEqualTo("generated-state");
-        assertThat(attempt.serviceUserId()).isEqualTo(42L);
+        assertThat(attempt.userId()).isEqualTo(42L);
+        assertThat(attempt.workspaceId()).isEqualTo(10L);
         assertThat(attempt.returnPath()).isEqualTo("/notion/complete");
         assertThat(attempt.createdAt()).isEqualTo(NOW);
         assertThat(attempt.expiresAt()).isEqualTo(NOW.plus(ATTEMPT_TTL));
@@ -41,7 +42,7 @@ class NotionOAuthAttemptFactoryTest {
     void rejectsReturnPathThatDoesNotExactlyMatchAllowedPath() {
         NotionOAuthAttemptFactory factory = factoryWith(Set.of("/notion/complete"));
 
-        assertThatThrownBy(() -> factory.create(42L, "/notion/complete/"))
+        assertThatThrownBy(() -> factory.create(42L, 10L, "/notion/complete/"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -55,9 +56,9 @@ class NotionOAuthAttemptFactoryTest {
         mutablePaths.clear();
         mutablePaths.add("/unexpected");
 
-        assertThat(factory.create(42L, "/notion/complete").returnPath())
+        assertThat(factory.create(42L, 10L, "/notion/complete").returnPath())
                 .isEqualTo("/notion/complete");
-        assertThatThrownBy(() -> factory.create(42L, "/unexpected"))
+        assertThatThrownBy(() -> factory.create(42L, 10L, "/unexpected"))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

@@ -127,6 +127,7 @@ class NotionOAuthAttemptCookieRepositoryTest {
         return new NotionOAuthAttempt(
                 "sensitive-state",
                 42L,
+                10L,
                 "/notion/complete",
                 CREATED_AT,
                 CREATED_AT.plusSeconds(300)
