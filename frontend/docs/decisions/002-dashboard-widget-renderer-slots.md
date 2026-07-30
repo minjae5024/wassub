@@ -14,16 +14,21 @@ Accepted
 
 ## Decision
 
-대시보드 위젯은 다음 세 렌더러 슬롯을 사용한다.
+대시보드 위젯은 다음 렌더러 슬롯을 사용한다.
 
 - `compact`: 대시보드의 작은 위젯 카드 본문
 - `detail`: 위젯을 확장했을 때 표시하는 상세 본문
 - `detailActions`: 상세 화면 하단의 서비스별 액션
+- `detailNavigation`: 상세 화면 상단의 서비스별 외부 이동 링크
 - `expandable`: `false`이면 카드의 확장 클릭·키보드 트리거를 제거한다. 내부 링크나 버튼을 직접 조작하는 위젯에 사용한다.
 
 중앙 레지스트리는 모든 `DashboardWidgetId`를 한 번만 선언한다. 각 서비스는
 `src/features/<service>/dashboard-widget-renderer.ts`에서 자기 슬롯만 구성한다.
 등록하지 않은 슬롯은 대시보드 feature의 기본 렌더러를 사용한다.
+
+외부 서비스의 실제 이동 주소가 API 응답으로 결정되는 경우에는
+`detailNavigation` 슬롯에서 조회·로딩·오류 상태를 처리한다. 공통 대시보드
+컴포넌트에는 서비스별 URL이나 조건문을 추가하지 않는다.
 
 ## Rationale
 

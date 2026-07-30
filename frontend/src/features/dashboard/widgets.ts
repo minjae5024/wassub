@@ -23,7 +23,6 @@ export const DASHBOARD_WIDGETS = [
     name: "GitLab",
     eyebrow: "REPOSITORY",
     accent: "#fc6d26",
-    serviceUrl: "https://lab.ssafy.com/",
     summary: "열린 Merge Request",
     value: "4",
     detail: "오늘 새 커밋 7개",
