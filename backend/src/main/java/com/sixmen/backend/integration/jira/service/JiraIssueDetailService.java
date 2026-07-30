@@ -31,21 +31,23 @@ public class JiraIssueDetailService {
 
     private final JiraApiClient apiClient;
     private final SingleFlightCache cache;
+    private final JiraWorkspaceConnectionService connectionService;
 
     public JiraIssueDetailResponse detail(Long userId, String issueKey) {
+        long workspaceId = connectionService.resolveWorkspaceId(userId);
         return cache.loadWithStaleFallback(
-                cacheKey(userId, issueKey), DETAIL_TTL, new TypeReference<>() {
+                cacheKey(workspaceId, issueKey), DETAIL_TTL, new TypeReference<>() {
                 },
                 () -> JiraIssueDetailResponse.from(apiClient.issueDetail(userId, issueKey, DETAIL_FIELDS)));
     }
 
-    /** 상태 변경 후 상세가 즉시 갱신되도록 캐시를 비운다. */
-    public void evict(Long userId, String issueKey) {
-        cache.evict(cacheKey(userId, issueKey));
+    /** 상태 변경 후 상세가 즉시 갱신되도록 캐시를 비운다. 상세는 팀 공유라 workspace 키로 비운다. */
+    public void evict(long workspaceId, String issueKey) {
+        cache.evict(cacheKey(workspaceId, issueKey));
     }
 
-    static String cacheKey(Long userId, String issueKey) {
-        // 기존 jira:access:{userId}:{boardId}, jira:hold:{userId}와 같은 terse 카테고리 규칙.
-        return "jira:detail:" + userId + ":" + issueKey;
+    static String cacheKey(long workspaceId, String issueKey) {
+        // 이슈 상세는 팀 전원에게 동일하므로 workspace 단위로 공유 캐시한다.
+        return "jira:detail:" + workspaceId + ":" + issueKey;
     }
 }

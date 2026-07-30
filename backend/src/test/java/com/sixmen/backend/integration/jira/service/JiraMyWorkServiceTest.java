@@ -46,6 +46,8 @@ class JiraMyWorkServiceTest {
 
     @Mock
     private JiraApiClient apiClient;
+    @Mock
+    private JiraMemberAccountResolver accountResolver;
 
     private JiraMyWorkService myWorkService;
     private FakeCacheStore store;
@@ -54,7 +56,12 @@ class JiraMyWorkServiceTest {
     void setUp() {
         store = new FakeCacheStore();
         SingleFlightCache cache = new SingleFlightCache(store, new ObjectMapper());
-        myWorkService = new JiraMyWorkService(apiClient, new JiraBoardAccessGuard(apiClient, cache), cache);
+        JiraWorkspaceConnectionService connectionService =
+                org.mockito.Mockito.mock(JiraWorkspaceConnectionService.class);
+        when(connectionService.resolveWorkspaceId(anyLong())).thenReturn(5L);
+        myWorkService = new JiraMyWorkService(
+                apiClient, new JiraBoardAccessGuard(apiClient, cache, connectionService, org.mockito.Mockito.mock(JiraWebhookRegistry.class)), cache, accountResolver);
+        when(accountResolver.resolveAccountId(anyLong())).thenReturn(java.util.Optional.of("acc-1"));
 
         when(apiClient.board(anyLong(), anyLong())).thenReturn(
                 new JiraBoardsResponse.Board(BOARD_ID, "보드", "scrum", null));
@@ -117,8 +124,8 @@ class JiraMyWorkServiceTest {
     }
 
     @Test
-    @DisplayName("내 이슈 조회에 assignee=currentUser()가 포함되고 Done을 제외하지 않는다")
-    void usesCurrentUserJqlWithoutExcludingDone() {
+    @DisplayName("내 이슈 조회는 요청 멤버의 accountId로 질의하고 Done을 제외하지 않는다")
+    void usesAccountIdJqlWithoutExcludingDone() {
         when(apiClient.allSprintIssues(anyLong(), anyLong())).thenReturn(List.of());
         when(apiClient.boardIssues(anyLong(), anyLong(), anyString(), anyString(), anyInt()))
                 .thenReturn(new JiraIssuesResponse(0, 50, 0, List.of()));
@@ -129,11 +136,27 @@ class JiraMyWorkServiceTest {
         ArgumentCaptor<String> fields = ArgumentCaptor.forClass(String.class);
         verify(apiClient).boardIssues(eq(USER_ID), eq(BOARD_ID), jql.capture(), fields.capture(), anyInt());
 
-        assertThat(jql.getValue()).contains("assignee = currentUser()");
+        // 팀 공유 토큰이라 currentUser()가 아니라 그 멤버의 accountId로 좁힌다.
+        assertThat(jql.getValue()).contains("assignee = \"acc-1\"");
+        assertThat(jql.getValue()).doesNotContain("currentUser()");
         // Done 카드가 사라지면 칸반의 Done 열이 늘 빈다.
         assertThat(jql.getValue()).doesNotContain("statusCategory != Done");
         // availability를 추가 호출 없이 계산하려면 링크가 함께 와야 한다.
         assertThat(fields.getValue()).contains("issuelinks");
+    }
+
+    @Test
+    @DisplayName("accountId를 해석하지 못하면 스프린트 요약은 유지하되 내 카드는 빈 목록이다")
+    void returnsEmptyIssuesWhenAccountIdUnresolved() {
+        when(accountResolver.resolveAccountId(anyLong())).thenReturn(java.util.Optional.empty());
+        when(apiClient.allSprintIssues(anyLong(), anyLong())).thenReturn(List.of());
+
+        MyWorkResponse response = myWorkService.myWork(USER_ID, BOARD_ID);
+
+        assertThat(response.sprint()).isNotNull();
+        assertThat(response.issues()).isEmpty();
+        // accountId가 없으면 내 이슈 조회 자체를 하지 않는다.
+        verify(apiClient, never()).boardIssues(anyLong(), anyLong(), anyString(), anyString(), anyInt());
     }
 
     @Test

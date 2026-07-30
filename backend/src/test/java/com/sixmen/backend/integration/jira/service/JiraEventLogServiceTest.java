@@ -70,7 +70,7 @@ class JiraEventLogServiceTest {
         List<JiraIssueEvent> events = eventRepository.findAll();
         assertThat(events).hasSize(1);
         JiraIssueEvent event = events.getFirst();
-        assertThat(event.getOwnerId()).isEqualTo(OWNER_ID);
+        assertThat(event.getWorkspaceId()).isEqualTo(OWNER_ID);
         assertThat(event.getProjectKey()).isEqualTo("S15P11A502");
         assertThat(event.getIssueKey()).isEqualTo("S15P11A502-4");
         assertThat(event.getIssueSummary()).isEqualTo("로그인 페이지");
@@ -165,7 +165,7 @@ class JiraEventLogServiceTest {
     void returnsRecentEventsNewestFirst() {
         for (int i = 0; i < 5; i++) {
             eventRepository.save(JiraIssueEvent.builder()
-                    .ownerId(OWNER_ID)
+                    .workspaceId(OWNER_ID)
                     .projectKey("PRJ").issueKey("PRJ-" + i).eventType("jira:issue_updated")
                     .occurredAt(Instant.now().minusSeconds(100 - i))
                     .build());
@@ -182,10 +182,10 @@ class JiraEventLogServiceTest {
     @DisplayName("다른 프로젝트의 이벤트는 섞이지 않는다")
     void separatesEventsByProject() {
         eventRepository.save(JiraIssueEvent.builder()
-                .ownerId(OWNER_ID)
+                .workspaceId(OWNER_ID)
                 .projectKey("A").issueKey("A-1").eventType("e").occurredAt(Instant.now()).build());
         eventRepository.save(JiraIssueEvent.builder()
-                .ownerId(OWNER_ID)
+                .workspaceId(OWNER_ID)
                 .projectKey("B").issueKey("B-1").eventType("e").occurredAt(Instant.now()).build());
 
         assertThat(eventLogService.recentEvents(OWNER_ID, "A", 10)).hasSize(1);
@@ -196,11 +196,11 @@ class JiraEventLogServiceTest {
     @DisplayName("★ 같은 프로젝트 키의 이벤트도 연동 소유자별로 분리된다")
     void separatesEventsByOwner() {
         eventRepository.save(JiraIssueEvent.builder()
-                .ownerId(OWNER_ID)
+                .workspaceId(OWNER_ID)
                 .projectKey("PROJ").issueKey("PROJ-1").eventType("e")
                 .occurredAt(Instant.now()).build());
         eventRepository.save(JiraIssueEvent.builder()
-                .ownerId(OTHER_OWNER_ID)
+                .workspaceId(OTHER_OWNER_ID)
                 .projectKey("PROJ").issueKey("PROJ-2").eventType("e")
                 .occurredAt(Instant.now()).build());
 
@@ -214,11 +214,11 @@ class JiraEventLogServiceTest {
     @DisplayName("보존 기간이 지난 이벤트만 정리한다")
     void purgesOnlyOldEvents() {
         eventRepository.save(JiraIssueEvent.builder()
-                .ownerId(OWNER_ID)
+                .workspaceId(OWNER_ID)
                 .projectKey("PRJ").issueKey("OLD").eventType("e")
                 .occurredAt(Instant.now().minus(java.time.Duration.ofDays(40))).build());
         eventRepository.save(JiraIssueEvent.builder()
-                .ownerId(OWNER_ID)
+                .workspaceId(OWNER_ID)
                 .projectKey("PRJ").issueKey("NEW").eventType("e")
                 .occurredAt(Instant.now()).build());
 

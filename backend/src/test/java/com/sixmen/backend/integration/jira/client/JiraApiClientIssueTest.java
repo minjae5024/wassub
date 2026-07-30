@@ -21,7 +21,7 @@ import com.sixmen.backend.integration.jira.client.dto.JiraTransitionsResponse;
 import com.sixmen.backend.integration.jira.exception.JiraApiException;
 import com.sixmen.backend.integration.jira.service.JiraAccessContext;
 import com.sixmen.backend.integration.jira.service.JiraRateLimitGuard;
-import com.sixmen.backend.integration.jira.service.JiraTokenService;
+import com.sixmen.backend.integration.jira.service.JiraWorkspaceConnectionService;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -80,7 +80,7 @@ class JiraApiClientIssueTest {
             """;
 
     private MockRestServiceServer server;
-    private JiraTokenService tokenService;
+    private JiraWorkspaceConnectionService tokenService;
     private JiraApiClient client;
 
     @BeforeEach
@@ -88,7 +88,7 @@ class JiraApiClientIssueTest {
         RestClient.Builder builder = RestClient.builder().baseUrl(API_BASE);
         server = MockRestServiceServer.bindTo(builder).build();
 
-        tokenService = mock(JiraTokenService.class);
+        tokenService = mock(JiraWorkspaceConnectionService.class);
         when(tokenService.accessContext(anyLong())).thenReturn(CONTEXT);
         when(tokenService.forceRefresh(anyLong())).thenReturn(CONTEXT);
 

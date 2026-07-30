@@ -30,8 +30,8 @@ import lombok.NoArgsConstructor;
 @Table(
         name = "jira_issue_events",
         indexes = @Index(
-                name = "idx_jira_issue_events_owner_project_occurred",
-                columnList = "owner_id, project_key, occurred_at")
+                name = "idx_jira_issue_events_workspace_project_occurred",
+                columnList = "workspace_id, project_key, occurred_at")
 )
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class JiraIssueEvent {
@@ -40,8 +40,9 @@ public class JiraIssueEvent {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "owner_id", nullable = false)
-    private Long ownerId;
+    /** 팀(workspace) 단위 그룹 키. 웹훅도 workspaceId로 기록하고 활동 위젯도 workspaceId로 조회한다. */
+    @Column(name = "workspace_id", nullable = false)
+    private Long workspaceId;
 
     @Column(name = "project_key", nullable = false, length = 64)
     private String projectKey;
@@ -74,10 +75,10 @@ public class JiraIssueEvent {
     private Instant occurredAt;
 
     @Builder
-    private JiraIssueEvent(Long ownerId, String projectKey, String issueKey, String issueSummary,
+    private JiraIssueEvent(Long workspaceId, String projectKey, String issueKey, String issueSummary,
                            String eventType, String actorName, String changeField, String fromValue,
                            String toValue, Instant occurredAt) {
-        this.ownerId = ownerId;
+        this.workspaceId = workspaceId;
         this.projectKey = projectKey;
         this.issueKey = issueKey;
         this.issueSummary = issueSummary;

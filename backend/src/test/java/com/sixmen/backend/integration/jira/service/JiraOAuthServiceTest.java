@@ -3,6 +3,7 @@ package com.sixmen.backend.integration.jira.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -12,11 +13,11 @@ import com.sixmen.backend.integration.jira.client.JiraAuthClient;
 import com.sixmen.backend.integration.jira.client.dto.JiraAccessibleResource;
 import com.sixmen.backend.integration.jira.client.dto.JiraTokenResponse;
 import com.sixmen.backend.integration.jira.config.JiraProperties;
-import com.sixmen.backend.integration.jira.entity.JiraConnectionDetail;
-import com.sixmen.backend.integration.jira.repository.JiraConnectionDetailRepository;
-import com.sixmen.backend.integration.oauth.ExternalOAuthToken;
-import com.sixmen.backend.integration.oauth.ExternalOAuthTokenRepository;
+import com.sixmen.backend.integration.jira.entity.JiraWorkspaceConnection;
+import com.sixmen.backend.integration.jira.repository.JiraWorkspaceConnectionRepository;
 import com.sixmen.backend.integration.oauth.OAuthTokenCipher;
+import com.sixmen.backend.workspace.domain.WorkspaceMember;
+import com.sixmen.backend.workspace.repository.WorkspaceMemberRepository;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -35,13 +36,14 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.util.UriComponentsBuilder;
 
 /**
- * A3·A4 — 동의 URL 생성과 콜백 처리.
+ * A3·A4 — 동의 URL 생성과 콜백 처리. 연동은 <b>팀(workspace) 단위</b>로 저장한다.
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class JiraOAuthServiceTest {
 
     private static final Long USER_ID = 7L;
+    private static final Long WORKSPACE_ID = 5L;
 
     // scopes에 줄바꿈·중복 공백을 섞어 정규화가 동작하는지 함께 확인한다 (yml의 >- 블록 재현).
     private static final JiraProperties PROPERTIES = new JiraProperties(
@@ -61,9 +63,9 @@ class JiraOAuthServiceTest {
     @Mock
     private JiraOAuthStateStore stateStore;
     @Mock
-    private ExternalOAuthTokenRepository tokenRepository;
+    private WorkspaceMemberRepository memberRepository;
     @Mock
-    private JiraConnectionDetailRepository detailRepository;
+    private JiraWorkspaceConnectionRepository connectionRepository;
     @Mock
     private OAuthTokenCipher tokenCipher;
 
@@ -72,7 +74,7 @@ class JiraOAuthServiceTest {
     @BeforeEach
     void setUp() {
         oauthService = new JiraOAuthService(
-                PROPERTIES, authClient, stateStore, tokenRepository, detailRepository, tokenCipher);
+                PROPERTIES, authClient, stateStore, memberRepository, connectionRepository, tokenCipher);
 
         when(tokenCipher.encrypt(any())).thenAnswer(invocation -> {
             String plain = invocation.getArgument(0);
@@ -83,6 +85,13 @@ class JiraOAuthServiceTest {
     private static String queryParam(String url, String name) {
         String raw = UriComponentsBuilder.fromUriString(url).build().getQueryParams().getFirst(name);
         return raw == null ? null : URLDecoder.decode(raw, StandardCharsets.UTF_8);
+    }
+
+    /** USER_ID가 WORKSPACE_ID에 속한다고 스텁한다. */
+    private void givenMembership() {
+        WorkspaceMember member = mock(WorkspaceMember.class);
+        when(member.getWorkspaceId()).thenReturn(WORKSPACE_ID);
+        when(memberRepository.findAllByUserId(USER_ID)).thenReturn(List.of(member));
     }
 
     // --- A3. 동의 URL ---
@@ -133,62 +142,49 @@ class JiraOAuthServiceTest {
     }
 
     @Test
-    @DisplayName("신규 연동은 토큰을 암호화해 공통 연동에, 사이트 정보를 Jira 상세에 저장한다")
+    @DisplayName("신규 연동은 팀(workspace) 연결로 토큰·사이트를 암호화 저장한다")
     void savesNewConnectionWithEncryptedTokens() {
         when(stateStore.consume("state-abc")).thenReturn(USER_ID);
+        givenMembership();
         givenSuccessfulExchange();
-        when(tokenRepository.findByUserIdAndProvider(USER_ID, "JIRA")).thenReturn(Optional.empty());
-        when(detailRepository.findByOwnerId(USER_ID)).thenReturn(Optional.empty());
+        when(connectionRepository.findByWorkspaceId(WORKSPACE_ID))
+                .thenReturn(Optional.empty());
 
         oauthService.handleCallback("code-1", "state-abc");
 
-        // 공통 연동: 소유자·provider·토큰 (cloudId·siteUrl은 여기 없다)
-        ArgumentCaptor<ExternalOAuthToken> connCaptor = ArgumentCaptor.forClass(ExternalOAuthToken.class);
-        verify(tokenRepository).save(connCaptor.capture());
-        ExternalOAuthToken saved = connCaptor.getValue();
-        assertThat(saved.getUserId()).isEqualTo(USER_ID);
-        assertThat(saved.getProvider()).isEqualTo("JIRA");
-        assertThat(saved.getProviderId()).isNull();
+        ArgumentCaptor<JiraWorkspaceConnection> captor = ArgumentCaptor.forClass(JiraWorkspaceConnection.class);
+        verify(connectionRepository).save(captor.capture());
+        JiraWorkspaceConnection saved = captor.getValue();
+        assertThat(saved.getWorkspaceId()).isEqualTo(WORKSPACE_ID);
+        assertThat(saved.getCloudId()).isEqualTo("cloud-1");
+        assertThat(saved.getSiteUrl()).isEqualTo("https://example.atlassian.net");
         assertThat(saved.getCreatedAt()).isNotNull();
-        assertThat(saved.getExpiresAt()).isAfter(Instant.now());
+        assertThat(saved.getAccessTokenExpiresAt()).isAfter(Instant.now());
         // 평문이 그대로 저장되면 안 된다.
         assertThat(saved.getEncryptedAccessToken()).isEqualTo("enc:access-1").isNotEqualTo("access-1");
         assertThat(saved.getEncryptedRefreshToken()).isEqualTo("enc:refresh-1").isNotEqualTo("refresh-1");
-
-        // Jira 상세: cloudId·siteUrl
-        ArgumentCaptor<JiraConnectionDetail> detailCaptor = ArgumentCaptor.forClass(JiraConnectionDetail.class);
-        verify(detailRepository).save(detailCaptor.capture());
-        JiraConnectionDetail detail = detailCaptor.getValue();
-        assertThat(detail.getOwnerId()).isEqualTo(USER_ID);
-        assertThat(detail.getCloudId()).isEqualTo("cloud-1");
-        assertThat(detail.getSiteUrl()).isEqualTo("https://example.atlassian.net");
     }
 
     @Test
-    @DisplayName("이미 연동된 사용자는 행을 새로 만들지 않고 갱신한다")
+    @DisplayName("이미 연동된 팀은 행을 새로 만들지 않고 토큰·사이트를 갱신한다")
     void updatesExistingConnectionInsteadOfInserting() {
-        ExternalOAuthToken existing = ExternalOAuthToken.of(
-                USER_ID, "JIRA", "old-account", "enc:old-access", "enc:old-refresh",
-                "Bearer", "read:jira-work", Instant.now());
-        JiraConnectionDetail existingDetail = JiraConnectionDetail.builder()
-                .ownerId(USER_ID)
-                .cloudId("old-cloud")
-                .siteUrl("https://old.atlassian.net")
-                .build();
+        JiraWorkspaceConnection existing = JiraWorkspaceConnection.create(
+                WORKSPACE_ID, "old-cloud", "https://old.atlassian.net",
+                "enc:old-access", "enc:old-refresh", Instant.now());
 
         when(stateStore.consume("state-abc")).thenReturn(USER_ID);
+        givenMembership();
         givenSuccessfulExchange();
-        when(tokenRepository.findByUserIdAndProvider(USER_ID, "JIRA")).thenReturn(Optional.of(existing));
-        when(detailRepository.findByOwnerId(USER_ID)).thenReturn(Optional.of(existingDetail));
+        when(connectionRepository.findByWorkspaceId(WORKSPACE_ID))
+                .thenReturn(Optional.of(existing));
 
         oauthService.handleCallback("code-1", "state-abc");
 
-        verify(tokenRepository, never()).save(any());
-        verify(detailRepository, never()).save(any());
+        verify(connectionRepository, never()).save(any());
         assertThat(existing.getEncryptedAccessToken()).isEqualTo("enc:access-1");
         assertThat(existing.getEncryptedRefreshToken()).isEqualTo("enc:refresh-1");
-        assertThat(existingDetail.getCloudId()).isEqualTo("cloud-1");
-        assertThat(existingDetail.getSiteUrl()).isEqualTo("https://example.atlassian.net");
+        assertThat(existing.getCloudId()).isEqualTo("cloud-1");
+        assertThat(existing.getSiteUrl()).isEqualTo("https://example.atlassian.net");
     }
 
     @Test
@@ -205,9 +201,22 @@ class JiraOAuthServiceTest {
     }
 
     @Test
+    @DisplayName("워크스페이스에 속하지 않으면 400으로 거부한다")
+    void rejectsWhenNotInWorkspace() {
+        when(stateStore.consume("state-abc")).thenReturn(USER_ID);
+        when(memberRepository.findAllByUserId(USER_ID)).thenReturn(List.of());
+
+        assertThatThrownBy(() -> oauthService.handleCallback("code-1", "state-abc"))
+                .isInstanceOf(BusinessException.class);
+
+        verify(authClient, never()).exchangeCode(any());
+    }
+
+    @Test
     @DisplayName("접근 가능한 Jira 사이트가 없으면 400으로 안내한다")
     void rejectsWhenNoAccessibleSite() {
         when(stateStore.consume("state-abc")).thenReturn(USER_ID);
+        givenMembership();
         when(authClient.exchangeCode("code-1"))
                 .thenReturn(new JiraTokenResponse("access-1", "refresh-1", 3600L, null, "Bearer"));
         when(authClient.accessibleResources("access-1")).thenReturn(List.of());
@@ -216,7 +225,6 @@ class JiraOAuthServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("Jira 사이트");
 
-        verify(tokenRepository, never()).save(any());
+        verify(connectionRepository, never()).save(any());
     }
-
 }

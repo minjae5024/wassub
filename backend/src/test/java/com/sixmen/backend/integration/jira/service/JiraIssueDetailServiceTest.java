@@ -36,10 +36,13 @@ import org.mockito.quality.Strictness;
 class JiraIssueDetailServiceTest {
 
     private static final Long USER_ID = 1L;
+    private static final long WORKSPACE_ID = 5L;
     private static final String ISSUE_KEY = "SCRUM-24";
 
     @Mock
     private JiraApiClient apiClient;
+    @Mock
+    private JiraWorkspaceConnectionService connectionService;
 
     private JiraIssueDetailService detailService;
     private FakeCacheStore store;
@@ -47,7 +50,9 @@ class JiraIssueDetailServiceTest {
     @BeforeEach
     void setUp() {
         store = new FakeCacheStore();
-        detailService = new JiraIssueDetailService(apiClient, new SingleFlightCache(store, new ObjectMapper()));
+        detailService = new JiraIssueDetailService(
+                apiClient, new SingleFlightCache(store, new ObjectMapper()), connectionService);
+        when(connectionService.resolveWorkspaceId(anyLong())).thenReturn(WORKSPACE_ID);
     }
 
     private static JiraIssuesResponse.Issue counterpart(String key, String categoryKey, String statusName) {
@@ -125,15 +130,16 @@ class JiraIssueDetailServiceTest {
     }
 
     @Test
-    @DisplayName("캐시는 사용자·이슈별로 분리되고 두 번째 호출은 Jira를 부르지 않는다")
-    void cachesPerUserAndIssue() {
+    @DisplayName("캐시는 workspace·이슈별로 분리되고 두 번째 호출은 Jira를 부르지 않는다")
+    void cachesPerWorkspaceAndIssue() {
         when(apiClient.issueDetail(anyLong(), anyString(), anyString())).thenReturn(issueWithLink(null));
 
         detailService.detail(USER_ID, ISSUE_KEY);
         detailService.detail(USER_ID, ISSUE_KEY);
 
         verify(apiClient, times(1)).issueDetail(eq(USER_ID), eq(ISSUE_KEY), anyString());
-        assertThat(store.containsKey("jira:detail:" + USER_ID + ":" + ISSUE_KEY)).isTrue();
-        assertThat(store.containsKey("jira:detail:2:" + ISSUE_KEY)).isFalse();
+        // 상세는 팀 공유라 workspace 단위로 캐시된다.
+        assertThat(store.containsKey("jira:detail:" + WORKSPACE_ID + ":" + ISSUE_KEY)).isTrue();
+        assertThat(store.containsKey("jira:detail:999:" + ISSUE_KEY)).isFalse();
     }
 }
