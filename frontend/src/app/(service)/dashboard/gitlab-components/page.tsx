@@ -1,32 +1,23 @@
 import {
   GitLabActivitySummary,
-  type GitLabCommit,
   type GitLabMergeRequest,
 } from "@/features/gitlab/components/GitLabActivitySummary";
 
-const previewMergeRequests: GitLabMergeRequest[] = [
+const previewAuthoredMergeRequests: GitLabMergeRequest[] = [
   {
     id: "!5",
     title: "feat: 대시보드 위젯 및 모달 연동",
+    author: "나",
     approvals: { approved: 1, required: 2 },
-  },
-  {
-    id: "!4",
-    title: "feat: Jenkins Webhook 수신부",
-    approvals: { approved: 0, required: 2 },
   },
 ];
 
-const previewCommits: GitLabCommit[] = [
+const previewReviewMergeRequests: GitLabMergeRequest[] = [
   {
-    hash: "8a3f912",
-    title: "feat: Jira 동적 웹훅 핸들러 추가",
-    issueKey: "SCRUM-12",
-  },
-  {
-    hash: "4e1d09a",
-    title: "fix: Redis 커넥션 백오프 로직",
-    issueKey: "SCRUM-09",
+    id: "!4",
+    title: "feat: Jenkins Webhook 수신부",
+    author: "박싸피",
+    approvals: { approved: 0, required: 2 },
   },
 ];
 
@@ -41,15 +32,13 @@ export default function GitLabComponentsPreviewPage() {
           GitLab 대시보드 컴포넌트
         </h1>
         <p className="mt-2 text-sm text-content-muted">
-          Open MR과 최근 커밋 현황의 화면 구성을 확인합니다.
+          내가 등록했거나 리뷰어로 지정된 Open MR 구성을 확인합니다.
         </p>
       </header>
 
       <GitLabActivitySummary
-        mergeRequests={previewMergeRequests}
-        commits={previewCommits}
-        latestCommitTime="12분 전"
-        hostLabel="Lab.ssafy.com"
+        authoredMergeRequests={previewAuthoredMergeRequests}
+        reviewMergeRequests={previewReviewMergeRequests}
       />
     </main>
   );
