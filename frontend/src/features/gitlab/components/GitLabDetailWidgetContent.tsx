@@ -1,8 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import {
+  getGitLabPipelineStatusLabel,
+  type GitLabPipelineStatus,
+} from "@/features/gitlab/components/GitLabPipelineStatusBadge";
 
-type MergeRequestStatus = "review" | "failed" | "conflict" | "draft";
+type MergeRequestStatus = "review" | "merge" | "failed";
 type MergeRequestFilter = "all" | "authored" | "reviewer";
 
 type MergeRequest = {
@@ -11,7 +15,8 @@ type MergeRequest = {
   author: string;
   reviewers: string[];
   approvals: string;
-  pipeline: "passed" | "failed" | "running";
+  pipeline: GitLabPipelineStatus;
+  pipelineFailureReason?: string;
   status: MergeRequestStatus;
   issueKey?: string;
   updatedLabel: string;
@@ -40,6 +45,7 @@ const MERGE_REQUESTS: MergeRequest[] = [
     reviewers: ["최싸피"],
     approvals: "0 / 1",
     pipeline: "failed",
+    pipelineFailureReason: "OAuth 토큰 만료 테스트 2건 실패",
     status: "failed",
     issueKey: "SCRUM-61",
     updatedLabel: "48분 전",
@@ -53,7 +59,7 @@ const MERGE_REQUESTS: MergeRequest[] = [
     reviewers: ["나"],
     approvals: "1 / 1",
     pipeline: "running",
-    status: "conflict",
+    status: "merge",
     issueKey: "SCRUM-55",
     updatedLabel: "2시간 전",
     authoredByCurrentUser: false,
@@ -66,7 +72,7 @@ const MERGE_REQUESTS: MergeRequest[] = [
     reviewers: [],
     approvals: "0 / 1",
     pipeline: "passed",
-    status: "draft",
+    status: "review",
     updatedLabel: "어제",
     authoredByCurrentUser: true,
     reviewRequestedFromCurrentUser: false,
@@ -149,7 +155,20 @@ export function GitLabDetailWidgetContent() {
                   </span>
                   <strong className="mt-1 block truncate text-sm text-content">{mergeRequest.title}</strong>
                   <span className="mt-1 block text-[10px] font-bold text-content-muted">
-                    {mergeRequest.author} · 승인 {mergeRequest.approvals} · {mergeRequest.updatedLabel}
+                    {mergeRequest.author} · 승인 {mergeRequest.approvals} · {mergeRequest.updatedLabel} · 파이프라인{" "}
+                    <span
+                      className={
+                        mergeRequest.pipeline === "failed"
+                          ? "text-danger-content"
+                          : "text-content"
+                      }
+                    >
+                      {getGitLabPipelineStatusLabel(mergeRequest.pipeline)}
+                      {mergeRequest.pipeline === "failed" &&
+                      mergeRequest.pipelineFailureReason
+                        ? ` (${mergeRequest.pipelineFailureReason})`
+                        : ""}
+                    </span>
                   </span>
                 </span>
                 {mergeRequest.issueKey ? (
@@ -180,6 +199,17 @@ export function GitLabDetailWidgetContent() {
               <DetailRow label="작성자" value={selected.author} />
               <DetailRow label="리뷰어" value={selected.reviewers.join(", ") || "미지정"} />
               <DetailRow label="승인" value={selected.approvals} />
+              <DetailRow
+                label="파이프라인"
+                value={getGitLabPipelineStatusLabel(selected.pipeline)}
+              />
+              {selected.pipeline === "failed" &&
+              selected.pipelineFailureReason ? (
+                <DetailRow
+                  label="실패 사유"
+                  value={selected.pipelineFailureReason}
+                />
+              ) : null}
               <DetailRow label="Jira 이슈" value={selected.issueKey ?? "연결 없음"} />
             </dl>
             <button type="button" className="mt-4 w-full border-2 border-line bg-accent px-4 py-2 font-mono text-xs font-black text-on-strong shadow-[3px_3px_0_var(--theme-line)]">
@@ -209,7 +239,11 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 }
 
 function StatusBadge({ status }: { status: MergeRequestStatus }) {
-  const labels: Record<MergeRequestStatus, string> = { review: "REVIEW", failed: "FAILED", conflict: "CONFLICT", draft: "DRAFT" };
-  const danger = status === "failed" || status === "conflict";
+  const labels: Record<MergeRequestStatus, string> = {
+    review: "리뷰 대기 중",
+    merge: "머지 대기 중",
+    failed: "실패",
+  };
+  const danger = status === "failed";
   return <span className={`border border-line px-1.5 py-0.5 font-mono text-[9px] font-black ${danger ? "bg-danger text-white" : "bg-surface-subtle text-content"}`}>{labels[status]}</span>;
 }

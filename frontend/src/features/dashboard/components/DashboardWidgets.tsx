@@ -164,13 +164,26 @@ function ExpandedWidget({
 
           <div className="flex shrink-0 items-center gap-2">
             <DetailWidgetActions widget={widget} />
-            {/* TODO(S15P11A502-68): 서비스별 연동 페이지가 확정되면 이동 동작을 연결한다. */}
-            <button
-              type="button"
-              className="border-2 border-line bg-highlight px-3 py-2 font-mono text-[10px] font-black shadow-[2px_2px_0_var(--theme-line)] sm:text-xs"
-            >
-              {widget.name}로 이동
-            </button>
+            {"serviceUrl" in widget ? (
+              <a
+                href={widget.serviceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="border-2 border-line bg-highlight px-3 py-2 font-mono text-[10px] font-black shadow-[2px_2px_0_var(--theme-line)] sm:text-xs"
+              >
+                {widget.name}로 이동
+              </a>
+            ) : (
+              <>
+                {/* TODO(S15P11A502-68): 서비스별 연동 페이지가 확정되면 이동 동작을 연결한다. */}
+                <button
+                  type="button"
+                  className="border-2 border-line bg-highlight px-3 py-2 font-mono text-[10px] font-black shadow-[2px_2px_0_var(--theme-line)] sm:text-xs"
+                >
+                  {widget.name}로 이동
+                </button>
+              </>
+            )}
             <button
               type="button"
               aria-label={`${widget.name} 상세 화면 닫기`}

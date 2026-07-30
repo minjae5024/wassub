@@ -1,3 +1,8 @@
+import {
+  GitLabPipelineStatusBadge,
+  type GitLabPipelineStatus,
+} from "@/features/gitlab/components/GitLabPipelineStatusBadge";
+
 export type GitLabMergeRequest = {
   id: string;
   title: string;
@@ -6,6 +11,8 @@ export type GitLabMergeRequest = {
     approved: number;
     required: number;
   };
+  pipelineStatus: GitLabPipelineStatus;
+  pipelineFailureReason?: string;
 };
 
 export type GitLabActivitySummaryProps = {
@@ -56,7 +63,7 @@ function MergeRequestGroup({
           {mergeRequests.map((mergeRequest) => (
             <li
               key={mergeRequest.id}
-              className="flex min-h-14 flex-col gap-1 border-2 border-line bg-surface p-1.5 text-xs"
+              className="flex min-h-20 flex-col gap-1 border-2 border-line bg-surface p-1.5 text-xs"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="shrink-0 border border-line bg-surface px-1 py-0.5 font-mono text-[9px] font-black">
@@ -73,6 +80,17 @@ function MergeRequestGroup({
               <p className="truncate font-black leading-[1.35] text-content">
                 {mergeRequest.title}
               </p>
+              <div className="mt-auto flex min-w-0 items-center gap-1.5">
+                <GitLabPipelineStatusBadge
+                  status={mergeRequest.pipelineStatus}
+                />
+                {mergeRequest.pipelineStatus === "failed" &&
+                mergeRequest.pipelineFailureReason ? (
+                  <span className="truncate text-[9px] font-bold text-danger-content">
+                    {mergeRequest.pipelineFailureReason}
+                  </span>
+                ) : null}
+              </div>
             </li>
           ))}
         </ul>
