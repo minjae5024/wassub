@@ -44,6 +44,7 @@ class NotionOAuthPropertiesTest {
             assertThat(properties.redirectUri()).isEqualTo(URI.create("http://localhost:8080/api/notion/oauth/callback"));
             assertThat(properties.authorizationUri()).isEqualTo(URI.create("https://api.notion.com/v1/oauth/authorize"));
             assertThat(properties.tokenUri()).isEqualTo(URI.create("https://api.notion.com/v1/oauth/token"));
+            assertThat(properties.revokeUri()).isEqualTo(URI.create("https://api.notion.com/v1/oauth/revoke"));
             assertThat(properties.attemptTtl()).isEqualTo(Duration.ofMinutes(5));
             assertThat(properties.cookieSecure()).isFalse();
             assertThat(properties.allowedReturnPaths())
@@ -62,6 +63,14 @@ class NotionOAuthPropertiesTest {
     void rejectsBlankClientId() {
         contextRunner
                 .withPropertyValues(PREFIX + "client-id=")
+                .run(context -> assertThat(context.getStartupFailure()).isNotNull());
+    }
+
+    /** revokeUri는 절대 HTTPS provider endpoint여야 하므로 안전하지 않거나 잘못된 대상은 시작 시 거부한다. */
+    @Test
+    void rejectsNonHttpsRevokeUri() {
+        contextRunner
+                .withPropertyValues(PREFIX + "revoke-uri=http://api.notion.com/v1/oauth/revoke")
                 .run(context -> assertThat(context.getStartupFailure()).isNotNull());
     }
 
@@ -108,6 +117,7 @@ class NotionOAuthPropertiesTest {
                 URI.create("http://localhost:8080/api/notion/oauth/callback"),
                 URI.create("https://api.notion.com/v1/oauth/authorize"),
                 URI.create("https://api.notion.com/v1/oauth/token"),
+                URI.create("https://api.notion.com/v1/oauth/revoke"),
                 "2026-03-11",
                 COOKIE_SECRET,
                 Duration.ofMinutes(5),
@@ -150,6 +160,7 @@ class NotionOAuthPropertiesTest {
                 PREFIX + "redirect-uri=http://localhost:8080/api/notion/oauth/callback",
                 PREFIX + "authorization-uri=https://api.notion.com/v1/oauth/authorize",
                 PREFIX + "token-uri=https://api.notion.com/v1/oauth/token",
+                PREFIX + "revoke-uri=https://api.notion.com/v1/oauth/revoke",
                 PREFIX + "api-version=2026-03-11",
                 PREFIX + "cookie-encryption-key-base64=" + COOKIE_SECRET,
                 PREFIX + "attempt-ttl=5m",

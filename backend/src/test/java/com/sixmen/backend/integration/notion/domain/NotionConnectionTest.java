@@ -1,6 +1,7 @@
 package com.sixmen.backend.integration.notion.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
@@ -61,6 +62,41 @@ class NotionConnectionTest {
         assertThat(connection.getStatus()).isEqualTo(NotionConnectionStatus.ACTIVE);
     }
 
+    @Test
+    void transitionsActiveConnectionThroughRecoverableDisconnectStates() {
+        NotionConnection connection = connection();
+
+        connection.beginDisconnect(UPDATED_AT);
+        assertThat(connection.getStatus()).isEqualTo(NotionConnectionStatus.DISCONNECTING);
+        assertThat(connection.isAvailableForUse()).isFalse();
+
+        connection.markRevoked(UPDATED_AT.plusSeconds(1));
+
+        assertThat(connection.getStatus()).isEqualTo(NotionConnectionStatus.REVOKED_PENDING_DELETE);
+        assertThat(connection.isAvailableForUse()).isFalse();
+    }
+
+    @Test
+    void rejectsReconnectWhileDisconnecting() {
+        NotionConnection connection = connection();
+        connection.beginDisconnect(UPDATED_AT);
+
+        assertThatThrownBy(() -> reconnect(connection))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(connection.getStatus()).isEqualTo(NotionConnectionStatus.DISCONNECTING);
+    }
+
+    @Test
+    void rejectsReconnectWhileRevokedPendingDelete() {
+        NotionConnection connection = connection();
+        connection.beginDisconnect(UPDATED_AT);
+        connection.markRevoked(UPDATED_AT.plusSeconds(1));
+
+        assertThatThrownBy(() -> reconnect(connection))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(connection.getStatus()).isEqualTo(NotionConnectionStatus.REVOKED_PENDING_DELETE);
+    }
+
     /** refresh 성공은 Workspace 메타데이터를 건드리지 않고 token 암호문과 수정 시각만 교체해야 한다. */
     @Test
     void appliesRefreshedTokenCiphertexts() {
@@ -77,5 +113,10 @@ class NotionConnectionTest {
     private NotionConnection connection() {
         return NotionConnection.create(7L, "workspace", null, null, "bot", "owner", "bearer",
                 "old-access", "old-refresh", null, CREATED_AT);
+    }
+
+    private void reconnect(NotionConnection connection) {
+        connection.reconnect("workspace", null, null, "bot", "owner", "bearer",
+                "new-access", "new-refresh", null, UPDATED_AT.plusSeconds(2));
     }
 }

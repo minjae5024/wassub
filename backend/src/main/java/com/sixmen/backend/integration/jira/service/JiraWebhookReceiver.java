@@ -32,6 +32,15 @@ import org.springframework.transaction.annotation.Transactional;
  * 고정돼 30일 주기 갱신 전까지 바뀌지 않으므로, 사용자가 새 보드에 참여하면 그 이벤트가
  * <b>조용히</b> 오지 않게 된다. 수신 측에서 거르면 보드 목록 캐시(30분)만 지나면 자동으로
  * 반영된다.
+ *
+ * <p><b>무효화 대상</b>은 두 종류다.
+ * <ul>
+ *   <li><b>보드 단위</b> — 위젯(sprint·activity·due)과 내 작업 칸반. 이벤트의 프로젝트와 보드의
+ *       프로젝트를 대조해 <b>영향받는 보드만</b> 비운다</li>
+ *   <li><b>이슈 단위</b> — 이슈 상세. 이벤트가 이슈 키를 주므로 <b>그 한 건만</b> 정확히 비운다.
+ *       보드·프로젝트 필터를 거치지 않는다 — 추적 보드 밖의 이슈라도 사용자가 상세를 열어 뒀을
+ *       수 있고, 키가 정확하므로 과잉 무효화가 아니다</li>
+ * </ul>
  */
 @Slf4j
 @Service
@@ -96,29 +105,41 @@ public class JiraWebhookReceiver {
         }
         // 파싱에 실패하면 null로 남는다 → 아래에서 전체 무효화(fail-open)한다.
         String eventProjectKey = null;
+        String eventIssueKey = null;
         try {
             JiraWebhookPayload payload = objectMapper.readValue(rawPayload, JiraWebhookPayload.class);
             eventProjectKey = payload.projectKey();
+            eventIssueKey = payload.issueKey();
             eventLogService.record(detail.getOwnerId(), payload);
         } catch (Exception e) {
             // 페이로드 형태가 예상과 달라도 캐시 무효화는 계속한다.
             log.warn("웹훅 페이로드를 이벤트 로그로 적재하지 못했습니다.", e);
         }
-        evictCaches(detail, eventProjectKey);
+        evictCaches(detail, eventProjectKey, eventIssueKey);
     }
 
     // 같은 빈 안에서 호출되므로 @Transactional을 붙여도 프록시를 타지 않는다.
     // 리포지토리 조회는 스스로 트랜잭션을 열고, 나머지는 캐시 연산이라 필요하지 않다.
-    private void evictCaches(JiraConnectionDetail detail, String eventProjectKey) {
+    private void evictCaches(JiraConnectionDetail detail, String eventProjectKey, String eventIssueKey) {
         try {
+            Long ownerId = detail.getOwnerId();
+
+            // 이슈 상세는 이슈 키로 정확히 짚을 수 있다. 보드·프로젝트와 무관하게 그 한 건만 비운다.
+            // 사용자가 볼 수 있는 이슈면 추적 보드 밖이어도 상세를 열어 뒀을 수 있다.
+            if (eventIssueKey != null) {
+                cache.evict(JiraIssueDetailService.cacheKey(ownerId, eventIssueKey));
+            }
+
             int evicted = 0;
-            for (TrackedBoard board : trackedBoards(detail.getOwnerId())) {
+            for (TrackedBoard board : trackedBoards(ownerId)) {
                 if (!affects(board, eventProjectKey)) {
                     continue;
                 }
                 for (String widget : WIDGETS) {
-                    cache.evict("jira:w:" + detail.getOwnerId() + ":" + board.boardId() + ":" + widget);
+                    cache.evict("jira:w:" + ownerId + ":" + board.boardId() + ":" + widget);
                 }
+                // 내 작업 칸반도 같은 보드 단위라 함께 비운다. 키 형식은 그쪽 서비스가 소유한다.
+                cache.evict(JiraMyWorkService.cacheKey(ownerId, board.boardId()));
                 evicted++;
             }
             if (evicted == 0) {

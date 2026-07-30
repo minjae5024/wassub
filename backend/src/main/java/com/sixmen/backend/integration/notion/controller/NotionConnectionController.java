@@ -3,9 +3,12 @@ package com.sixmen.backend.integration.notion.controller;
 import com.sixmen.backend.global.response.ApiResponse;
 import com.sixmen.backend.integration.notion.client.NotionBotUser;
 import com.sixmen.backend.integration.notion.service.NotionApiService;
+import com.sixmen.backend.integration.notion.service.NotionConnectionDisconnectService;
 import com.sixmen.backend.integration.notion.service.NotionConnectionQueryService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -17,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class NotionConnectionController {
 
     private final NotionApiService notionApiService;
+    private final NotionConnectionDisconnectService disconnectService;
     private final NotionConnectionQueryService notionConnectionQueryService;
 
     @GetMapping
@@ -35,5 +39,15 @@ public class NotionConnectionController {
     ) {
         NotionBotUser botUser = notionApiService.retrieveCurrentBot(userId);
         return ApiResponse.success(NotionConnectionDiagnosisResponse.from(botUser));
+    }
+
+    /**
+     * 요청에 실린 userId는 조작할 수 있으므로 사용하지 않고, JWT 필터가 검증해 넣은 principal로만 연결 해제 소유자를 결정한다.
+     * Service가 정상 해제와 기존 미연결 상태를 모두 멱등성 성공으로 처리하므로, 외부에는 정보를 반환하지 않는 204만 제공한다.
+     */
+    @DeleteMapping
+    public ResponseEntity<Void> disconnect(@AuthenticationPrincipal Long userId) {
+        disconnectService.disconnect(userId);
+        return ResponseEntity.noContent().build();
     }
 }

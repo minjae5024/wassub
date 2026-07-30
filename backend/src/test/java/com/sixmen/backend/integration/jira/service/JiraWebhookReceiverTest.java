@@ -74,7 +74,7 @@ class JiraWebhookReceiverTest {
                 new JiraBoardsResponse.Board(NO_PROJECT_BOARD, "orphan board", "kanban", null)));
     }
 
-    /** 위젯 캐시를 미리 채워 둔다. 무효화 여부를 이걸로 판정한다. */
+    /** 위젯·내 작업 캐시를 미리 채워 둔다. 무효화 여부를 이걸로 판정한다. */
     private void primeWidgetCaches() {
         for (long boardId : List.of(TEAM_BOARD, NO_PROJECT_BOARD)) {
             for (String widget : List.of("sprint", "activity", "due")) {
@@ -83,11 +83,21 @@ class JiraWebhookReceiverTest {
                         new TypeReference<String>() {
                         }, () -> "cached");
             }
+            prime(JiraMyWorkService.cacheKey(OWNER_ID, boardId));
         }
+    }
+
+    private void prime(String key) {
+        cache.getOrLoad(key, Duration.ofMinutes(5), new TypeReference<String>() {
+        }, () -> "cached");
     }
 
     private boolean cached(long boardId, String widget) {
         return store.containsKey("jira:w:" + OWNER_ID + ":" + boardId + ":" + widget);
+    }
+
+    private boolean myWorkCached(long boardId) {
+        return store.containsKey(JiraMyWorkService.cacheKey(OWNER_ID, boardId));
     }
 
     private static String payload(String projectKey) {
@@ -190,5 +200,59 @@ class JiraWebhookReceiverTest {
 
         org.mockito.Mockito.verify(eventLogService).record(
                 org.mockito.Mockito.eq(OWNER_ID), any());
+    }
+
+    @Test
+    @DisplayName("★ 내 작업 칸반 캐시도 해당 보드 것만 비운다")
+    void evictsMyWorkOfMatchingBoard() {
+        primeWidgetCaches();
+
+        receiver.handle(TOKEN, payload("TEAM"));
+
+        assertThat(myWorkCached(TEAM_BOARD)).isFalse();
+    }
+
+    @Test
+    @DisplayName("무관한 프로젝트의 이벤트는 내 작업 캐시를 건드리지 않는다")
+    void keepsMyWorkOfUntrackedProject() {
+        primeWidgetCaches();
+
+        receiver.handle(TOKEN, payload("OTHER"));
+
+        assertThat(myWorkCached(TEAM_BOARD)).isTrue();
+    }
+
+    @Test
+    @DisplayName("★ 이슈 상세는 이벤트가 가리키는 이슈 한 건만 비운다")
+    void evictsOnlyTheAffectedIssueDetail() {
+        prime(JiraIssueDetailService.cacheKey(OWNER_ID, "TEAM-1"));
+        prime(JiraIssueDetailService.cacheKey(OWNER_ID, "TEAM-2"));
+
+        receiver.handle(TOKEN, payload("TEAM"));
+
+        assertThat(store.containsKey(JiraIssueDetailService.cacheKey(OWNER_ID, "TEAM-1"))).isFalse();
+        // 다른 이슈의 상세는 남는다. 이슈 키로 정확히 짚으므로 과잉 무효화가 없다.
+        assertThat(store.containsKey(JiraIssueDetailService.cacheKey(OWNER_ID, "TEAM-2"))).isTrue();
+    }
+
+    @Test
+    @DisplayName("★ 추적 보드 밖 프로젝트의 이벤트라도 그 이슈 상세는 비운다")
+    void evictsIssueDetailEvenWhenProjectIsUntracked() {
+        prime(JiraIssueDetailService.cacheKey(OWNER_ID, "OTHER-1"));
+
+        receiver.handle(TOKEN, payload("OTHER"));
+
+        // 볼 수 있는 이슈면 추적 보드와 무관하게 상세를 열어 뒀을 수 있다.
+        assertThat(store.containsKey(JiraIssueDetailService.cacheKey(OWNER_ID, "OTHER-1"))).isFalse();
+    }
+
+    @Test
+    @DisplayName("이슈 상세 캐시는 소유자별로 분리된다")
+    void doesNotEvictAnotherOwnersIssueDetail() {
+        prime(JiraIssueDetailService.cacheKey(2L, "TEAM-1"));
+
+        receiver.handle(TOKEN, payload("TEAM"));
+
+        assertThat(store.containsKey(JiraIssueDetailService.cacheKey(2L, "TEAM-1"))).isTrue();
     }
 }

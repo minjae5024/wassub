@@ -3,6 +3,7 @@ package com.sixmen.backend.integration.jira.client;
 import com.sixmen.backend.integration.jira.client.dto.JiraBoardsResponse;
 import com.sixmen.backend.integration.jira.client.dto.JiraIssuesResponse;
 import com.sixmen.backend.integration.jira.client.dto.JiraSprintsResponse;
+import com.sixmen.backend.integration.jira.client.dto.JiraTransitionsResponse;
 import com.sixmen.backend.integration.jira.exception.JiraApiException;
 import com.sixmen.backend.integration.jira.service.JiraAccessContext;
 import com.sixmen.backend.integration.jira.service.JiraRateLimitGuard;
@@ -10,6 +11,8 @@ import com.sixmen.backend.integration.jira.service.JiraTokenService;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
@@ -131,8 +134,51 @@ public class JiraApiClient {
                         .build());
     }
 
+    /**
+     * 이슈 1건의 상세. 선행 관계 표시에 쓰므로 {@code issuelinks}를 함께 요청한다.
+     *
+     * <p>링크의 상대 이슈에는 {@code summary}·{@code status}·{@code priority}가 함께 실려 오므로
+     * dependency 표시에 추가 호출이 필요 없다.
+     */
+    public JiraIssuesResponse.Issue issueDetail(Long userId, String issueKey, String fields) {
+        return get(userId, JiraIssuesResponse.Issue.class,
+                (cloudId, uri) -> uri.path(api3(cloudId, "/issue/" + issueKey))
+                        .queryParam("fields", fields)
+                        .build());
+    }
+
+    /**
+     * 현재 상태에서 적용 가능한 전이 목록.
+     *
+     * <p>Jira는 상태를 직접 설정할 수 없고 전이로만 바꾼다. 목표 상태로 가는 전이가 여기 없으면
+     * 워크플로가 그 이동을 허용하지 않는다는 뜻이다.
+     */
+    public JiraTransitionsResponse availableTransitions(Long userId, String issueKey) {
+        return get(userId, JiraTransitionsResponse.class,
+                (cloudId, uri) -> uri.path(api3(cloudId, "/issue/" + issueKey + "/transitions"))
+                        .queryParam("expand", "transitions.fields")
+                        .build());
+    }
+
+    /**
+     * 전이를 적용해 이슈 상태를 바꾼다. 성공 시 Jira는 204를 반환한다.
+     *
+     * <p>이 클래스의 유일한 쓰기 호출이다. 토큰 갱신·401 재시도·429 보류·오류 변환은 조회와 같은
+     * 실행 경로를 그대로 탄다.
+     */
+    public void applyTransition(Long userId, String issueKey, String transitionId) {
+        execute(userId, Void.class,
+                (cloudId, uri) -> uri.path(api3(cloudId, "/issue/" + issueKey + "/transitions")).build(),
+                Map.of("transition", Map.of("id", transitionId)));
+    }
+
     private static String agile(String cloudId, String path) {
         return "/ex/jira/" + cloudId + "/rest/agile/1.0" + path;
+    }
+
+    /** 이슈 상세·전이는 Agile이 아니라 플랫폼 REST v3에 있다. */
+    private static String api3(String cloudId, String path) {
+        return "/ex/jira/" + cloudId + "/rest/api/3" + path;
     }
 
     /**
@@ -142,6 +188,16 @@ public class JiraApiClient {
      * 악화시키기만 한다.
      */
     private <T> T get(Long userId, Class<T> responseType, UriFactory uriFactory) {
+        return execute(userId, responseType, uriFactory, null);
+    }
+
+    /**
+     * 토큰을 붙여 호출하고, 401이면 강제 갱신 후 1회 재시도한다.
+     *
+     * <p>{@code body}가 null이면 GET, 아니면 POST다. <b>쓰기도 같은 경로를 타야</b> 갱신·재시도·
+     * 보류·오류 변환 정책이 조회와 어긋나지 않는다.
+     */
+    private <T> T execute(Long userId, Class<T> responseType, UriFactory uriFactory, Object body) {
         if (rateLimitGuard.isOnHold(userId)) {
             log.debug("Jira 호출 보류 중이라 요청을 건너뜁니다. userId={}", userId);
             throw JiraApiException.rateLimited();
@@ -149,12 +205,12 @@ public class JiraApiClient {
 
         JiraAccessContext context = tokenService.accessContext(userId);
         try {
-            return call(context, responseType, uriFactory);
+            return call(context, responseType, uriFactory, body);
         } catch (HttpClientErrorException.Unauthorized e) {
             log.info("Jira 401 수신 — 토큰 갱신 후 1회 재시도합니다. userId={}", userId);
             JiraAccessContext refreshed = tokenService.forceRefresh(userId);
             try {
-                return call(refreshed, responseType, uriFactory);
+                return call(refreshed, responseType, uriFactory, body);
             } catch (HttpClientErrorException.Unauthorized retryFailure) {
                 throw JiraApiException.unauthorized();
             } catch (RestClientException retryFailure) {
@@ -165,9 +221,14 @@ public class JiraApiClient {
         }
     }
 
-    private <T> T call(JiraAccessContext context, Class<T> responseType, UriFactory uriFactory) {
-        return restClient.get()
-                .uri(uri -> uriFactory.build(context.cloudId(), uri))
+    private <T> T call(JiraAccessContext context, Class<T> responseType, UriFactory uriFactory, Object body) {
+        Function<UriBuilder, URI> uri = builder -> uriFactory.build(context.cloudId(), builder);
+
+        RestClient.RequestHeadersSpec<?> request = body == null
+                ? restClient.get().uri(uri)
+                : restClient.post().uri(uri).contentType(MediaType.APPLICATION_JSON).body(body);
+
+        return request
                 .header("Authorization", "Bearer " + context.accessToken())
                 .accept(MediaType.APPLICATION_JSON)
                 .retrieve()
@@ -197,6 +258,11 @@ public class JiraApiClient {
             }
             if (status == HttpStatus.NOT_FOUND) {
                 return new JiraApiException(HttpStatus.NOT_FOUND, "Jira에서 해당 리소스를 찾을 수 없습니다.");
+            }
+            if (status == HttpStatus.BAD_REQUEST) {
+                // 전이에 필수 입력이 걸려 있는 경우가 여기로 온다. 원문 본문은 노출하지 않는다.
+                return new JiraApiException(HttpStatus.BAD_REQUEST,
+                        "Jira가 요청을 거부했습니다. 이 상태 변경에는 Jira에서 추가 입력이 필요할 수 있습니다.");
             }
             return new JiraApiException(HttpStatus.BAD_GATEWAY, "Jira 요청이 거부되었습니다.", e);
         }

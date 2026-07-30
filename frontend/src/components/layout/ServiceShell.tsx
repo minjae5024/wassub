@@ -1,11 +1,37 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, type ReactNode } from "react";
+import { getMe } from "@/features/auth/api/auth-api";
+import { authTokenStore } from "@/features/auth/storage/auth-token-store";
 import { ServiceHeader } from "./ServiceHeader";
 
 export function ServiceShell({ children }: { children: ReactNode }) {
   const isDashboard = usePathname() === "/dashboard";
+  const router = useRouter();
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+
+  useEffect(() => {
+    if (!authTokenStore.getAccessToken()) {
+      router.replace("/login");
+      return;
+    }
+
+    getMe()
+      .then(() => setIsAuthenticated(true))
+      .catch(() => router.replace("/login"));
+  }, [router]);
+
+  if (!isAuthenticated) {
+    return (
+      <main className="grid min-h-screen place-items-center bg-canvas text-content">
+        <p role="status" className="font-sans text-sm text-content-muted">
+          로그인 상태를 확인하고 있습니다.
+        </p>
+      </main>
+    );
+  }
 
   return (
     <div

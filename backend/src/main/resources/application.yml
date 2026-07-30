@@ -75,8 +75,11 @@ app:
       redirect-uri: ${JIRA_REDIRECT_URI:http://localhost:8080/api/jira/oauth/callback}
       success-redirect-uri: ${JIRA_SUCCESS_REDIRECT_URI:http://localhost:3000/dashboard}
       failure-redirect-uri: ${JIRA_FAILURE_REDIRECT_URI:http://localhost:3000/dashboard?jira=failed}
+      # write:jira-work는 칸반 드래그 상태 변경(전이)에만 쓴다. 스코프가 늘었으므로
+      # 기존 연동 사용자는 재연동해야 상태 변경이 동작한다(그 전에는 403).
       scopes: >-
         read:jira-work
+        write:jira-work
         read:board-scope:jira-software
         read:sprint:jira-software
         read:issue-details:jira
@@ -108,6 +111,7 @@ integration:
       redirect-uri: ${NOTION_REDIRECT_URI:http://localhost:8080/api/notion/oauth/callback}
       authorization-uri: ${NOTION_AUTHORIZATION_URI:https://api.notion.com/v1/oauth/authorize}
       token-uri: ${NOTION_TOKEN_URI:https://api.notion.com/v1/oauth/token}
+      revoke-uri: ${NOTION_REVOKE_URI:https://api.notion.com/v1/oauth/revoke}
       api-version: ${NOTION_API_VERSION:2026-03-11}
       cookie-encryption-key-base64: ${NOTION_COOKIE_ENCRYPTION_KEY_BASE64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
       attempt-ttl: ${NOTION_OAUTH_ATTEMPT_TTL:5m}

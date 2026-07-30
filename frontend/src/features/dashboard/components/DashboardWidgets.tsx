@@ -5,6 +5,7 @@ import {
   CompactWidgetContent,
   DetailWidgetActions,
   DetailWidgetContent,
+  isWidgetExpandable,
 } from "@/features/dashboard/components/DashboardWidgetContent";
 import {
   DASHBOARD_WIDGET_BY_ID,
@@ -55,13 +56,16 @@ export function DashboardWidgets() {
       >
         {DASHBOARD_LAYOUT.map(({ id, className }) => {
           const widget = DASHBOARD_WIDGET_BY_ID.get(id);
+          const isExpandable = widget ? isWidgetExpandable(widget) : false;
 
           return widget ? (
             <DashboardWidgetCard
               key={id}
               widget={widget}
               className={className}
-              onExpand={() => setExpandedWidgetId(id)}
+              onExpand={
+                isExpandable ? () => setExpandedWidgetId(id) : undefined
+              }
             />
           ) : null;
         })}
@@ -84,21 +88,23 @@ function DashboardWidgetCard({
 }: {
   widget: DashboardWidget;
   className: string;
-  onExpand: () => void;
+  onExpand?: () => void;
 }) {
   return (
     <article
       aria-label={`${widget.name} 위젯`}
-      role="button"
-      tabIndex={0}
+      role={onExpand ? "button" : undefined}
+      tabIndex={onExpand ? 0 : undefined}
       onClick={onExpand}
       onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") {
+        if (onExpand && (event.key === "Enter" || event.key === " ")) {
           event.preventDefault();
           onExpand();
         }
       }}
-      className={`relative flex min-w-0 cursor-pointer flex-col overflow-hidden border-2 border-line bg-surface shadow-[6px_6px_0_var(--theme-line)] focus-visible:outline-4 focus-visible:outline-offset-[-4px] focus-visible:outline-accent ${className}`}
+      className={`relative flex min-w-0 flex-col border-2 border-line bg-surface shadow-[6px_6px_0_var(--theme-line)] focus-visible:outline-4 focus-visible:outline-offset-[-4px] focus-visible:outline-accent ${
+        onExpand ? "cursor-pointer overflow-hidden" : "overflow-visible"
+      } ${className}`}
     >
       <header
         className="flex shrink-0 items-center justify-between gap-3 border-b-2 border-line px-3.5 py-2 text-white"
@@ -117,7 +123,11 @@ function DashboardWidgetCard({
           {widget.eyebrow}
         </span>
       </header>
-      <div className="min-h-0 min-w-0 flex-1 overflow-visible p-3.5 md:overflow-hidden">
+      <div
+        className={`min-h-0 min-w-0 flex-1 overflow-visible p-3.5 ${
+          onExpand ? "md:overflow-hidden" : "md:overflow-visible"
+        }`}
+      >
         <CompactWidgetContent widget={widget} />
       </div>
     </article>

@@ -120,6 +120,10 @@ public class NotionConnection {
             String duplicatedTemplateId,
             Instant updatedAt
     ) {
+        if (status == NotionConnectionStatus.DISCONNECTING
+                || status == NotionConnectionStatus.REVOKED_PENDING_DELETE) {
+            throw new IllegalStateException("연결 해제 중에는 재연결할 수 없습니다.");
+        }
         this.workspaceId = requireText(workspaceId, "workspaceId");
         this.workspaceName = optionalText(workspaceName, "workspaceName");
         this.workspaceIcon = optionalText(workspaceIcon, "workspaceIcon");
@@ -137,6 +141,23 @@ public class NotionConnection {
     public void markReauthenticationRequired(Instant updatedAt) {
         this.status = NotionConnectionStatus.REAUTH_REQUIRED;
         this.updatedAt = Objects.requireNonNull(updatedAt, "updatedAt은 필수입니다.");
+    }
+
+    public void beginDisconnect(Instant updatedAt) {
+        this.status = NotionConnectionStatus.DISCONNECTING;
+        this.updatedAt = Objects.requireNonNull(updatedAt, "updatedAt is required");
+    }
+
+    public void markRevoked(Instant updatedAt) {
+        if (status != NotionConnectionStatus.DISCONNECTING) {
+            throw new IllegalStateException("Only a disconnecting connection can be marked revoked");
+        }
+        this.status = NotionConnectionStatus.REVOKED_PENDING_DELETE;
+        this.updatedAt = Objects.requireNonNull(updatedAt, "updatedAt is required");
+    }
+
+    public boolean isAvailableForUse() {
+        return status == NotionConnectionStatus.ACTIVE;
     }
 
     /** 외부 호출 전에 현재 연결이 사용자 재승인을 요구하는지 반환한다. */

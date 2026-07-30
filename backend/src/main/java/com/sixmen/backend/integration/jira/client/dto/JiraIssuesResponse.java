@@ -38,8 +38,24 @@ public record JiraIssuesResponse(
             Named priority,
             Named issuetype,
             String updated,
-            String duedate
+            String duedate,
+            List<IssueLink> issuelinks
     ) {
+    }
+
+    /**
+     * 이슈 링크 1건. {@code inwardIssue}/{@code outwardIssue} 중 <b>한쪽만</b> 채워진다.
+     *
+     * <p>채워진 쪽이 상대 이슈다. {@code inwardIssue}가 있으면 "현재 이슈 {@code type.inward} 상대",
+     * {@code outwardIssue}가 있으면 "현재 이슈 {@code type.outward} 상대"로 읽는다. 방향과 타입을
+     * 함께 봐야 현재 이슈가 선행인지 후행인지 뒤바뀌지 않는다.
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record IssueLink(String id, LinkType type, Issue inwardIssue, Issue outwardIssue) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record LinkType(String name, String inward, String outward) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

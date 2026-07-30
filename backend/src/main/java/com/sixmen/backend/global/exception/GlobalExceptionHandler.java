@@ -9,10 +9,13 @@ import com.sixmen.backend.integration.notion.client.NotionApiException;
 import com.sixmen.backend.integration.notion.client.NotionApiFailure;
 import com.sixmen.backend.integration.notion.client.NotionTokenRefreshException;
 import com.sixmen.backend.integration.notion.client.NotionTokenRefreshFailure;
+import com.sixmen.backend.integration.notion.client.NotionTokenRevokeException;
+import com.sixmen.backend.integration.notion.client.NotionTokenRevokeFailure;
 import com.sixmen.backend.integration.notion.domain.InvalidNotionOAuthReturnPathException;
 import com.sixmen.backend.integration.notion.security.ExpiredNotionOAuthAttemptException;
 import com.sixmen.backend.integration.notion.security.InvalidNotionOAuthAttemptCookieException;
 import com.sixmen.backend.integration.notion.service.InvalidNotionOAuthCallbackException;
+import com.sixmen.backend.integration.notion.service.NotionConnectionDisconnectException;
 import com.sixmen.backend.integration.notion.service.NotionConnectionUnavailableException;
 import com.sixmen.backend.workspace.exception.WorkspaceAlreadyConnectedException;
 import com.sixmen.backend.workspace.exception.WorkspaceMembershipException;
@@ -228,6 +231,37 @@ public class GlobalExceptionHandler {
             case INVALID_RESPONSE, UNKNOWN_PROVIDER_ERROR ->
                     notionError(HttpStatus.BAD_GATEWAY, NOTION_BAD_RESPONSE_MESSAGE, request);
         };
+    }
+
+    /**
+     * revoke 실패를 provider 원문이 아닌 고정 메시지와 HTTP 상태로만 변환한다. 로그에도 failure 분류와 경로만 기록해 token, client secret, provider 응답 원문의 노출을 막는다.
+     * TOKEN_REJECTED는 Service가 기존 토큰으로 보고 연결을 삭제하므로 원칙적으로 여기까지 오지 않지만, 계층 순서 오류로 전달되면 해제 성공을 가정하지 않는 502로 처리한다.
+     */
+    @ExceptionHandler(NotionTokenRevokeException.class)
+    public ResponseEntity<ErrorResponse> handleNotionTokenRevokeFailure(
+            NotionTokenRevokeException exception,
+            HttpServletRequest request
+    ) {
+        NotionTokenRevokeFailure failure = exception.failure();
+        log.warn("Notion token revoke failure: failure={}, path={}", failure, request.getRequestURI());
+        return switch (failure) {
+            case RATE_LIMITED -> notionError(HttpStatus.TOO_MANY_REQUESTS, NOTION_RATE_LIMIT_MESSAGE, request);
+            case PROVIDER_UNAVAILABLE, NETWORK_ERROR ->
+                    notionError(HttpStatus.SERVICE_UNAVAILABLE, NOTION_UNAVAILABLE_MESSAGE, request);
+            case CLIENT_AUTHENTICATION_FAILED, UNKNOWN_PROVIDER_ERROR, TOKEN_REJECTED ->
+                    notionError(HttpStatus.BAD_GATEWAY, NOTION_BAD_RESPONSE_MESSAGE, request);
+            case INVALID_RESPONSE -> notionError(HttpStatus.BAD_GATEWAY, NOTION_BAD_RESPONSE_MESSAGE, request);
+        };
+    }
+
+    /**
+     * 복호화 실패는 사용자가 고칠 수 있는 요청 오류가 아니라 서버의 저장 데이터 또는 키 문제다.
+     * 안전한 고정 메시지만 반환하고 암호문과 예외 원인은 기록하지 않는다.
+     */
+    @ExceptionHandler(NotionConnectionDisconnectException.class)
+    public ResponseEntity<ErrorResponse> handleNotionConnectionDisconnectFailure(HttpServletRequest request) {
+        log.error("Notion connection disconnect failed safely: path={}", request.getRequestURI());
+        return notionError(HttpStatus.INTERNAL_SERVER_ERROR, "Notion 연결 정보를 안전하게 처리할 수 없습니다.", request);
     }
 
     /**

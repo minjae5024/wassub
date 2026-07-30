@@ -1,3 +1,5 @@
+import { JiraIntegrationSettings } from "@/features/jira/components/JiraIntegrationSettings";
+
 export default function IntegrationsSettingsPage() {
   return (
     <div>
@@ -10,15 +12,7 @@ export default function IntegrationsSettingsPage() {
           외부 협업 서비스의 연결 상태와 연동 범위를 관리합니다.
         </p>
       </header>
-      <div className="mt-8 border-2 border-dashed border-line-subtle bg-canvas px-5 py-12 text-center">
-        <span className="inline-grid size-10 place-items-center border-2 border-line bg-highlight text-lg font-black shadow-[3px_3px_0_var(--theme-line)]">
-          +
-        </span>
-        <p className="mt-5 text-sm font-black">연동 서비스 설정 준비 중</p>
-        <p className="mt-2 font-sans text-xs text-content-subtle">
-          Jira, GitLab, Notion, Mattermost 연결 항목이 이곳에 표시됩니다.
-        </p>
-      </div>
+      <JiraIntegrationSettings />
     </div>
   );
 }

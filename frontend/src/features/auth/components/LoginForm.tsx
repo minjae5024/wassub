@@ -1,87 +1,36 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState, type SubmitEvent as ReactSubmitEvent } from "react";
-import { ApiRequestError } from "@/lib/api/http-client";
-import { login } from "../api/auth-api";
-import { authTokenStore } from "../storage/auth-token-store";
-import { AuthField, submitButtonClassName } from "./AuthShell";
+import { useState } from "react";
+import { getGitLabOAuthLoginUrl } from "../api/auth-api";
+import { submitButtonClassName } from "./AuthShell";
 
 export function LoginForm() {
-  const router = useRouter();
-  const [error, setError] = useState<string>();
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isRedirecting, setIsRedirecting] = useState(false);
 
-  const handleSubmit = async (event: ReactSubmitEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setError(undefined);
-    setIsSubmitting(true);
-
-    const form = event.currentTarget;
-    const data = new FormData(form);
-
-    try {
-      const tokens = await login({
-        email: String(data.get("email") ?? "").trim(),
-        password: String(data.get("password") ?? ""),
-      });
-      authTokenStore.save(
-        tokens,
-        data.get("remember") ? "persistent" : "session",
-      );
-      router.replace("/dashboard");
-    } catch (requestError) {
-      setError(
-        requestError instanceof ApiRequestError
-          ? requestError.message
-          : "로그인 중 오류가 발생했습니다.",
-      );
-    } finally {
-      setIsSubmitting(false);
+  const startGitLabLogin = () => {
+    if (isRedirecting) {
+      return;
     }
+
+    setIsRedirecting(true);
+    window.location.assign(getGitLabOAuthLoginUrl());
   };
 
   return (
-    <form className="space-y-5" onSubmit={handleSubmit}>
-      <fieldset disabled={isSubmitting} className="contents">
-        <AuthField
-          id="email"
-          label="이메일"
-          type="email"
-          placeholder="name@example.com"
-          autoComplete="email"
-        />
-        <AuthField
-          id="password"
-          label="비밀번호"
-          type="password"
-          placeholder="비밀번호를 입력하세요"
-          autoComplete="current-password"
-        />
-        <label className="flex cursor-pointer items-center gap-2 font-sans text-sm">
-          <input
-            type="checkbox"
-            name="remember"
-            className="size-4 accent-accent-bright"
-          />
-          로그인 유지
-        </label>
-      </fieldset>
-
-      {error ? (
-        <p role="alert" className="font-sans text-sm font-bold text-danger-content">
-          {error}
-        </p>
-      ) : null}
-
+    <div className="space-y-4">
       <button
-        type="submit"
-        disabled={isSubmitting}
-        aria-busy={isSubmitting}
+        type="button"
+        onClick={startGitLabLogin}
+        disabled={isRedirecting}
+        aria-busy={isRedirecting}
         className={`${submitButtonClassName} disabled:cursor-wait disabled:opacity-60`}
       >
-        {isSubmitting ? "로그인 중..." : "로그인 →"}
+        {isRedirecting ? "GitLab로 이동 중..." : "GitLab으로 로그인 →"}
       </button>
-    </form>
+      <p className="font-sans text-xs leading-5 text-content-subtle">
+        SSAFY GitLab 계정으로 인증합니다. 이메일과 비밀번호는 WASSUB에
+        저장되지 않습니다.
+      </p>
+    </div>
   );
 }

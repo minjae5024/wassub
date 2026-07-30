@@ -56,8 +56,9 @@ class JiraWidgetServiceAccessTest {
     @BeforeEach
     void setUp() {
         store = new FakeCacheStore();
+        SingleFlightCache cache = new SingleFlightCache(store, new ObjectMapper());
         widgetService = new JiraWidgetService(
-                apiClient, new SingleFlightCache(store, new ObjectMapper()), eventLogService);
+                apiClient, cache, eventLogService, new JiraBoardAccessGuard(apiClient, cache));
 
         // 권한 있는 사용자만 board 조회에 성공한다.
         when(apiClient.board(eq(ALLOWED_USER), anyLong()))
