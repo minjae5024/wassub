@@ -127,9 +127,9 @@ Add or update assertions so the production mutation `connection.serviceUserId` o
 NotionConnection connection = NotionConnection.create(
         10L, "notion-workspace", "A502", null, "bot", "owner",
         "bearer", "encrypted-access", "encrypted-refresh", null, now);
-assertThat(connection.getWorkspaceId()).isEqualTo(10L);
+assertThat(connection.getServiceWorkspaceId()).isEqualTo(10L);
 
-when(repository.findByWorkspaceIdForUpdate(10L)).thenReturn(Optional.of(connection));
+when(repository.findByServiceWorkspaceIdForUpdate(10L)).thenReturn(Optional.of(connection));
 assertThat(service.refresh(10L)).isEqualTo(NotionTokenRefreshOutcome.REFRESHED);
 ```
 
@@ -143,26 +143,27 @@ Run:
 gradlew.bat test --tests '*NotionConnectionTest' --tests '*NotionConnectionRepositoryTest' --tests '*NotionConnectionServiceTest' --tests '*NotionAccessTokenServiceTest' --tests '*NotionTokenRefreshServiceTest' --tests '*NotionApiServiceTest' --tests '*NotionConnectionQueryServiceTest' --tests '*NotionConnectionDisconnect*Test' --console=plain
 ```
 
-Expected: compilation failures for missing `getWorkspaceId`, `findByWorkspaceId`, and Workspace-based signatures.
+Expected: compilation failures for missing `getServiceWorkspaceId`, `findByServiceWorkspaceId`, and Workspace-based signatures.
 
 - [ ] **Step 3: Implement Workspace ownership in entity and repository**
 
 ```java
 @Table(name = "notion_connection",
        uniqueConstraints = @UniqueConstraint(
-           name = "uk_notion_connection_workspace", columnNames = "workspace_id"))
+           name = "uk_notion_connection_service_workspace", columnNames = "service_workspace_id"))
 public class NotionConnection {
-    @Column(name = "workspace_id", nullable = false)
-    private Long workspaceId;
+    @Column(name = "service_workspace_id", nullable = false)
+    private Long serviceWorkspaceId;
 }
 ```
 
 ```java
-Optional<NotionConnection> findByWorkspaceId(Long workspaceId);
+Optional<NotionConnection> findByServiceWorkspaceId(Long serviceWorkspaceId);
 
 @Lock(LockModeType.PESSIMISTIC_WRITE)
-@Query("select connection from NotionConnection connection where connection.workspaceId = :workspaceId")
-Optional<NotionConnection> findByWorkspaceIdForUpdate(@Param("workspaceId") Long workspaceId);
+@Query("select connection from NotionConnection connection where connection.serviceWorkspaceId = :serviceWorkspaceId")
+Optional<NotionConnection> findByServiceWorkspaceIdForUpdate(
+        @Param("serviceWorkspaceId") Long serviceWorkspaceId);
 ```
 
 - [ ] **Step 4: Propagate `workspaceId` through connection and token services**
@@ -431,7 +432,7 @@ git commit -m "feat: [S15P11A502-132] Workspace Notion 연결 API 제공"
 
 - [ ] **Step 1: Update executable schema contract if present**
 
-Use `workspace_id BIGINT NOT NULL` and `UNIQUE (workspace_id)` for `notion_connection`; remove the user ownership column and constraint. Do not add invitation tables.
+Use `service_workspace_id BIGINT NOT NULL` and `UNIQUE (service_workspace_id)` for `notion_connection`; retain the existing provider `workspace_id`, remove the user ownership column and constraint, and do not add invitation tables.
 
 - [ ] **Step 2: Update ADR and flows**
 

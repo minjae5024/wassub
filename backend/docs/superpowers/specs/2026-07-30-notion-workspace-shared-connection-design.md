@@ -79,8 +79,9 @@ WorkspaceMember requireOwner(Long userId, Long workspaceId);
 
 ### NotionConnection
 
-`NotionConnection.serviceUserId`를 `NotionConnection.workspaceId`로 교체한다. 테이블은
-`workspace_id`에 unique 제약을 두어 Workspace당 연결을 하나만 허용한다.
+`NotionConnection.serviceUserId`를 `NotionConnection.serviceWorkspaceId`로 교체한다. 기존
+`workspaceId`는 Notion 공급자가 발급한 Workspace ID이므로 의미를 유지한다. 테이블은
+`service_workspace_id`에 unique 제약을 두어 서비스 Workspace당 연결을 하나만 허용한다.
 
 연결에는 다음 Notion 전용 상태를 유지한다.
 

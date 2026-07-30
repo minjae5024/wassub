@@ -28,8 +28,8 @@ public final class NotionApiService {
      * 현재 연결의 bot 정보를 조회하고 첫 401에 한해 최신 token으로 한 번만 재시도한다.
      * 두 번째 401은 추가 refresh를 막기 위해 재인증 필요 상태로만 변환한다.
      */
-    public NotionBotUser retrieveCurrentBot(Long serviceUserId) {
-        NotionAccessTokenSnapshot firstSnapshot = accessTokenService.load(serviceUserId);
+    public NotionBotUser retrieveCurrentBot(Long serviceWorkspaceId) {
+        NotionAccessTokenSnapshot firstSnapshot = accessTokenService.load(serviceWorkspaceId);
         try {
             return apiClient.retrieveCurrentBot(firstSnapshot.accessToken());
         } catch (NotionApiException exception) {
@@ -39,7 +39,7 @@ public final class NotionApiService {
         }
 
         NotionTokenRefreshOutcome refreshOutcome = tokenRefreshService.refreshIfUnchanged(
-                serviceUserId,
+                serviceWorkspaceId,
                 firstSnapshot.accessTokenCiphertext()
         );
         if (refreshOutcome == NotionTokenRefreshOutcome.REAUTH_REQUIRED) {
@@ -50,7 +50,7 @@ public final class NotionApiService {
             throw new NotionConnectionUnavailableException();
         }
 
-        NotionAccessTokenSnapshot latestSnapshot = accessTokenService.load(serviceUserId);
+        NotionAccessTokenSnapshot latestSnapshot = accessTokenService.load(serviceWorkspaceId);
         try {
             return apiClient.retrieveCurrentBot(latestSnapshot.accessToken());
         } catch (NotionApiException exception) {

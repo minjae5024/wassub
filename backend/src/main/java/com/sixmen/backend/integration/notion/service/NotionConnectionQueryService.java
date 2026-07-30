@@ -12,11 +12,11 @@ public class NotionConnectionQueryService {
     private final NotionConnectionRepository repository;
 
     @Transactional(readOnly = true)
-    public NotionConnectionInfo getConnection(Long serviceUserId) {
-        if (serviceUserId == null || serviceUserId <= 0) {
-            throw new IllegalArgumentException("serviceUserId must be positive");
+    public NotionConnectionInfo getConnection(Long serviceWorkspaceId) {
+        if (serviceWorkspaceId == null || serviceWorkspaceId <= 0) {
+            throw new IllegalArgumentException("serviceWorkspaceId must be positive");
         }
-        return repository.findByServiceUserId(serviceUserId)
+        return repository.findByServiceWorkspaceId(serviceWorkspaceId)
                 .map(NotionConnectionInfo::connected)
                 .orElseGet(NotionConnectionInfo::notConnected);
     }

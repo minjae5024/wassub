@@ -35,7 +35,7 @@ class NotionConnectionQueryServiceTest {
 
     @Test
     void returnsNotConnectedInfoWhenNoConnectionExists() {
-        when(repository.findByServiceUserId(7L)).thenReturn(Optional.empty());
+        when(repository.findByServiceWorkspaceId(7L)).thenReturn(Optional.empty());
 
         NotionConnectionInfo result = service.getConnection(7L);
 
@@ -46,13 +46,13 @@ class NotionConnectionQueryServiceTest {
         assertThat(result.workspaceIcon()).isNull();
         assertThat(result.connectedAt()).isNull();
         assertThat(result.updatedAt()).isNull();
-        verify(repository).findByServiceUserId(7L);
+        verify(repository).findByServiceWorkspaceId(7L);
     }
 
     @Test
     void returnsActiveConnectionInfo() {
         NotionConnection connection = connection();
-        when(repository.findByServiceUserId(7L)).thenReturn(Optional.of(connection));
+        when(repository.findByServiceWorkspaceId(7L)).thenReturn(Optional.of(connection));
 
         NotionConnectionInfo result = service.getConnection(7L);
 
@@ -69,7 +69,7 @@ class NotionConnectionQueryServiceTest {
     void returnsReauthenticationRequiredConnectionInfo() {
         NotionConnection connection = connection();
         connection.markReauthenticationRequired(UPDATED_AT);
-        when(repository.findByServiceUserId(7L)).thenReturn(Optional.of(connection));
+        when(repository.findByServiceWorkspaceId(7L)).thenReturn(Optional.of(connection));
 
         NotionConnectionInfo result = service.getConnection(7L);
 

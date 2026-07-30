@@ -12,10 +12,10 @@ import org.springframework.data.repository.query.Param;
 public interface NotionConnectionRepository extends JpaRepository<NotionConnection, Long> {
 
     /** 재연결 시 새 행 대신 기존 사용자 연결을 갱신하기 위해 조회한다. */
-    Optional<NotionConnection> findByServiceUserId(Long serviceUserId);
+    Optional<NotionConnection> findByServiceWorkspaceId(Long serviceWorkspaceId);
 
     /** 동일 사용자의 refresh가 여러 인스턴스에서 동시에 실행되지 않도록 연결 행에 쓰기 잠금을 건다. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select connection from NotionConnection connection where connection.serviceUserId = :serviceUserId")
-    Optional<NotionConnection> findByServiceUserIdForUpdate(@Param("serviceUserId") Long serviceUserId);
+    @Query("select connection from NotionConnection connection where connection.serviceWorkspaceId = :serviceWorkspaceId")
+    Optional<NotionConnection> findByServiceWorkspaceIdForUpdate(@Param("serviceWorkspaceId") Long serviceWorkspaceId);
 }
