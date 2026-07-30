@@ -63,7 +63,7 @@ class RestClientNotionTokenClientTest {
                         {
                           "grant_type": "authorization_code",
                           "code": "secret-authorization-code",
-                          "redirect_uri": "http://localhost:8080/api/v1/notion/oauth/callback"
+                          "redirect_uri": "http://localhost:8080/api/notion/oauth/callback"
                         }
                         """))
                 .andRespond(withSuccess(successResponse(), MediaType.APPLICATION_JSON));
@@ -214,9 +214,10 @@ class RestClientNotionTokenClientTest {
         return new NotionOAuthProperties(
                 CLIENT_ID,
                 CLIENT_SECRET,
-                URI.create("http://localhost:8080/api/v1/notion/oauth/callback"),
+                URI.create("http://localhost:8080/api/notion/oauth/callback"),
                 URI.create("https://api.notion.com/v1/oauth/authorize"),
                 TOKEN_URI,
+                URI.create("https://api.notion.com/v1/oauth/revoke"),
                 "2026-03-11",
                 "cookie-encryption-key",
                 Duration.ofMinutes(5),

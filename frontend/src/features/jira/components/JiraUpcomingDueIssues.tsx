@@ -1,9 +1,9 @@
 export type JiraUpcomingDueIssue = {
   id: string;
   title: string;
-  status: "To Do" | "In Progress";
+  status: string | null;
   daysLeft: number;
-  dueDateLabel: string;
+  dueDateLabel: string | null;
 };
 
 type JiraUpcomingDueIssuesProps = {
@@ -52,16 +52,21 @@ export function JiraUpcomingDueIssues({
 
               <div className="flex shrink-0 items-center justify-between gap-1">
                 <span className="border border-line bg-surface-subtle px-1.5 py-0.5 text-[9px] font-black text-content">
-                  {issue.status}
+                  {issue.status ?? "상태 정보 없음"}
                 </span>
                 <span
                   className={`border border-line px-2 py-0.5 font-mono text-[10px] font-black ${
-                    issue.daysLeft <= 1
+                    issue.daysLeft < 0
                       ? "bg-danger text-white"
                       : "bg-highlight text-content"
                   }`}
                 >
-                  D-{Math.max(0, issue.daysLeft)} ({issue.dueDateLabel})
+                  {issue.daysLeft < 0
+                    ? `지연 D+${Math.abs(issue.daysLeft)}`
+                    : issue.daysLeft === 0
+                      ? "D-Day"
+                      : `D-${issue.daysLeft}`}{" "}
+                  ({issue.dueDateLabel ?? "마감일 없음"})
                 </span>
               </div>
             </li>

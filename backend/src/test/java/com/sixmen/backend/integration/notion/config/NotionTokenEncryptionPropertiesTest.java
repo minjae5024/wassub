@@ -86,9 +86,10 @@ class NotionTokenEncryptionPropertiesTest {
         return new String[] {
                 "integration.notion.oauth.client-id=test-client-id",
                 "integration.notion.oauth.client-secret=test-client-secret",
-                "integration.notion.oauth.redirect-uri=http://localhost:8080/api/v1/notion/oauth/callback",
+                "integration.notion.oauth.redirect-uri=http://localhost:8080/api/notion/oauth/callback",
                 "integration.notion.oauth.authorization-uri=https://api.notion.com/v1/oauth/authorize",
                 "integration.notion.oauth.token-uri=https://api.notion.com/v1/oauth/token",
+                "integration.notion.oauth.revoke-uri=https://api.notion.com/v1/oauth/revoke",
                 "integration.notion.oauth.api-version=2026-03-11",
                 "integration.notion.oauth.cookie-encryption-key-base64=" + COOKIE_KEY_BASE64,
                 "integration.notion.oauth.attempt-ttl=5m",

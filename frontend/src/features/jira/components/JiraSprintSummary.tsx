@@ -1,25 +1,21 @@
 export type JiraSprintSummaryProps = {
   sprintName: string;
   periodLabel: string;
-  remainingDays: number;
-  totalStoryPoints: number;
-  completedStoryPoints: number;
+  remainingDays: number | null;
+  totalIssues: number;
+  completedIssues: number;
+  progressPct: number;
 };
 
 export function JiraSprintSummary({
   sprintName,
   periodLabel,
   remainingDays,
-  totalStoryPoints,
-  completedStoryPoints,
+  totalIssues,
+  completedIssues,
+  progressPct,
 }: JiraSprintSummaryProps) {
-  const progress =
-    totalStoryPoints > 0
-      ? Math.min(
-          100,
-          Math.round((completedStoryPoints / totalStoryPoints) * 100),
-        )
-      : 0;
+  const progress = Math.max(0, Math.min(100, progressPct));
 
   return (
     <section
@@ -32,9 +28,19 @@ export function JiraSprintSummary({
         </strong>
         <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] font-bold text-content-muted">
           <span>{periodLabel}</span>
-          <span className="bg-highlight px-2 py-0.5 text-content">
-            D-{Math.max(0, remainingDays)}
-          </span>
+          {remainingDays === null ? (
+            <span className="bg-surface px-2 py-0.5 text-content-muted">
+              종료일 없음
+            </span>
+          ) : (
+            <span className="bg-highlight px-2 py-0.5 text-content">
+              {remainingDays < 0
+                ? `지연 D+${Math.abs(remainingDays)}`
+                : remainingDays === 0
+                  ? "D-Day"
+                  : `D-${remainingDays}`}
+            </span>
+          )}
         </div>
       </div>
       <div className="flex items-center gap-3">
@@ -55,9 +61,10 @@ export function JiraSprintSummary({
           {progress}%
         </strong>
         <span className="shrink-0 font-mono text-[10px] font-bold text-content-muted">
-          {completedStoryPoints}/{totalStoryPoints} SP
+          {completedIssues}/{totalIssues} 이슈
         </span>
       </div>
+      {/* TODO(S15P11A502-6): 백엔드가 스토리 포인트 합계를 제공하면 별도 지표로 확장한다. */}
     </section>
   );
 }

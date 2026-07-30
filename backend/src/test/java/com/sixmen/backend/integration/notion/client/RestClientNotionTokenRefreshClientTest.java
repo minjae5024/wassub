@@ -146,9 +146,10 @@ class RestClientNotionTokenRefreshClientTest {
     /** Client 요청에 필요한 검증 완료 OAuth 설정을 만든다. */
     private NotionOAuthProperties properties() {
         return new NotionOAuthProperties("client-id", "client-secret",
-                URI.create("http://localhost:8080/api/v1/notion/oauth/callback"),
+                URI.create("http://localhost:8080/api/notion/oauth/callback"),
                 URI.create("https://api.notion.com/v1/oauth/authorize"),
-                URI.create("https://api.notion.com/v1/oauth/token"), "2026-03-11", "cookie-key",
+                URI.create("https://api.notion.com/v1/oauth/token"), URI.create("https://api.notion.com/v1/oauth/revoke"),
+                "2026-03-11", "cookie-key",
                 Duration.ofMinutes(5), URI.create("http://localhost:3000"), true,
                 Set.of("/notion/complete"));
     }

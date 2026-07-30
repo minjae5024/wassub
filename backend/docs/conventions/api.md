@@ -17,7 +17,6 @@
 
 | 경로 | 소유 |
 |---|---|
-| `/actuator/**` | Spring Boot Actuator |
 | `/swagger-ui/**`, `/v3/api-docs/**` | springdoc-openapi |
 | `/oauth2/authorization/**`, `/login/oauth2/code/**` | Spring Security OAuth2 Client |
 

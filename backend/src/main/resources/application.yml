@@ -25,8 +25,8 @@ spring:
         registration:
           gitlab:
             provider: gitlab
-            client-id: ${GITLAB_CLIENT_ID}
-            client-secret: ${GITLAB_CLIENT_SECRET}
+            client-id: ${GITLAB_CLIENT_ID:}
+            client-secret: ${GITLAB_CLIENT_SECRET:}
             client-authentication-method: client_secret_post
             authorization-grant-type: authorization_code
             redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
@@ -43,23 +43,16 @@ spring:
 server:
   port: 8080
 
-# .env의 값을 직접 읽는 것이 아니라, 실행 환경에 주입된 환경 변수를 참조한다.
-# 로컬 실행 전 IDE 또는 셸에서 .env 값을 환경 변수로 등록한다.
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health,info
-
 logging:
   level:
     com.sixmen.backend: INFO
 
 app:
+  frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:3000}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000}
   jwt:
-    secret: ${JWT_SECRET}   # 최소 32바이트, 환경변수 필수
+    secret: ${JWT_SECRET:test-jwt-secret-must-be-at-least-32-bytes-long-for-hs256}   # 최소 32바이트, 환경변수 필수
     access-token-expiration: 3600
     refresh-token-expiration: 1209600
   integration:
@@ -67,9 +60,9 @@ app:
       base-url: https://lab.ssafy.com/
     mattermost:
       base-url: https://meeting.ssafy.com/
-      incoming-webhook-id: ${MATTERMOST_INCOMING_WEBHOOK_ID}
-      outgoing-webhook-token: ${MATTERMOST_OUTGOING_WEBHOOK_TOKEN}
-      slash-command-token: ${MATTERMOST_SLASH_COMMAND_TOKEN}
+      incoming-webhook-id: ${MATTERMOST_INCOMING_WEBHOOK_ID:}
+      outgoing-webhook-token: ${MATTERMOST_OUTGOING_WEBHOOK_TOKEN:}
+      slash-command-token: ${MATTERMOST_SLASH_COMMAND_TOKEN:}
     notion:
       base-url: https://api.notion.com/
     jira:
@@ -82,8 +75,11 @@ app:
       redirect-uri: ${JIRA_REDIRECT_URI:http://localhost:8080/api/jira/oauth/callback}
       success-redirect-uri: ${JIRA_SUCCESS_REDIRECT_URI:http://localhost:3000/dashboard}
       failure-redirect-uri: ${JIRA_FAILURE_REDIRECT_URI:http://localhost:3000/dashboard?jira=failed}
+      # write:jira-work는 칸반 드래그 상태 변경(전이)에만 쓴다. 스코프가 늘었으므로
+      # 기존 연동 사용자는 재연동해야 상태 변경이 동작한다(그 전에는 403).
       scopes: >-
         read:jira-work
+        write:jira-work
         read:board-scope:jira-software
         read:sprint:jira-software
         read:issue-details:jira
@@ -108,15 +104,16 @@ integration:
       connect-timeout: ${NOTION_HTTP_CONNECT_TIMEOUT:3s}
       read-timeout: ${NOTION_HTTP_READ_TIMEOUT:5s}
     token-encryption:
-      key-base64: ${NOTION_TOKEN_ENCRYPTION_KEY_BASE64}
+      key-base64: ${NOTION_TOKEN_ENCRYPTION_KEY_BASE64:AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
     oauth:
       client-id: ${NOTION_CLIENT_ID:}
       client-secret: ${NOTION_CLIENT_SECRET}
-      redirect-uri: ${NOTION_REDIRECT_URI:http://localhost:8080/api/v1/notion/oauth/callback}
+      redirect-uri: ${NOTION_REDIRECT_URI:http://localhost:8080/api/notion/oauth/callback}
       authorization-uri: ${NOTION_AUTHORIZATION_URI:https://api.notion.com/v1/oauth/authorize}
       token-uri: ${NOTION_TOKEN_URI:https://api.notion.com/v1/oauth/token}
+      revoke-uri: ${NOTION_REVOKE_URI:https://api.notion.com/v1/oauth/revoke}
       api-version: ${NOTION_API_VERSION:2026-03-11}
-      cookie-encryption-key-base64: ${NOTION_COOKIE_ENCRYPTION_KEY_BASE64}
+      cookie-encryption-key-base64: ${NOTION_COOKIE_ENCRYPTION_KEY_BASE64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
       attempt-ttl: ${NOTION_OAUTH_ATTEMPT_TTL:5m}
       frontend-base-uri: ${FRONTEND_BASE_URI:http://localhost:3000}
       cookie-secure: ${NOTION_COOKIE_SECURE:true}
@@ -126,7 +123,7 @@ integration:
     base-url: https://lab.ssafy.com
     api-base-url: https://lab.ssafy.com/api/v4
     token-uri: https://lab.ssafy.com/oauth/token
-    client-id: ${GITLAB_CLIENT_ID}
-    client-secret: ${GITLAB_CLIENT_SECRET}
+    client-id: ${GITLAB_CLIENT_ID:}
+    client-secret: ${GITLAB_CLIENT_SECRET:}
   oauth-token:
-    encryption-key: ${OAUTH_TOKEN_ENCRYPTION_KEY}
+    encryption-key: ${OAUTH_TOKEN_ENCRYPTION_KEY:VGhpc0lzQVRlc3RLZXlGb3JPRzI1NkJpdHMhISEhISE=}

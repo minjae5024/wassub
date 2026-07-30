@@ -3,11 +3,15 @@ package com.sixmen.backend.global.exception;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.sixmen.backend.global.response.ErrorResponse;
+import com.sixmen.backend.integration.gitlab.exception.GitLabDashboardAccessException;
+import com.sixmen.backend.integration.gitlab.exception.GitLabDashboardApiException;
 import com.sixmen.backend.integration.notion.client.NotionApiException;
 import com.sixmen.backend.integration.notion.client.NotionApiFailure;
 import com.sixmen.backend.integration.notion.client.NotionTokenRefreshException;
 import com.sixmen.backend.integration.notion.client.NotionTokenRefreshFailure;
 import com.sixmen.backend.integration.notion.service.NotionConnectionUnavailableException;
+import com.sixmen.backend.workspace.exception.WorkspaceAlreadyConnectedException;
+import com.sixmen.backend.workspace.exception.WorkspaceMembershipException;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -86,6 +90,83 @@ class GlobalExceptionHandlerTest {
         assertResponse(response, 502, "Notion 서비스 응답을 처리할 수 없습니다.");
         assertThat(response.getBody().toString()).doesNotContain(providerSecret);
         assertThat(output.getAll()).doesNotContain(providerSecret);
+    }
+
+    /** 이미 다른 워크스페이스에 연결된 GitLab 프로젝트는 409로 응답해야 한다. */
+    @Test
+    void workspaceAlreadyConnectedReturnsConflict() {
+        ResponseEntity<ErrorResponse> response = handler.handleWorkspaceAlreadyConnected(
+                new WorkspaceAlreadyConnectedException("project 502 already connected to workspace 10"), request);
+
+        assertResponse(response, 409, "이미 다른 워크스페이스에 연결된 GitLab 프로젝트입니다.");
+    }
+
+    /**
+     * 대시보드 접근 거절 사유별로 고정된 상태·메시지로 매핑해야 한다.
+     *
+     * <p>{@code handleGitLabDashboardAccess}의 switch는 exhaustive이므로 {@code Reason}에 값을
+     * 추가하면 컴파일이 깨진다. 이 테스트는 그때 상태 코드까지 함께 정하도록 남겨둔다.
+     */
+    @ParameterizedTest
+    @MethodSource("dashboardAccessFailureMappings")
+    void gitLabDashboardAccessFailureReturnsSafeMappedResponse(
+            GitLabDashboardAccessException.Reason reason,
+            int expectedStatus,
+            String expectedMessage
+    ) {
+        ResponseEntity<ErrorResponse> response = handler.handleGitLabDashboardAccess(
+                new GitLabDashboardAccessException(reason), request);
+
+        assertResponse(response, expectedStatus, expectedMessage);
+    }
+
+    /** Reason 전체가 매핑 표에 들어 있어야 한다 — 새 값을 추가하고 표를 잊는 것을 막는다. */
+    @Test
+    void dashboardAccessMappingCoversEveryReason() {
+        assertThat(dashboardAccessFailureMappings().map(arguments -> arguments.get()[0]))
+                .containsExactlyInAnyOrder((Object[]) GitLabDashboardAccessException.Reason.values());
+    }
+
+    private static Stream<Arguments> dashboardAccessFailureMappings() {
+        return Stream.of(
+                Arguments.of(GitLabDashboardAccessException.Reason.WORKSPACE_NOT_FOUND, 404,
+                        "워크스페이스를 찾을 수 없습니다."),
+                Arguments.of(GitLabDashboardAccessException.Reason.NOT_MEMBER, 403,
+                        "워크스페이스 접근 권한이 없습니다."),
+                Arguments.of(GitLabDashboardAccessException.Reason.GITLAB_NOT_CONNECTED, 409,
+                        "GitLab 프로젝트 연결이 필요합니다."),
+                Arguments.of(GitLabDashboardAccessException.Reason.REAUTH_REQUIRED, 409,
+                        "GitLab 연결을 다시 연결해 주세요."),
+                Arguments.of(GitLabDashboardAccessException.Reason.ACCESS_TOKEN_EXPIRED, 409,
+                        "GitLab access token이 만료되었습니다. 워크스페이스 OWNER에게 재발급을 요청하세요."),
+                Arguments.of(GitLabDashboardAccessException.Reason.NOT_OWNER, 403,
+                        "워크스페이스 OWNER만 수행할 수 있습니다.")
+        );
+    }
+
+    /** 워크스페이스 참여 거절 사유별로 고정된 상태·메시지로 매핑해야 한다. */
+    @ParameterizedTest
+    @MethodSource("membershipFailureMappings")
+    void workspaceMembershipFailureReturnsSafeMappedResponse(
+            WorkspaceMembershipException.Reason reason,
+            int expectedStatus,
+            String expectedMessage
+    ) {
+        ResponseEntity<ErrorResponse> response = handler.handleWorkspaceMembership(
+                new WorkspaceMembershipException(reason, "internal detail"), request);
+
+        assertResponse(response, expectedStatus, expectedMessage);
+    }
+
+    private static Stream<Arguments> membershipFailureMappings() {
+        return Stream.of(
+                Arguments.of(WorkspaceMembershipException.Reason.NOT_CANDIDATE, 403,
+                        "워크스페이스 참여 후보가 아닙니다."),
+                Arguments.of(WorkspaceMembershipException.Reason.ALREADY_MEMBER, 409,
+                        "이미 참여한 워크스페이스입니다."),
+                Arguments.of(WorkspaceMembershipException.Reason.WORKSPACE_ENDED, 409,
+                        "종료된 워크스페이스입니다.")
+        );
     }
 
     private void assertResponse(ResponseEntity<ErrorResponse> response, int status, String message) {

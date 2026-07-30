@@ -1,5 +1,8 @@
 package com.sixmen.backend.integration.gitlab.client;
 
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Objects;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.sixmen.backend.integration.gitlab.exception.GitLabIntegrationException;
@@ -22,8 +25,13 @@ public class GitLabApiClient {
                            @Value("${integration.gitlab.token-uri}") String tokenUri,
                            @Value("${integration.gitlab.client-id}") String clientId,
                            @Value("${integration.gitlab.client-secret}") String clientSecret) {
-        this.apiClient = builder.clone().baseUrl(apiBaseUrl).build();
-        this.tokenClient = builder.clone().baseUrl(tokenUri).build();
+        org.springframework.http.client.SimpleClientHttpRequestFactory requestFactory =
+                new org.springframework.http.client.SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(10000);
+        requestFactory.setReadTimeout(30000);
+
+        this.apiClient = builder.clone().requestFactory(requestFactory).baseUrl(apiBaseUrl).build();
+        this.tokenClient = builder.clone().requestFactory(requestFactory).baseUrl(tokenUri).build();
         this.clientId = clientId;
         this.clientSecret = clientSecret;
     }
@@ -37,6 +45,85 @@ public class GitLabApiClient {
             return user;
         } catch (GitLabIntegrationException e) { throw e; }
         catch (RuntimeException e) { throw new GitLabIntegrationException("GitLab user lookup failed", e); }
+    }
+
+    public List<GitLabProject> findMaintainerProjects(String accessToken) {
+        try {
+            List<GitLabProject> projects = apiClient.get()
+                    .uri(uriBuilder -> uriBuilder.path("/projects")
+                            .queryParam("membership", true)
+                            .queryParam("archived", false)
+                            .queryParam("min_access_level", 40)
+                            .queryParam("order_by", "last_activity_at")
+                            .queryParam("sort", "desc")
+                            .queryParam("per_page", 50)
+                            .build())
+                    .header("Authorization", "Bearer " + accessToken)
+                    .retrieve().body(new org.springframework.core.ParameterizedTypeReference<List<GitLabProject>>() {});
+            if (projects == null) throw new GitLabIntegrationException("GitLab project list response is invalid");
+            return projects;
+        } catch (GitLabIntegrationException e) { throw e; }
+        catch (RuntimeException e) { throw new GitLabIntegrationException("GitLab project list lookup failed", e); }
+    }
+
+    public GitLabProject findProject(String accessToken, long projectId) {
+        try {
+            GitLabProject project = apiClient.get().uri("/projects/{projectId}", projectId)
+                    .header("Authorization", "Bearer " + accessToken)
+                    .retrieve().body(GitLabProject.class);
+            if (project == null || project.id() <= 0) throw new GitLabIntegrationException("GitLab project response is invalid");
+            return project;
+        } catch (GitLabIntegrationException e) { throw e; }
+        catch (RuntimeException e) { throw new GitLabIntegrationException("GitLab project lookup failed", e); }
+    }
+
+    public List<GitLabProjectMember> findProjectMembers(String accessToken, long projectId) {
+        try {
+            List<GitLabProjectMember> members = apiClient.get()
+                    .uri(uriBuilder -> uriBuilder.path("/projects/{projectId}/members")
+                            .queryParam("per_page", 100)
+                            .build(projectId))
+                    .header("Authorization", "Bearer " + accessToken)
+                    .retrieve().body(new org.springframework.core.ParameterizedTypeReference<List<GitLabProjectMember>>() {});
+            if (members == null) throw new GitLabIntegrationException("GitLab project member response is invalid");
+            return members;
+        } catch (GitLabIntegrationException e) { throw e; }
+        catch (RuntimeException e) { throw new GitLabIntegrationException("GitLab project member lookup failed", e); }
+    }
+
+    public GitLabProjectAccessToken createProjectAccessToken(String accessToken, long projectId, String name,
+                                                            List<String> scopes, int accessLevel, LocalDate expiresAt) {
+        try {
+            GitLabProjectAccessToken token = apiClient.post()
+                    .uri("/projects/{projectId}/access_tokens", projectId)
+                    .header("Authorization", "Bearer " + accessToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(new CreateProjectAccessTokenRequest(name, scopes, accessLevel, expiresAt.toString()))
+                    .retrieve().body(GitLabProjectAccessToken.class);
+            if (token == null || token.id() <= 0 || isBlank(token.token())) {
+                throw new GitLabIntegrationException("GitLab project access token response is invalid");
+            }
+            return token;
+        } catch (GitLabIntegrationException e) { throw e; }
+        catch (RuntimeException e) { throw new GitLabIntegrationException("GitLab project access token creation failed", e); }
+    }
+
+    // Why: /access_tokens/self/rotate는 요청에 사용한 토큰 자신을 회전시키므로 token_id가 필요 없다.
+    // 발급 시 scope에 self_rotate(또는 api)가 포함되어 있어야 한다.
+    public GitLabProjectAccessToken rotateProjectAccessToken(String accessToken, long projectId, LocalDate expiresAt) {
+        try {
+            GitLabProjectAccessToken token = apiClient.post()
+                    .uri("/projects/{projectId}/access_tokens/self/rotate", projectId)
+                    .header("Authorization", "Bearer " + accessToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(new RotateProjectAccessTokenRequest(expiresAt.toString()))
+                    .retrieve().body(GitLabProjectAccessToken.class);
+            if (token == null || token.id() <= 0 || isBlank(token.token())) {
+                throw new GitLabIntegrationException("GitLab project access token rotate response is invalid");
+            }
+            return token;
+        } catch (GitLabIntegrationException e) { throw e; }
+        catch (RuntimeException e) { throw new GitLabIntegrationException("GitLab project access token rotate failed", e); }
     }
 
     public GitLabTokenResponse exchangeRefreshToken(String refreshToken) {
@@ -55,10 +142,45 @@ public class GitLabApiClient {
     }
 
     private boolean isBlank(String value) { return Objects.isNull(value) || value.isBlank(); }
-    public record GitLabUser(long id, String username) {}
+    public record GitLabUser(long id, String username, String name, String email,
+                              @JsonProperty("avatar_url") String avatarUrl) {}
     public record GitLabTokenResponse(@JsonProperty("access_token") String accessToken,
                                       @JsonProperty("refresh_token") String refreshToken,
                                       @JsonProperty("token_type") String tokenType,
                                       @JsonProperty("expires_in") long expiresIn,
                                       @JsonProperty("scope") String scope) {}
+
+    public record GitLabProject(long id, String name, boolean archived,
+                                @JsonProperty("last_activity_at") Instant lastActivityAt,
+                                GitLabNamespace namespace,
+                                GitLabPermissions permissions) {
+        public int projectAccessLevel() {
+            if (permissions == null) return 0;
+            if (permissions.projectAccess() != null) return permissions.projectAccess().accessLevel();
+            if (permissions.groupAccess() != null) return permissions.groupAccess().accessLevel();
+            return 0;
+        }
+    }
+
+    public record GitLabNamespace(long id, @JsonProperty("full_path") String fullPath, String kind) {}
+
+    public record GitLabPermissions(@JsonProperty("project_access") GitLabAccess projectAccess,
+                                    @JsonProperty("group_access") GitLabAccess groupAccess) {}
+
+    public record GitLabAccess(@JsonProperty("access_level") int accessLevel) {}
+
+    public record GitLabProjectMember(long id, String username, String name,
+                                      @JsonProperty("avatar_url") String avatarUrl,
+                                      @JsonProperty("access_level") int accessLevel) {}
+
+    public record GitLabProjectAccessToken(long id, String name, List<String> scopes,
+                                           @JsonProperty("access_level") int accessLevel,
+                                           @JsonProperty("expires_at") LocalDate expiresAt,
+                                           String token, boolean active, boolean revoked) {}
+
+    private record CreateProjectAccessTokenRequest(String name, List<String> scopes,
+                                                   @JsonProperty("access_level") int accessLevel,
+                                                   @JsonProperty("expires_at") String expiresAt) {}
+
+    private record RotateProjectAccessTokenRequest(@JsonProperty("expires_at") String expiresAt) {}
 }

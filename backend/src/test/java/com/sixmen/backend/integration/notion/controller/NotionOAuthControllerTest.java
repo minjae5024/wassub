@@ -31,7 +31,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -52,8 +51,8 @@ import tools.jackson.databind.ObjectMapper;
 @Transactional
 class NotionOAuthControllerTest {
 
-    private static final String AUTHORIZE_PATH = "/api/v1/notion/oauth/authorize";
-    private static final String CALLBACK_PATH = "/api/v1/notion/oauth/callback";
+    private static final String AUTHORIZE_PATH = "/api/notion/oauth/authorize";
+    private static final String CALLBACK_PATH = "/api/notion/oauth/callback";
     private static final String ALLOWED_RETURN_PATH = "/notion/complete";
 
     @Autowired
@@ -64,9 +63,6 @@ class NotionOAuthControllerTest {
 
     @Autowired
     private UserRepository userRepository;
-
-    @Autowired
-    private PasswordEncoder passwordEncoder;
 
     @Autowired
     private JwtTokenProvider jwtTokenProvider;
@@ -92,11 +88,9 @@ class NotionOAuthControllerTest {
      */
     @BeforeEach
     void setUpAuthenticatedUser() {
-        User user = userRepository.save(User.of(
+        User user = userRepository.save(User.create(
                 "notion-user",
-                "notion-user@example.com",
-                passwordEncoder.encode("password"),
-                "USER"
+                "notion-user@example.com"
         ));
         authenticatedUserId = user.getId();
         accessToken = jwtTokenProvider.generateAccessToken(user);

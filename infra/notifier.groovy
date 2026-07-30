@@ -25,40 +25,72 @@ return [
         def buildUrl = jenkinsEnv.BUILD_URL ?: ""
         sh "echo '${status}|${buildUrl}' > ${statusDir}/${jobName}.status"
         
-        // 다른 병렬 파이프라인(예: fe-ci ↔ be-ci)의 실행 상태를 파악하여 알림 결합 제어
-        def expectedJobs = (jobGroup == "CI") ? ['fe-ci', 'be-ci'] : ['fe-cd', 'be-cd']
-        def otherJob = expectedJobs.find { it != jobName }
-        def otherStatusFile = "${statusDir}/${otherJob}.status"
-        
-        // 1. 상대 작업의 상태 파일 존재 여부 확인 (기동 딜레이를 감안해 최대 10초 대기)
-        def otherExists = sh(script: "test -f ${otherStatusFile} && echo 'yes' || echo 'no'", returnStdout: true).trim() == 'yes'
-        if (!otherExists) {
-            echo "⏳ 상대 작업(${otherJob})의 기동 지연 여부를 최대 10초간 대기하며 검사합니다."
-            sh "sleep 10"
-            otherExists = sh(script: "test -f ${otherStatusFile} && echo 'yes' || echo 'no'", returnStdout: true).trim() == 'yes'
+        // 1. 이번 Push/MR의 변경 사항을 감지하여 동적 대기 목록 구성
+        def expectedJobs = []
+        if (!isWebhook) {
+            // 수동 빌드는 상대방 빌드를 대기하지 않음
+            expectedJobs.add(jobName)
+        } else {
+            // GitLab 변경 감지 명령어 실행 (Jenkinsfile과 동일한 방식)
+            def diffCmd = (jenkinsEnv.gitlabMergeRequestIid && jenkinsEnv.gitlabTargetBranch) ?
+                "git diff --name-only origin/${jenkinsEnv.gitlabTargetBranch}...HEAD" :
+                "git diff-tree --no-commit-id --name-only -r -m HEAD"
+            
+            def changedFiles = ""
+            try {
+                changedFiles = sh(script: diffCmd, returnStdout: true).trim()
+            } catch (e) {
+                echo "⚠️ 변경 사항 조회 실패: ${e.message}"
+            }
+            
+            def prefix = (jobGroup == "CI") ? "ci" : "cd"
+            def hasFe = changedFiles.contains('frontend/') || changedFiles.contains('infra/')
+            def hasBe = changedFiles.contains('backend/') || changedFiles.contains('infra/')
+            
+            if (hasFe) expectedJobs.add("fe-${prefix}")
+            if (hasBe) expectedJobs.add("be-${prefix}")
+            
+            // 변경 사항 분석이 모호하거나 없는 경우 fallback으로 본인만 등록
+            if (expectedJobs.isEmpty()) {
+                expectedJobs.add(jobName)
+            }
         }
+        
+        echo "📝 알림 기대 대상 빌드 목록: ${expectedJobs}"
         
         def results = [:]
         results[jobName] = [status: status, url: buildUrl]
         
-        if (otherExists) {
-            // 상대 작업의 상태 정보 로드
-            def content = sh(script: "cat ${otherStatusFile}", returnStdout: true).trim()
-            def parts = content.split('\\|')
-            def otherStatus = parts[0]
-            def otherUrl = parts.size() > 1 ? parts[1] : ""
-            results[otherJob] = [status: otherStatus, url: otherUrl]
+        // 다른 기대되는 상대 작업들이 모두 완료되었는지 체크
+        def otherJobs = expectedJobs.findAll { it != jobName }
+        def allOthersFinished = true
+        
+        for (otherJob in otherJobs) {
+            def otherStatusFile = "${statusDir}/${otherJob}.status"
+            def otherExists = sh(script: "test -f ${otherStatusFile} && echo 'yes' || echo 'no'", returnStdout: true).trim() == 'yes'
             
-            if (otherStatus == 'RUNNING') {
-                // 💡 핵심: 상대방이 현재 실행 중이므로, 알림 발송은 상대방 완료 시점으로 전적으로 위임하고 본 파이프라인은 즉시 종료합니다 (대기 시간 0초).
-                echo "⏳ 상대 작업(${otherJob})이 현재 실행 중입니다. 알림 전송을 위임하고 본 파이프라인을 즉시 종료합니다 (대기 시간 없음)."
-                return
+            if (otherExists) {
+                def content = sh(script: "cat ${otherStatusFile}", returnStdout: true).trim()
+                def parts = content.split('\\|')
+                def otherStatus = parts[0]
+                def otherUrl = parts.size() > 1 ? parts[1] : ""
+                
+                results[otherJob] = [status: otherStatus, url: otherUrl]
+                
+                if (otherStatus == 'RUNNING') {
+                    allOthersFinished = false
+                }
+            } else {
+                // 기대하는 상대 작업의 상태 파일이 아예 없다면 아직 실행 전이거나 기동 지연 중
+                allOthersFinished = false
+                results[otherJob] = [status: 'RUNNING', url: '']
             }
-            // 상대방이 이미 종료되었으면(SUCCESS/FAILURE 등) 본 작업이 결합하여 Mattermost 알림을 최종 전송합니다.
-        } else {
-            // 10초 대기 후에도 상대 작업 파일이 없다면, 단독 빌드로 인지하여 단독 알림을 즉시 발송합니다.
-            echo "ℹ️ 상대 작업(${otherJob})이 기동되지 않았습니다. 단독 빌드로 인지하여 즉시 알림을 발송합니다."
-            results[otherJob] = [status: 'NOT_RUN', url: '']
+        }
+        
+        if (!allOthersFinished) {
+            // 아직 완료되지 않은 기대 작업이 있다면 알림 발송을 상대방에게 위임하고 조기 종료
+            echo "⏳ 다른 대기 중인 파이프라인(${otherJobs})이 진행 중이거나 아직 시작되지 않았습니다. 알림 발송을 상대방에게 위임합니다."
+            return
         }
         
         // 🔒 중복 알림 발송을 방지하기 위한 원자적(Atomic) 락 획득 시도

@@ -94,9 +94,10 @@ class NotionOAuthStartServiceTest {
         return new NotionOAuthProperties(
                 "test-client-id",
                 "test-client-secret",
-                URI.create("http://localhost:8080/api/v1/notion/oauth/callback"),
+                URI.create("http://localhost:8080/api/notion/oauth/callback"),
                 URI.create("https://api.notion.com/v1/oauth/authorize"),
                 URI.create("https://api.notion.com/v1/oauth/token"),
+                URI.create("https://api.notion.com/v1/oauth/revoke"),
                 "2026-03-11",
                 KEY_BASE64,
                 ATTEMPT_TTL,

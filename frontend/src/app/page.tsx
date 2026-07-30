@@ -44,13 +44,6 @@ export default function HomePage() {
         >
           로그인
         </Link>
-
-        <Link
-          href="/signup"
-          className="mt-8 font-sans text-sm text-content-muted underline decoration-accent-bright decoration-2 underline-offset-4 transition-colors hover:text-content focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-bright"
-        >
-          아직 계정이 없으신가요?
-        </Link>
       </section>
     </main>
   );

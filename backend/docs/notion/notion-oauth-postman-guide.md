@@ -15,7 +15,7 @@
 Notion 개발자 플랫폼의 Public Integration OAuth 설정에 다음 Redirect URI를 등록한다.
 
 ```text
-http://localhost:8080/api/v1/notion/oauth/callback
+http://localhost:8080/api/notion/oauth/callback
 ```
 
 Notion에 등록한 값과 `.env`의 `NOTION_REDIRECT_URI`는 프로토콜, 호스트, 포트, 경로와 마지막 슬래시 유무까지 완전히 같아야 한다.
@@ -62,7 +62,7 @@ NOTION_TOKEN_ENCRYPTION_KEY_BASE64=두_번째_출력값
 ```env
 NOTION_CLIENT_ID=Notion에서_발급받은_Client_ID
 NOTION_CLIENT_SECRET=Notion에서_발급받은_Client_Secret
-NOTION_REDIRECT_URI=http://localhost:8080/api/v1/notion/oauth/callback
+NOTION_REDIRECT_URI=http://localhost:8080/api/notion/oauth/callback
 
 NOTION_COOKIE_ENCRYPTION_KEY_BASE64=첫_번째_32바이트_Base64_키
 NOTION_TOKEN_ENCRYPTION_KEY_BASE64=두_번째_32바이트_Base64_키
@@ -124,7 +124,7 @@ Test-NetConnection localhost -Port 8080
 TcpTestSucceeded : True
 ```
 
-현재 프로젝트에는 Actuator 의존성이 없으므로 `/actuator/health` 대신 포트 연결과 시작 로그를 확인한다.
+현재 프로젝트에는 Actuator 의존성이 없으므로 포트 연결과 시작 로그로 애플리케이션 상태를 확인한다.
 
 ## 5. Postman 환경 준비
 
@@ -201,7 +201,7 @@ Content-Type: application/json
 Postman에서 다음 요청을 만든다.
 
 ```http
-POST {{baseUrl}}/api/v1/notion/oauth/authorize
+POST {{baseUrl}}/api/notion/oauth/authorize
 Authorization: Bearer {{accessToken}}
 Content-Type: application/json
 ```
@@ -257,7 +257,7 @@ Postman 우측 상단의 `Cookies`를 열고 `localhost` 도메인에 `notion_oa
 승인이 끝나면 Notion이 다음 callback으로 브라우저를 이동시킨다.
 
 ```text
-http://localhost:8080/api/v1/notion/oauth/callback?code=...&state=...
+http://localhost:8080/api/notion/oauth/callback?code=...&state=...
 ```
 
 ## 9. callback을 Postman에서 완료
@@ -394,7 +394,7 @@ OAuth 시작부터 다시 실행하고 5분 안에 callback을 완료한다.
 
 ```text
 Notion 개발자 플랫폼 Redirect URI
-NOTION_REDIRECT_URI=http://localhost:8080/api/v1/notion/oauth/callback
+NOTION_REDIRECT_URI=http://localhost:8080/api/notion/oauth/callback
 ```
 
 ### 서버 시작 시 암호화 키 오류

@@ -26,11 +26,8 @@ public class User {
     @Column(nullable = false, length = 50)
     private String name;
 
-    @Column(nullable = false, unique = true)
+    @Column
     private String email;
-
-    @Column(nullable = false)
-    private String password;
 
     @Column(nullable = false)
     private String role;
@@ -38,7 +35,7 @@ public class User {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
-    public static User of(String name, String email, String encodedPassword, String role) {
-        return new User(null, name, email, encodedPassword, role, Instant.now());
+    public static User create(String name, String email) {
+        return new User(null, name, email, "USER", Instant.now());
     }
 }

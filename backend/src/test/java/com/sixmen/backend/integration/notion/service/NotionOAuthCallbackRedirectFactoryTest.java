@@ -39,9 +39,10 @@ class NotionOAuthCallbackRedirectFactoryTest {
     /** 실제 Secret을 사용하지 않고 redirect 생성에 필요한 정상 OAuth 설정을 만든다. */
     private NotionOAuthProperties properties() {
         return new NotionOAuthProperties(
-                "client", "secret", URI.create("https://api.example.com/api/v1/notion/oauth/callback"),
+                "client", "secret", URI.create("https://api.example.com/api/notion/oauth/callback"),
                 URI.create("https://api.notion.com/v1/oauth/authorize"),
-                URI.create("https://api.notion.com/v1/oauth/token"), "2026-03-11", "cookie-key",
+                URI.create("https://api.notion.com/v1/oauth/token"), URI.create("https://api.notion.com/v1/oauth/revoke"),
+                "2026-03-11", "cookie-key",
                 Duration.ofMinutes(5), URI.create("https://app.example.com"), true,
                 Set.of("/settings/integrations")
         );

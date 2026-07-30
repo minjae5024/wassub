@@ -1,126 +1,102 @@
-# GitLab 계정 연동 (OAuth2)
+# GitLab OAuth 콜백 (공유 인프라)
 
 ## 개요
 
-로그인된 사용자가 자신의 SSAFY GitLab(`https://lab.ssafy.com`) 계정을 연동한다.
-로그인 수단이 아니라 **GitLab API 호출 권한을 얻는 것**이다. 연동 결과로 받은 외부 도구
-access/refresh token은 암호화해 `external_oauth_tokens`에 보관한다.
+GitLab OAuth 인가 흐름의 진입 → Spring Security → 콜백 처리를 다룬다. GitLab은 SSAFY의
+로그인 수단 자체이므로 별도의 "계정 연동(링크)" 플로우는 없다 — 용어는
+[`../CONTEXT.md`](../CONTEXT.md) 참조.
 
-용어(외부 도구 토큰 / Provider)는 [`../CONTEXT.md`](../CONTEXT.md) 참조.
-스키마는 [`../erd.md`](../erd.md) 참조.
+| 목적(purpose) | 트리거 엔드포인트 | 콜백 이후 다루는 문서 |
+|---|---|---|
+| `LOGIN` | `GET /api/auth/oauth/gitlab` (공개) | [`service-authentication.md`](service-authentication.md) |
 
-## 연동 시작 → 저장
+> **OAuth 경로는 `LOGIN` 하나뿐이다.** 종전에는 워크스페이스 생성용 프로젝트 조회를 위한
+> `WORKSPACE_CREATE_DISCOVERY` 목적(`GET /api/workspaces/setup/gitlab/authorize`)이 있었으나
+> **삭제되었다.** 로그인 콜백에서 이미 같은 scope의 GitLab 토큰을 쥐고 있으므로, 그것을 폐기한 뒤
+> 프로젝트 조회를 위해 OAuth를 다시 타는 것은 아무 것도 얻지 못하는 왕복이었다. 지금은 로그인
+> 시점에 워크스페이스 미참여 사용자에게만 토큰을 5분 보관해 setup ticket으로 넘긴다
+> ([`service-authentication.md`](service-authentication.md) 5단계).
 
-Spring Security OAuth2 Client의 표준 흐름 위에 **세션 기반 사용자 컨텍스트 전달**을 얹은 구조다.
-`/oauth2/authorization/gitlab`과 `/login/oauth2/code/gitlab`은 Spring Security가 제공하며
-우리 코드가 매핑하지 않는다.
+진입 엔드포인트는 세션에 목적과 시작 시각을 저장한 뒤 `/oauth2/authorization/gitlab`으로 302
+리다이렉트한다. 이후는 Spring Security OAuth2 Client의 표준 흐름이다 —
+`authorization_code` + **PKCE**(`require-proof-key: true`), scope는
+`api,read_api`, client 인증은 `client_secret_post`. `/oauth2/authorization/gitlab`과
+`/login/oauth2/code/gitlab`은 Spring Security가 제공하며 우리 코드가 매핑하지 않는다.
+
+## 콜백 처리
 
 ```mermaid
 sequenceDiagram
     participant Client
-    participant GitLabOAuthController as Controller
+    participant EntryController as GitLabLoginController
     participant Session
     participant SpringSecurity as Spring Security
     participant GitLab
     participant SuccessHandler as GitLabOAuthSuccessHandler
-    participant GitLabApiClient
-    participant DB
+    participant FailureHandler as GitLabOAuthFailureHandler
 
-    Client->>Controller: GET /api/integrations/gitlab/connect (AT 필요)
-    Controller->>Session: userId, startedAt 저장
-    Controller-->>Client: 302 → /oauth2/authorization/gitlab
+    Client->>EntryController: GET /api/auth/oauth/gitlab
+    EntryController->>Session: purpose=LOGIN, startedAt 저장
+    EntryController-->>Client: 302 → /oauth2/authorization/gitlab
     Client->>SpringSecurity: 인가 요청
     SpringSecurity->>GitLab: authorization_code + PKCE
     GitLab-->>SpringSecurity: /login/oauth2/code/gitlab 콜백
     SpringSecurity->>SuccessHandler: 인증 성공
-    SuccessHandler->>Session: userId, startedAt 검증 (5분 TTL)
-    SuccessHandler->>GitLabApiClient: GET /user (AT)
-    GitLabApiClient-->>SuccessHandler: GitLabUser(id, username)
-    SuccessHandler->>DB: 기존 연동 조회 + 계정 중복 검사
-    SuccessHandler->>DB: 저장 또는 rotate (AT/RT 암호화)
-    SuccessHandler->>Session: 컨텍스트 정리
-    SuccessHandler-->>Client: 200 ApiResponse
-```
-
-### 단계
-
-1. **연동 시작** — `GET /api/integrations/gitlab/connect`. 서비스 AT가 필요하다.
-   `@AuthenticationPrincipal`로 얻은 `userId`와 현재 시각을 세션에 저장하고
-   `/oauth2/authorization/gitlab`으로 302 리다이렉트한다.
-2. **인가** — Spring Security가 `authorization_code` + **PKCE**(`require-proof-key: true`)로
-   GitLab 인가를 진행한다. scope는 `api,read_api`,
-   client 인증은 `client_secret_post`.
-3. **세션 검증** — 콜백 시점에 세션의 `userId`가 있어야 하고, 시작 후 **5분 이내**여야 한다.
-   둘 중 하나라도 실패하면 연동을 중단한다.
-4. **토큰 완전성 검증** — access token, refresh token, **만료 시각**이 모두 있어야 한다.
-   하나라도 없으면 실패로 처리한다.
-5. **GitLab 사용자 조회** — `GET /api/v4/user`로 외부 계정 ID를 얻는다.
-   응답의 `id`가 0 이하면 무효로 본다.
-6. **계정 중복 검사** — `(provider, provider_id)`로 조회해 **다른 서비스 사용자에게 이미
-   연결된 GitLab 계정이면 거부**한다.
-7. **저장** — 기존 연동이 없으면 신규 저장, 있으면 `rotate()`로 같은 row를 갱신한다.
-   AT/RT는 `OAuthTokenCipher`로 암호화한다.
-8. **정리** — 세션의 연동 컨텍스트를 제거하고 200 `ApiResponse`를 직접 write한다.
-
-> 세션을 사용하므로 이 흐름은 `SessionCreationPolicy.IF_REQUIRED`에 의존한다
-> ([ADR-0001](../adr/0001-authentication-and-oauth-state.md)).
-> 다중 인스턴스로 확장하려면 OAuth state·세션의 Redis 이전이 선행되어야 한다.
-
-## Access Token 사용 (자동 갱신)
-
-GitLab API를 호출하려는 코드는 `GitLabTokenService.getValidAccessToken(userId)`를 통해
-유효한 AT를 얻는다. 갱신은 이 안에서 처리되므로 호출부가 만료를 신경 쓰지 않는다.
-
-```mermaid
-sequenceDiagram
-    participant Caller as 호출부
-    participant GitLabTokenService as TokenService
-    participant DB
-    participant GitLab
-
-    Caller->>TokenService: getValidAccessToken(userId)
-    TokenService->>DB: findByUserIdAndProvider
-    alt 연동 없음
-        TokenService-->>Caller: GitLabIntegrationException
-    else 만료 5분 이상 남음
-        TokenService-->>Caller: 복호화한 AT
-    else 만료 임박 또는 만료됨
-        TokenService->>GitLab: POST token (grant_type=refresh_token)
-        GitLab-->>TokenService: 새 AT/RT
-        TokenService->>DB: rotate + saveAndFlush
-        TokenService-->>Caller: 새 AT
+    alt purpose=LOGIN
+        SuccessHandler-->>Client: 302 → /auth/callback?code=...<br/>(워크스페이스 없으면 &setupTicket=...)
+    else 분기 실패 (토큰 불완전 · purpose 불명 등)
+        SuccessHandler->>FailureHandler: onAuthenticationFailure 위임
+        FailureHandler->>Session: 정리
+        FailureHandler-->>Client: 302 → 프론트엔드 콜백?error=gitlab_oauth_failed
     end
 ```
 
-### 단계
+### 목적 분기 (`GitLabOAuthSuccessHandler`)
 
-1. **조회** — 연동이 없으면 `GitLabIntegrationException`.
-2. **만료 판단** — 만료 시각까지 **5분 넘게 남았으면** 저장된 AT를 복호화해 그대로 반환한다.
-3. **갱신** — 임박했거나 만료됐으면 RT로 GitLab 토큰 엔드포인트를 호출한다.
-   응답의 `expires_in`이 0 이하이거나 AT/RT가 비어 있으면 무효로 본다.
-4. **저장** — 같은 row에 `rotate()` 후 `saveAndFlush`. 저장이 실패하면 재연동이 필요하다
-   (`"GitLab token persistence failed; re-link required"`).
+- **`LOGIN`** — GitLab access token으로 `GET /api/v4/user`를 조회해 사용자를 찾거나 만들고
+  (`GitLabUserAccountService`), 로그인 code를 발급해 `/auth/callback?code=...`로 리다이렉트한다.
+  이때 `WorkspaceMemberRepository.findAllByUserId`가 비어 있으면(온보딩 필요) GitLab access
+  token을 암호화해 setup ticket으로 Redis에 5분간 저장하고 `&setupTicket=...`을 덧붙인다.
+  어느 경우든 Spring Security 쪽 토큰은 `finally`에서 `removeAuthorizedClient`로 폐기한다.
+- **그 외 (purpose 없음 · 알 수 없는 값)** — 세션 유실 등으로 목적을 알 수 없으면 특정 흐름으로
+  추측해 처리하지 않고 `GitLabIntegrationException`으로 거부한다.
 
-> **동시 갱신 조율은 의도적으로 미구현이다.** 같은 사용자에 대해 갱신이 동시에 일어나면
-> 마지막 쓰기가 이긴다. 실제 필요가 측정될 때까지 미룬다 (코드 주석 명시).
+### 실패 처리 (`GitLabOAuthFailureHandler`)
+
+실패 원인을 구분하지 않고 **항상 `/auth/callback?error=gitlab_oauth_failed`로 302 리다이렉트**한다
+— 유일한 목적(`LOGIN`)이 브라우저 내비게이션 흐름이라, 콜백 실패에 JSON을 쓰면 사용자가 원시
+응답 문서를 보게 되기 때문이다.
+
+## GitLab API 호출
+
+`GitLabApiClient`가 GitLab REST API(`/user`, `/projects`, 토큰 갱신 등)를 호출하는 유일한 통로다
+(connect timeout 10초, read timeout 30초).
+
+## 저장된 GitLab AT/RT 사전 갱신 — 현재 비활성
+
+GitLab이 로그인 수단이 되면서 장기 access/refresh token을 저장하지 않는다
+([ADR-0005](../adr/0005-gitlab-id-based-login-no-password.md)) — `external_oauth_tokens`에
+`GITLAB` 행이 더 이상 생기지 않는다. `GitLabTokenService.getValidAccessToken`(만료 5분 전
+사전 갱신)은 **현재 호출부가 없다.** Jira·Notion처럼 장기 토큰을 저장하는 provider가 추가될 때
+쓸 참조 구현으로 코드에 남겨져 있다(클래스 Javadoc 참조).
+
+대시보드는 사용자 OAuth 토큰이 아니라 **워크스페이스 Project Access Token**을 쓴다
+([ADR-0007](../adr/0007-gitlab-project-access-token-for-dashboard.md),
+[`gitlab-access-token.md`](gitlab-access-token.md)).
 
 ## 예외
 
 | 상황 | 응답 |
 |---|---|
-| AT 없이 `/connect` 호출 | 401 |
-| 세션 컨텍스트 없음 / 5분 초과 | 502 `GitLab OAuth 연동에 실패했습니다.` |
-| 토큰 응답 불완전 (AT·RT·만료 누락) | 502 (동일 메시지) |
-| GitLab `/user` 조회 실패·무효 응답 | 502 (동일 메시지) |
-| 이미 다른 사용자에게 연결된 GitLab 계정 | 502 (동일 메시지) |
-| 연동 없이 AT 요구 | `GitLabIntegrationException` |
-| RT 갱신 실패·무효 응답 | `GitLabIntegrationException` |
+| 세션 purpose 없음/알 수 없음 (세션 유실 등) | 302 리다이렉트(`?error=gitlab_oauth_failed`) |
+| OAuth 토큰 응답 불완전, GitLab `/user` 조회 실패·무효 응답 | 302 리다이렉트(동일) |
+| RT 갱신 실패·무효 응답 (`GitLabTokenService`, 현재 비활성) | `GitLabIntegrationException` |
 | 암호화·복호화 실패 | `OAuthTokenException` |
 
-> 연동 흐름의 실패는 **원인을 구분하지 않고 502 + 동일 메시지**로 응답한다.
-> 원인은 서버 로그(`log.warn`)에만 남는다. 외부에 실패 이유를 노출하지 않는 설계다.
-> `GitLabIntegrationException`과 `OAuthTokenException`은 `GlobalExceptionHandler`에
-> 전용 핸들러가 없어 500으로 응답된다 ([`../decisions-later.md`](../decisions-later.md)).
+> `GitLabIntegrationException`과 `OAuthTokenException`은 `GlobalExceptionHandler`에 전용
+> 핸들러가 없어 500으로 응답된다 ([`../decisions-later.md`](../decisions-later.md)). 콜백 흐름
+> 안에서 발생한 것은 `GitLabOAuthSuccessHandler`가 잡아 실패 리다이렉트로 바꾸므로 이 500은
+> 콜백 바깥(예: `GitLabTokenService`가 호출되는 미래 시점)에서만 노출된다.
 
 ## 설정
 
@@ -137,6 +113,8 @@ sequenceDiagram
 
 ## 관련 문서
 
-- [ADR-0001](../adr/0001-authentication-and-oauth-state.md) — 세션 기반 OAuth2 흐름 유지
-- [`../erd.md`](../erd.md) — `external_oauth_tokens` 스키마와 unique 제약
-- [`service-authentication.md`](service-authentication.md) — 우리 서비스의 AT/RT (별개 개념)
+- [ADR-0005](../adr/0005-gitlab-id-based-login-no-password.md) — GitLab이 로그인 수단이 된 결정, 장기 토큰 미저장
+- [`../erd.md`](../erd.md) — `external_oauth_tokens` 스키마(현재 GitLab 행 없음), `auth:gitlab-setup`/`auth:oauth-login-code` Redis 키
+- [`service-authentication.md`](service-authentication.md) — `LOGIN` 목적 콜백 이후: 계정 확보 → code 발급 → SSAFY AT/RT 교환, setup ticket 조건부 발급
+- [`workspace-setup.md`](workspace-setup.md) — setup ticket → 프로젝트 발견 → 워크스페이스 생성(PAT 발급 포함)
+- [`gitlab-access-token.md`](gitlab-access-token.md) — 워크스페이스 PAT 발급·조회·rotate
