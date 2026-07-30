@@ -117,3 +117,6 @@ sketch
 # End of https://www.toptal.com/developers/gitignore/api/react,visualstudiocode,nextjs
 
 .pnpm-store
+
+# Local backend API reference documents
+/api/
