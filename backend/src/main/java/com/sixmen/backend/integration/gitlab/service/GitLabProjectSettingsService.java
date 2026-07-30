@@ -7,6 +7,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * 대시보드용 GitLab 프로젝트 설정 (기본 브랜치, 머지 옵션, 파이프라인 통과 조건 등) 조회 서비스.
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -17,10 +20,13 @@ public class GitLabProjectSettingsService {
     private final GitLabProjectSettingsClient client;
 
     /**
-     * Returns the merge request related settings of the connected GitLab project.
+     * 연동된 GitLab 프로젝트의 MR 관련 설정 정보를 조회한다. (읽기 전용)
      *
-     * <p>Why: 읽기만 제공한다. PAT로 설정을 변경하면 GitLab 감사 기록에 봇 계정의 행동으로 남으므로
-     * 변경은 사용자가 GitLab 설정 화면에서 직접 하도록 딥링크로 보낸다.
+     * <p>PAT로 프로젝트 설정을 변경하면 GitLab 감사 로그에 봇 계정 변경으로 기록되므로 읽기만 제공한다.
+     *
+     * @param userId      요청 사용자 ID
+     * @param workspaceId 대상 워크스페이스 ID
+     * @return 프로젝트 설정 응답
      */
     public GitLabProjectSettingsResponse settings(Long userId, Long workspaceId) {
         WorkspaceGitLabContext context = contextService.resolve(userId, workspaceId);

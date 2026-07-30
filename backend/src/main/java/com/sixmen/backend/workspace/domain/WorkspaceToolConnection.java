@@ -121,6 +121,6 @@ public class WorkspaceToolConnection {
     }
 
     public boolean hasGitLabWebhook() {
-        return gitlabWebhookId != null && encryptedGitlabWebhookSecret != null;
+        return encryptedGitlabWebhookSecret != null;
     }
 }

@@ -44,8 +44,12 @@ public class WorkspaceToolContextService {
     private final OAuthTokenCipher cipher;
 
     /**
-     * 호출자가 워크스페이스 멤버인지 확인하고, 해당 도구의 리소스와 토큰을 해석한다.
+     * 호출자가 워크스페이스 멤버인지 확인하고, 해당 도구의 리소스 및 복호화된 토큰 컨텍스트를 반환한다.
      *
+     * @param userId      요청 사용자 ID
+     * @param workspaceId 대상 워크스페이스 ID
+     * @param provider    외부 도구 종류 (JIRA, NOTION 등)
+     * @return 도구 API 호출용 컨텍스트 정보
      * @throws ToolContextException 워크스페이스가 없거나, 멤버가 아니거나, 연결·토큰이 없거나 만료된 경우
      */
     public ToolCallContext resolve(Long userId, Long workspaceId, ToolProvider provider) {

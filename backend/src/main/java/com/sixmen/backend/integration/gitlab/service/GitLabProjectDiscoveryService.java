@@ -10,6 +10,9 @@ import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+/**
+ * 워크스페이스 연동 후보 프로젝트 추천 및 선택 프로젝트 검증 서비스.
+ */
 @Service
 @RequiredArgsConstructor
 public class GitLabProjectDiscoveryService {
@@ -20,6 +23,12 @@ public class GitLabProjectDiscoveryService {
 
     private final GitLabApiClient client;
 
+    /**
+     * 사용자의 GitLab 프로젝트 중 연동 후보 프로젝트 목록을 점수(Score)순으로 정렬하여 추천한다.
+     *
+     * @param accessToken 사용자 GitLab OAuth Access Token
+     * @return 추천 점수 내림차순 정렬된 프로젝트 후보 목록
+     */
     public List<ProjectCandidateResponse> recommend(String accessToken) {
         List<GitLabProject> projects = client.findMaintainerProjects(accessToken);
         return projects.stream()
@@ -30,6 +39,13 @@ public class GitLabProjectDiscoveryService {
                 .toList();
     }
 
+    /**
+     * 선택한 GitLab 프로젝트가 워크스페이스 연동 조건(보관소 아님, Maintainer 이상 권한)을 만족하는지 검증한다.
+     *
+     * @param accessToken 사용자 GitLab OAuth Access Token
+     * @param projectId   검증할 GitLab 프로젝트 ID
+     * @return 검증 완료된 프로젝트 및 구성원 정보
+     */
     public VerifiedGitLabProject verifyForWorkspaceCreate(String accessToken, long projectId) {
         GitLabProject project = client.findProject(accessToken, projectId);
         if (project.archived()) {

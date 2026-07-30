@@ -58,6 +58,9 @@ app:
   integration:
     gitlab:
       base-url: https://lab.ssafy.com/
+      webhook:
+        public-base-url: ${GITLAB_WEBHOOK_PUBLIC_BASE_URL:}
+        secret: ${GITLAB_WEBHOOK_SECRET:}
     mattermost:
       base-url: https://meeting.ssafy.com/
       incoming-webhook-id: ${MATTERMOST_INCOMING_WEBHOOK_ID:}

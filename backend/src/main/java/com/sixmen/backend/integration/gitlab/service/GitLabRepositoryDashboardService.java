@@ -19,6 +19,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * 대시보드용 레포지토리 정보 (커밋 목록, 커밋 상세/diff, 파이프라인 상태, 브랜치 목록) 조회 서비스.
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -33,7 +36,12 @@ public class GitLabRepositoryDashboardService {
     private final GitLabRepositoryDashboardMapper mapper;
 
     /**
-     * Returns a paged commit list for the connected workspace repository.
+     * 연동된 레포지토리의 커밋 목록을 필터 조건(브랜치/태그, 경로, 작성자, 기간)에 따라 페이징 조회한다.
+     *
+     * @param userId      요청 사용자 ID
+     * @param workspaceId 대상 워크스페이스 ID
+     * @param query       커밋 조회 조건 쿼리
+     * @return 페이징 처리된 커밋 목록 응답
      */
     public GitLabPageResponse<GitLabCommitResponse> commits(Long userId, Long workspaceId, GitLabCommitQuery query) {
         WorkspaceGitLabContext context = contextService.resolve(userId, workspaceId);
@@ -52,7 +60,12 @@ public class GitLabRepositoryDashboardService {
     }
 
     /**
-     * Returns commit detail for the given sha.
+     * 특정 커밋 해시(SHA)의 상세 정보를 조회한다.
+     *
+     * @param userId      요청 사용자 ID
+     * @param workspaceId 대상 워크스페이스 ID
+     * @param sha         커밋 해시 (SHA)
+     * @return 커밋 상세 정보 응답
      */
     public GitLabCommitDetailResponse detail(Long userId, Long workspaceId, String sha) {
         WorkspaceGitLabContext context = contextService.resolve(userId, workspaceId);
@@ -60,7 +73,12 @@ public class GitLabRepositoryDashboardService {
     }
 
     /**
-     * Returns the commit diff file list for the given sha.
+     * 특정 커밋 해시(SHA)의 코드 변경 파일 목록(diff)을 조회한다.
+     *
+     * @param userId      요청 사용자 ID
+     * @param workspaceId 대상 워크스페이스 ID
+     * @param sha         커밋 해시 (SHA)
+     * @return 파일 변경 내역 응답 목록
      */
     public List<GitLabFileChangeResponse> diff(Long userId, Long workspaceId, String sha) {
         WorkspaceGitLabContext context = contextService.resolve(userId, workspaceId);
@@ -68,7 +86,12 @@ public class GitLabRepositoryDashboardService {
     }
 
     /**
-     * Returns merge requests connected to the given commit sha.
+     * 특정 커밋 해시(SHA)와 연결된 MR (Merge Request) 목록을 조회한다.
+     *
+     * @param userId      요청 사용자 ID
+     * @param workspaceId 대상 워크스페이스 ID
+     * @param sha         커밋 해시 (SHA)
+     * @return 관련 MR 목록 응답
      */
     public List<GitLabMergeRequestResponse> mergeRequests(Long userId, Long workspaceId, String sha) {
         WorkspaceGitLabContext context = contextService.resolve(userId, workspaceId);
@@ -76,7 +99,13 @@ public class GitLabRepositoryDashboardService {
     }
 
     /**
-     * Returns commit statuses filtered for the repository dashboard.
+     * 특정 커밋 해시(SHA)의 CI/CD 파이프라인 빌드 상태 목록을 조회한다.
+     *
+     * @param userId      요청 사용자 ID
+     * @param workspaceId 대상 워크스페이스 ID
+     * @param sha         커밋 해시 (SHA)
+     * @param query       상태 조회 조건 쿼리
+     * @return 페이징 처리된 커밋 상태 응답
      */
     public GitLabPageResponse<GitLabCommitStatusResponse> statuses(
             Long userId,
@@ -100,7 +129,12 @@ public class GitLabRepositoryDashboardService {
     }
 
     /**
-     * Returns branches filtered for the repository dashboard.
+     * 레포지토리의 브랜치 목록을 검색 조건에 맞게 페이징 조회한다.
+     *
+     * @param userId      요청 사용자 ID
+     * @param workspaceId 대상 워크스페이스 ID
+     * @param query       브랜치 조회 조건 쿼리
+     * @return 페이징 처리된 브랜치 목록 응답
      */
     public GitLabPageResponse<GitLabBranchResponse> branches(
             Long userId,
@@ -120,7 +154,12 @@ public class GitLabRepositoryDashboardService {
     }
 
     /**
-     * Returns protected branches filtered for the repository dashboard.
+     * 레포지토리의 보호 브랜치(Protected Branch) 목록을 조회한다.
+     *
+     * @param userId      요청 사용자 ID
+     * @param workspaceId 대상 워크스페이스 ID
+     * @param search      검색어 (브랜치명)
+     * @return 보호 브랜치 목록 응답
      */
     public List<GitLabProtectedBranchResponse> protectedBranches(Long userId, Long workspaceId, String search) {
         WorkspaceGitLabContext context = contextService.resolve(userId, workspaceId);

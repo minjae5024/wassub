@@ -19,6 +19,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * 후보로 등록된 사용자의 워크스페이스 참여(Join) 처리 서비스.
+ */
 @Service
 @RequiredArgsConstructor
 public class WorkspaceMembershipService {
@@ -31,6 +34,14 @@ public class WorkspaceMembershipService {
     private final UserToolAccountRepository accountRepository;
     private final UserRepository userRepository;
 
+    /**
+     * 사용자를 워크스페이스 팀원(MEMBER)으로 참여 처리한다.
+     * <p>워크스페이스 종료 여부, 기존 참여 여부, 후보(Candidate) 등록 여부를 순차적으로 검증한다.
+     *
+     * @param userId      참여 신청 사용자 ID
+     * @param workspaceId 참여할 워크스페이스 ID
+     * @return 워크스페이스 참여 결과 (워크스페이스 ID, 역할, 참여일시)
+     */
     @Transactional
     public JoinWorkspaceResponse join(Long userId, Long workspaceId) {
         Workspace workspace = workspaceRepository.findById(workspaceId)

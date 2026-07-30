@@ -53,8 +53,7 @@ public class GitLabMergeRequestDashboardMapper {
                 mergeRequest.createdAt(),
                 mergeRequest.updatedAt(),
                 mergeRequest.detailedMergeStatus(),
-                Boolean.TRUE.equals(mergeRequest.hasConflicts()),
-                isNotBlocked(mergeRequest.blockingDiscussionsResolved())
+                Boolean.TRUE.equals(mergeRequest.hasConflicts())
         );
     }
 
@@ -82,8 +81,7 @@ public class GitLabMergeRequestDashboardMapper {
                 mergeRequest.updatedAt(),
                 mergeRequest.mergedAt(),
                 mergeRequest.detailedMergeStatus(),
-                Boolean.TRUE.equals(mergeRequest.hasConflicts()),
-                isNotBlocked(mergeRequest.blockingDiscussionsResolved())
+                Boolean.TRUE.equals(mergeRequest.hasConflicts())
         );
     }
 
@@ -105,12 +103,6 @@ public class GitLabMergeRequestDashboardMapper {
                         change.diff()
                 )).toList()
         );
-    }
-
-    // Why: 값이 없을 때 false로 두면 "미해결 코멘트로 막혀 있다"가 되어 없는 할 일을 만들어낸다.
-    // 판단 근거가 없으면 막히지 않은 것으로 본다.
-    private boolean isNotBlocked(Boolean blockingDiscussionsResolved) {
-        return !Boolean.FALSE.equals(blockingDiscussionsResolved);
     }
 
     private List<GitLabUserResponse> toUserResponses(

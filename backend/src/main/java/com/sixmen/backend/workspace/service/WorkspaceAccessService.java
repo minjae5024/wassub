@@ -21,6 +21,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * 사용자의 진입 단계별 워크스페이스 액세스 상태(참여 중, 참여 가능, 팀장 연결 대기 중, 프로젝트 없음)를 조회하는 서비스.
+ */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -37,6 +40,12 @@ public class WorkspaceAccessService {
     private final WorkspaceMemberCandidateRepository candidateRepository;
     private final UserToolAccountRepository accountRepository;
 
+    /**
+     * 사용자의 워크스페이스 참여 및 진입 상태를 판단하고 해당 워크스페이스 목록 요약을 반환한다.
+     *
+     * @param userId 사용자 ID
+     * @return 액세스 상태 구분값 및 워크스페이스 요약 목록
+     */
     public WorkspaceAccessResponse getAccess(Long userId) {
         List<WorkspaceMember> memberships = memberRepository.findAllByUserId(userId);
         if (!memberships.isEmpty()) {

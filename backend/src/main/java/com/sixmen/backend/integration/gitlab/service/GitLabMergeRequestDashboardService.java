@@ -12,6 +12,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * 대시보드용 GitLab MR (Merge Request) 목록, 상세 정보 및 변경 파일(diff) 조회 서비스.
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -26,7 +29,12 @@ public class GitLabMergeRequestDashboardService {
     private final GitLabMergeRequestDashboardMapper mapper;
 
     /**
-     * Returns merge requests filtered for the connected workspace dashboard.
+     * 연동된 워크스페이스 대시보드용 MR 목록을 조건(상태, 검색어, 작성자, 담당자)에 맞게 조회한다.
+     *
+     * @param userId      요청 사용자 ID
+     * @param workspaceId 대상 워크스페이스 ID
+     * @param query       MR 조회 조건 쿼리
+     * @return 페이징 처리된 MR 목록 응답
      */
     public GitLabPageResponse<GitLabMergeRequestResponse> list(
             Long userId,
@@ -47,7 +55,12 @@ public class GitLabMergeRequestDashboardService {
     }
 
     /**
-     * Returns merge request detail by project-local iid.
+     * 프로젝트 내부 식별자(iid) 기반 MR 상세 정보를 조회한다.
+     *
+     * @param userId      요청 사용자 ID
+     * @param workspaceId 대상 워크스페이스 ID
+     * @param iid         프로젝트 내 MR 번호 (iid)
+     * @return MR 상세 정보 응답
      */
     public GitLabMergeRequestDetailResponse detail(Long userId, Long workspaceId, long iid) {
         WorkspaceGitLabContext context = contextService.resolve(userId, workspaceId);
@@ -55,7 +68,12 @@ public class GitLabMergeRequestDashboardService {
     }
 
     /**
-     * Returns merge request changes by project-local iid.
+     * 프로젝트 내부 식별자(iid) 기반 MR 변경 파일 목록(diff)을 조회한다.
+     *
+     * @param userId      요청 사용자 ID
+     * @param workspaceId 대상 워크스페이스 ID
+     * @param iid         프로젝트 내 MR 번호 (iid)
+     * @return MR 변경사항(diff) 응답
      */
     public GitLabMergeRequestChangesResponse changes(Long userId, Long workspaceId, long iid) {
         WorkspaceGitLabContext context = contextService.resolve(userId, workspaceId);

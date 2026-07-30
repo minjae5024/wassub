@@ -14,6 +14,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * 대시보드 API 호출 시 사용자의 워크스페이스 권한을 검증하고, 연동된 GitLab 프로젝트 ID 및 복호화된 PAT 컨텍스트를 제공하는 서비스.
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -26,7 +29,11 @@ public class WorkspaceGitLabContextService {
     private final OAuthTokenCipher cipher;
 
     /**
-     * Resolves the workspace membership, GitLab project id, and workspace project access token for dashboard reads.
+     * 워크스페이스 멤버 권한을 검증하고 GitLab 프로젝트 ID 및 복호화된 Project Access Token 컨텍스트를 제공한다.
+     *
+     * @param userId      요청 사용자 ID
+     * @param workspaceId 대상 워크스페이스 ID
+     * @return 복호화된 PAT 및 GitLab 프로젝트 ID 컨텍스트
      */
     public WorkspaceGitLabContext resolve(Long userId, Long workspaceId) {
         workspaceRepository.findById(workspaceId)
@@ -38,7 +45,13 @@ public class WorkspaceGitLabContextService {
         return resolveConnectedWorkspace(workspaceId);
     }
 
-    /** Resolves a GitLab context only for the workspace OWNER. */
+    /**
+     * 워크스페이스 OWNER(소유자) 권한만 검증하여 GitLab 컨텍스트를 제공한다.
+     *
+     * @param userId      요청 사용자 ID
+     * @param workspaceId 대상 워크스페이스 ID
+     * @return 복호화된 PAT 및 GitLab 프로젝트 ID 컨텍스트
+     */
     public WorkspaceGitLabContext resolveOwner(Long userId, Long workspaceId) {
         workspaceRepository.findById(workspaceId)
                 .orElseThrow(() -> new GitLabDashboardAccessException(

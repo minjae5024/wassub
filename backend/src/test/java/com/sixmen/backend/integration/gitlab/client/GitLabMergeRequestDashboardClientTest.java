@@ -82,7 +82,7 @@ class GitLabMergeRequestDashboardClientTest {
                           "draft":false,"user_notes_count":7,
                           "created_at":"2026-07-25T10:00:00Z","updated_at":"2026-07-25T11:00:00Z",
                           "detailed_merge_status":"conflict",
-                          "has_conflicts":true,"blocking_discussions_resolved":true}]
+                          "has_conflicts":true}]
                         """, MediaType.APPLICATION_JSON));
 
         GitLabMergeRequestDashboardClient.GitLabMergeRequestRecord record = client.list(
@@ -100,7 +100,6 @@ class GitLabMergeRequestDashboardClientTest {
         assertThat(record.updatedAt()).isEqualTo(Instant.parse("2026-07-25T11:00:00Z"));
         assertThat(record.detailedMergeStatus()).isEqualTo("conflict");
         assertThat(record.hasConflicts()).isTrue();
-        assertThat(record.blockingDiscussionsResolved()).isTrue();
     }
 
     @ParameterizedTest
