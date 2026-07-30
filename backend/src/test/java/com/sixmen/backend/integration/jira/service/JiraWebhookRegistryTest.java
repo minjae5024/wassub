@@ -11,12 +11,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.sixmen.backend.integration.jira.entity.WebhookStatus;
 import com.sixmen.backend.integration.jira.client.JiraWebhookClient;
 import com.sixmen.backend.integration.jira.config.JiraProperties;
 import com.sixmen.backend.integration.jira.config.JiraProperties.Webhook;
-import com.sixmen.backend.integration.jira.entity.JiraConnectionDetail;
-import com.sixmen.backend.integration.jira.repository.JiraConnectionDetailRepository;
+import com.sixmen.backend.integration.jira.entity.JiraWorkspaceConnection;
+import com.sixmen.backend.integration.jira.entity.WebhookStatus;
+import com.sixmen.backend.integration.jira.repository.JiraWorkspaceConnectionRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -30,24 +30,26 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
 /**
- * 웹훅 등록·갱신.
+ * 웹훅 등록·갱신 (팀 단위). 웹훅 상태·토큰은 {@link JiraWorkspaceConnection}에 있다.
  *
- * <p>웹훅 상태는 Jira 전용이라 {@link JiraConnectionDetail}에 있다. 핵심 성질은
- * <b>실패해도 연동과 대시보드가 계속 동작해야 한다</b>는 것이다.
+ * <p>핵심 성질은 <b>실패해도 연동과 대시보드가 계속 동작해야 한다</b>는 것이다.
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class JiraWebhookRegistryTest {
 
     private static final Long USER_ID = 1L;
+    private static final Long WORKSPACE_ID = 5L;
     private static final List<String> EVENTS = List.of("jira:issue_created", "jira:issue_updated");
+    private static final JiraAccessContext CONTEXT =
+            new JiraAccessContext("token", "cloud-1", "https://example.atlassian.net");
 
     @Mock
     private JiraWebhookClient webhookClient;
     @Mock
-    private JiraTokenService tokenService;
+    private JiraWorkspaceConnectionService connectionService;
     @Mock
-    private JiraConnectionDetailRepository detailRepository;
+    private JiraWorkspaceConnectionRepository connectionRepository;
 
     private JiraWebhookRegistry registry(Webhook webhook) {
         JiraProperties properties = new JiraProperties(
@@ -55,21 +57,20 @@ class JiraWebhookRegistryTest {
                 "http://localhost:8080/api/jira/oauth/callback",
                 "http://localhost:3000/dashboard", "http://localhost:3000/dashboard?jira=failed",
                 "read:jira-work", webhook);
-        return new JiraWebhookRegistry(properties, webhookClient, tokenService, detailRepository);
+        return new JiraWebhookRegistry(properties, webhookClient, connectionService, connectionRepository);
     }
 
-    private JiraConnectionDetail detail(Long ownerId) {
-        return JiraConnectionDetail.builder()
-                .ownerId(ownerId)
-                .cloudId("cloud-1")
-                .siteUrl("https://example.atlassian.net")
-                .build();
+    private JiraWorkspaceConnection connection(Long workspaceId) {
+        return JiraWorkspaceConnection.create(
+                workspaceId, "cloud-1", "https://example.atlassian.net",
+                "enc:access", "enc:refresh", Instant.now().plus(Duration.ofHours(1)));
     }
 
-    private void givenDetail(JiraConnectionDetail detail) {
-        when(detailRepository.findByOwnerId(detail.getOwnerId())).thenReturn(Optional.of(detail));
-        when(tokenService.accessContext(anyLong()))
-                .thenReturn(new JiraAccessContext("token", "cloud-1", "https://example.atlassian.net"));
+    private void givenConnectionForRegister(JiraWorkspaceConnection connection) {
+        when(connectionService.resolveWorkspaceId(USER_ID)).thenReturn(WORKSPACE_ID);
+        when(connectionRepository.findByWorkspaceId(WORKSPACE_ID))
+                .thenReturn(Optional.of(connection));
+        when(connectionService.accessContextForWorkspace(anyLong())).thenReturn(CONTEXT);
     }
 
     @Test
@@ -78,7 +79,7 @@ class JiraWebhookRegistryTest {
         registry(new Webhook(false, "https://x.ngrok.io", EVENTS)).registerFor(USER_ID);
 
         verifyNoInteractions(webhookClient);
-        verifyNoInteractions(tokenService);
+        verifyNoInteractions(connectionService);
     }
 
     @Test
@@ -90,102 +91,90 @@ class JiraWebhookRegistryTest {
     }
 
     @Test
-    @DisplayName("등록에 성공하면 webhookId와 만료 시각, ACTIVE 상태를 상세에 저장한다")
+    @DisplayName("등록에 성공하면 webhookId와 만료 시각, ACTIVE 상태를 연결에 저장한다")
     void storesWebhookOnSuccess() {
-        JiraConnectionDetail detail = detail(USER_ID);
-        givenDetail(detail);
+        JiraWorkspaceConnection connection = connection(WORKSPACE_ID);
+        givenConnectionForRegister(connection);
         when(webhookClient.register(any(), anyString(), anyList(), anyString())).thenReturn(9001L);
 
         registry(new Webhook(true, "https://x.ngrok.io", EVENTS)).registerFor(USER_ID);
 
-        assertThat(detail.getWebhookId()).isEqualTo("9001");
-        assertThat(detail.getWebhookStatus()).isEqualTo(WebhookStatus.ACTIVE);
-        assertThat(detail.getWebhookExpiresAt()).isAfter(Instant.now().plus(Duration.ofDays(29)));
-        assertThat(detail.getWebhookToken()).isNotBlank();
+        assertThat(connection.getWebhookId()).isEqualTo("9001");
+        assertThat(connection.getWebhookStatus()).isEqualTo(WebhookStatus.ACTIVE);
+        assertThat(connection.getWebhookExpiresAt()).isAfter(Instant.now().plus(Duration.ofDays(29)));
+        assertThat(connection.getWebhookToken()).isNotBlank();
     }
 
     @Test
     @DisplayName("수신 URL에 발급한 토큰이 담긴다")
     void registersWithTokenInUrl() {
-        JiraConnectionDetail detail = detail(USER_ID);
-        givenDetail(detail);
+        JiraWorkspaceConnection connection = connection(WORKSPACE_ID);
+        givenConnectionForRegister(connection);
         when(webhookClient.register(any(), anyString(), anyList(), anyString())).thenReturn(9001L);
 
         registry(new Webhook(true, "https://x.ngrok.io", EVENTS)).registerFor(USER_ID);
 
         verify(webhookClient).register(any(),
-                eq("https://x.ngrok.io/api/jira/webhooks/" + detail.getWebhookToken()),
+                eq("https://x.ngrok.io/api/jira/webhooks/" + connection.getWebhookToken()),
                 eq(EVENTS), anyString());
     }
 
     @Test
     @DisplayName("★ 등록에 실패해도 예외를 올리지 않고 FAILED로 기록한다 (연동은 성공 유지)")
     void doesNotThrowWhenRegistrationFails() {
-        JiraConnectionDetail detail = detail(USER_ID);
-        givenDetail(detail);
+        JiraWorkspaceConnection connection = connection(WORKSPACE_ID);
+        givenConnectionForRegister(connection);
         when(webhookClient.register(any(), anyString(), anyList(), anyString())).thenReturn(null);
 
         registry(new Webhook(true, "https://x.ngrok.io", EVENTS)).registerFor(USER_ID);
 
-        assertThat(detail.getWebhookStatus()).isEqualTo(WebhookStatus.FAILED);
-        assertThat(detail.getWebhookId()).isNull();
+        assertThat(connection.getWebhookStatus()).isEqualTo(WebhookStatus.FAILED);
+        assertThat(connection.getWebhookId()).isNull();
     }
 
     @Test
-    @DisplayName("만료가 임박한 웹훅만 갱신한다")
-    void refreshesOnlyExpiringWebhooks() {
-        JiraConnectionDetail expiring = detail(1L);
-        expiring.changeWebhook("1", Instant.now().plus(Duration.ofDays(3)), WebhookStatus.ACTIVE);
-        JiraConnectionDetail healthy = detail(2L);
-        healthy.changeWebhook("2", Instant.now().plus(Duration.ofDays(25)), WebhookStatus.ACTIVE);
+    @DisplayName("★ 이미 활성 웹훅이 있으면 재등록하지 않는다 (재연동마다 중복 쌓임 방지)")
+    void skipsWhenAlreadyActive() {
+        JiraWorkspaceConnection connection = connection(WORKSPACE_ID);
+        connection.changeWebhook("9001", Instant.now().plus(Duration.ofDays(20)), WebhookStatus.ACTIVE);
+        when(connectionService.resolveWorkspaceId(USER_ID)).thenReturn(WORKSPACE_ID);
+        when(connectionRepository.findByWorkspaceId(WORKSPACE_ID))
+                .thenReturn(Optional.of(connection));
 
-        when(detailRepository.findByWebhookStatus(WebhookStatus.ACTIVE))
-                .thenReturn(List.of(expiring, healthy));
-        when(tokenService.accessContext(anyLong()))
-                .thenReturn(new JiraAccessContext("token", "cloud-1", "https://example.atlassian.net"));
-        when(webhookClient.refresh(any(), eq(1L))).thenReturn("2026-08-21T00:00:00.000Z");
+        registry(new Webhook(true, "https://x.ngrok.io", EVENTS)).registerFor(USER_ID);
 
-        registry(new Webhook(true, "https://x.ngrok.io", EVENTS)).refreshExpiring();
-
-        verify(webhookClient).refresh(any(), eq(1L));
-        verify(webhookClient, never()).refresh(any(), eq(2L));
-        assertThat(expiring.getWebhookExpiresAt()).isEqualTo(Instant.parse("2026-08-21T00:00:00Z"));
+        verify(webhookClient, never()).register(any(), anyString(), anyList(), anyString());
+        verify(webhookClient, never()).delete(any(), any());
     }
 
     @Test
-    @DisplayName("갱신에 실패하면 EXPIRED로 표시한다 (조용히 끊긴 상태를 드러낸다)")
-    void marksExpiredWhenRefreshFails() {
-        JiraConnectionDetail expiring = detail(1L);
-        expiring.changeWebhook("1", Instant.now().plus(Duration.ofDays(3)), WebhookStatus.ACTIVE);
+    @DisplayName("★ 재등록 전 실패·만료로 남은 옛 웹훅을 먼저 삭제한다 (고아 방지)")
+    void deletesStaleWebhookBeforeRegistering() {
+        JiraWorkspaceConnection connection = connection(WORKSPACE_ID);
+        connection.changeWebhook("5", Instant.now().minus(Duration.ofDays(1)), WebhookStatus.EXPIRED);
+        givenConnectionForRegister(connection);
+        when(webhookClient.register(any(), anyString(), anyList(), anyString())).thenReturn(9002L);
 
-        when(detailRepository.findByWebhookStatus(WebhookStatus.ACTIVE)).thenReturn(List.of(expiring));
-        when(tokenService.accessContext(anyLong()))
-                .thenReturn(new JiraAccessContext("token", "cloud-1", "https://example.atlassian.net"));
-        when(webhookClient.refresh(any(), eq(1L))).thenReturn(null);
+        registry(new Webhook(true, "https://x.ngrok.io", EVENTS)).registerFor(USER_ID);
 
-        registry(new Webhook(true, "https://x.ngrok.io", EVENTS)).refreshExpiring();
-
-        assertThat(expiring.getWebhookStatus()).isEqualTo(WebhookStatus.EXPIRED);
+        verify(webhookClient).delete(any(), eq(5L));
+        verify(webhookClient).register(any(), anyString(), anyList(), anyString());
+        assertThat(connection.getWebhookId()).isEqualTo("9002");
     }
 
     @Test
-    @DisplayName("한 연동의 갱신 오류가 나머지 연동 처리를 막지 않는다")
-    void oneFailureDoesNotStopOthers() {
-        JiraConnectionDetail broken = detail(1L);
-        broken.changeWebhook("1", Instant.now().plus(Duration.ofDays(3)), WebhookStatus.ACTIVE);
-        JiraConnectionDetail healthy = detail(2L);
-        healthy.changeWebhook("2", Instant.now().plus(Duration.ofDays(3)), WebhookStatus.ACTIVE);
+    @DisplayName("★ 활성이지만 만료 임박이면 (옛 것 삭제 후) 재등록한다 — 조회 기반 갱신")
+    void reRegistersWhenActiveButExpiring() {
+        JiraWorkspaceConnection connection = connection(WORKSPACE_ID);
+        // 만료 3일 남음 = threshold(7일) 이내 → skip하지 않고 재등록한다.
+        connection.changeWebhook("5", Instant.now().plus(Duration.ofDays(3)), WebhookStatus.ACTIVE);
+        givenConnectionForRegister(connection);
+        when(webhookClient.register(any(), anyString(), anyList(), anyString())).thenReturn(9003L);
 
-        when(detailRepository.findByWebhookStatus(WebhookStatus.ACTIVE))
-                .thenReturn(List.of(broken, healthy));
-        when(tokenService.accessContext(anyLong()))
-                .thenThrow(new IllegalStateException("토큰 끊김"))
-                .thenReturn(new JiraAccessContext("token", "cloud-1", "https://example.atlassian.net"));
-        when(webhookClient.refresh(any(), eq(2L))).thenReturn("2026-08-21T00:00:00.000Z");
+        registry(new Webhook(true, "https://x.ngrok.io", EVENTS)).registerFor(USER_ID);
 
-        registry(new Webhook(true, "https://x.ngrok.io", EVENTS)).refreshExpiring();
-
-        assertThat(broken.getWebhookStatus()).isEqualTo(WebhookStatus.EXPIRED);
-        assertThat(healthy.getWebhookStatus()).isEqualTo(WebhookStatus.ACTIVE);
+        verify(webhookClient).delete(any(), eq(5L));
+        verify(webhookClient).register(any(), anyString(), anyList(), anyString());
+        assertThat(connection.getWebhookId()).isEqualTo("9003");
     }
 }

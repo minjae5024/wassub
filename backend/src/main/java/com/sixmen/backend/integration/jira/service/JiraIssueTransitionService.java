@@ -40,7 +40,7 @@ public class JiraIssueTransitionService {
     public MyWorkIssueResponse moveToCategory(
             Long userId, long boardId, String issueKey, String targetStatusCategory
     ) {
-        accessGuard.assertAccessible(userId, boardId);
+        JiraBoardAccessGuard.BoardAccess access = accessGuard.assertAccessible(userId, boardId);
 
         JiraIssuesResponse.Issue current = apiClient.issueDetail(userId, issueKey, CARD_FIELDS);
         if (targetStatusCategory.equals(JiraIssueMapper.statusCategoryOf(current))) {
@@ -53,7 +53,7 @@ public class JiraIssueTransitionService {
 
         // 캐시를 먼저 비워야 아래 재조회가 낡은 값을 다시 담지 않는다.
         myWorkService.evict(userId, boardId);
-        issueDetailService.evict(userId, issueKey);
+        issueDetailService.evict(access.workspaceId(), issueKey);
 
         log.info("Jira 이슈 상태를 변경했습니다: userId={}, issueKey={}, target={}",
                 userId, issueKey, targetStatusCategory);

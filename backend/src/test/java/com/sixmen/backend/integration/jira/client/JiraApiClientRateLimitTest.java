@@ -16,7 +16,7 @@ import com.sixmen.backend.integration.jira.cache.FakeCacheStore;
 import com.sixmen.backend.integration.jira.exception.JiraApiException;
 import com.sixmen.backend.integration.jira.service.JiraAccessContext;
 import com.sixmen.backend.integration.jira.service.JiraRateLimitGuard;
-import com.sixmen.backend.integration.jira.service.JiraTokenService;
+import com.sixmen.backend.integration.jira.service.JiraWorkspaceConnectionService;
 import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -45,7 +45,7 @@ class JiraApiClientRateLimitTest {
             """;
 
     private MockRestServiceServer server;
-    private JiraTokenService tokenService;
+    private JiraWorkspaceConnectionService tokenService;
     private FakeCacheStore cacheStore;
     private JiraApiClient client;
 
@@ -54,7 +54,7 @@ class JiraApiClientRateLimitTest {
         RestClient.Builder builder = RestClient.builder().baseUrl(API_BASE);
         server = MockRestServiceServer.bindTo(builder).build();
 
-        tokenService = mock(JiraTokenService.class);
+        tokenService = mock(JiraWorkspaceConnectionService.class);
         when(tokenService.accessContext(anyLong())).thenReturn(CONTEXT);
 
         cacheStore = new FakeCacheStore();

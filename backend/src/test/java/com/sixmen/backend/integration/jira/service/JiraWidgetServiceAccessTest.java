@@ -31,11 +31,10 @@ import org.mockito.quality.Strictness;
 import org.springframework.http.HttpStatus;
 
 /**
- * 보드 접근 권한 확인.
+ * 보드 접근 권한 확인 (팀 단위 모델).
  *
- * <p>위젯 캐시는 boardId 단위라 사용자 간에 공유된다. 확인이 빠지면 <b>캐시가 채워져 있는 동안
- * 권한 없는 사용자도 남의 보드 데이터를 받는다.</b> 캐시가 없을 때는 요청자 토큰으로 호출해
- * 403이 나던 것이 캐시 히트만으로 통과해 버리는, 캐시 도입이 만들어낸 구멍이다.
+ * <p>위젯 캐시는 이제 <b>workspace 단위로 공유</b>된다. 확인이 빠지면 다른 workspace의 캐시가
+ * 새어 나갈 수 있으므로, 접근 확인과 캐시 키를 모두 workspace로 격리한다.
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -43,12 +42,16 @@ class JiraWidgetServiceAccessTest {
 
     private static final Long ALLOWED_USER = 1L;
     private static final Long OUTSIDER = 2L;
+    private static final long WS_ALLOWED = 10L;
+    private static final long WS_OUTSIDER = 20L;
     private static final long BOARD_ID = 14357L;
 
     @Mock
     private JiraApiClient apiClient;
     @Mock
     private JiraEventLogService eventLogService;
+    @Mock
+    private JiraWorkspaceConnectionService connectionService;
 
     private FakeCacheStore store;
     private JiraWidgetService widgetService;
@@ -58,15 +61,18 @@ class JiraWidgetServiceAccessTest {
         store = new FakeCacheStore();
         SingleFlightCache cache = new SingleFlightCache(store, new ObjectMapper());
         widgetService = new JiraWidgetService(
-                apiClient, cache, eventLogService, new JiraBoardAccessGuard(apiClient, cache));
+                apiClient, cache, eventLogService, new JiraBoardAccessGuard(apiClient, cache, connectionService, org.mockito.Mockito.mock(JiraWebhookRegistry.class)));
 
-        // 권한 있는 사용자만 board 조회에 성공한다.
+        // 각 사용자는 자기 workspace로 해석된다(사용자 ∈ 1 workspace).
+        when(connectionService.resolveWorkspaceId(ALLOWED_USER)).thenReturn(WS_ALLOWED);
+        when(connectionService.resolveWorkspaceId(OUTSIDER)).thenReturn(WS_OUTSIDER);
+
+        // 권한 있는 사용자만 board 조회에 성공한다(팀 토큰이 그 보드를 볼 수 있는지).
         when(apiClient.board(eq(ALLOWED_USER), anyLong()))
                 .thenReturn(new JiraBoardsResponse.Board(BOARD_ID, "S15P11A502 보드", "scrum", null));
         when(apiClient.board(eq(OUTSIDER), anyLong()))
                 .thenThrow(JiraApiException.forbidden());
 
-        // 활성 스프린트 없음 → 빈 응답으로 단순화 (이 테스트의 관심사는 권한이다)
         when(apiClient.activeSprints(anyLong(), anyLong()))
                 .thenReturn(new JiraSprintsResponse(List.of()));
         when(apiClient.boardIssues(anyLong(), anyLong(), anyString(), anyString(), anyInt()))
@@ -89,35 +95,32 @@ class JiraWidgetServiceAccessTest {
     }
 
     @Test
-    @DisplayName("★ 다른 사용자가 채운 캐시를 권한 없는 사용자가 읽지 못한다")
-    void outsiderCannotReadCacheFilledByAnotherUser() {
-        // 권한 있는 사용자가 먼저 캐시를 채운다.
+    @DisplayName("★ 다른 workspace가 채운 캐시를 권한 없는 사용자가 읽지 못한다")
+    void outsiderCannotReadCacheFilledByAnotherWorkspace() {
         widgetService.sprintDashboard(ALLOWED_USER, BOARD_ID);
-        assertThat(store.containsKey("jira:w:" + ALLOWED_USER + ":" + BOARD_ID + ":sprint")).isTrue();
+        assertThat(store.containsKey("jira:w:" + WS_ALLOWED + ":" + BOARD_ID + ":sprint")).isTrue();
 
-        // 캐시가 채워져 있어도 권한 확인에서 막혀야 한다.
+        // 캐시가 채워져 있어도 권한 확인(다른 workspace)에서 막혀야 한다.
         assertThatThrownBy(() -> widgetService.sprintDashboard(OUTSIDER, BOARD_ID))
                 .isInstanceOf(JiraApiException.class);
     }
 
     @Test
-    @DisplayName("★ 같은 boardId에 접근 가능한 사용자도 위젯 캐시는 서로 분리된다")
-    void widgetCacheIsIsolatedByOwner() {
+    @DisplayName("★ 위젯 캐시는 workspace 단위로 분리된다")
+    void widgetCacheIsIsolatedByWorkspace() {
         when(apiClient.board(eq(OUTSIDER), anyLong()))
-                .thenReturn(new JiraBoardsResponse.Board(BOARD_ID, "다른 사이트의 보드", "scrum", null));
+                .thenReturn(new JiraBoardsResponse.Board(BOARD_ID, "다른 팀의 보드", "scrum", null));
 
         widgetService.sprintDashboard(ALLOWED_USER, BOARD_ID);
         widgetService.sprintDashboard(OUTSIDER, BOARD_ID);
 
-        assertThat(store.containsKey(
-                "jira:w:" + ALLOWED_USER + ":" + BOARD_ID + ":sprint")).isTrue();
-        assertThat(store.containsKey(
-                "jira:w:" + OUTSIDER + ":" + BOARD_ID + ":sprint")).isTrue();
+        assertThat(store.containsKey("jira:w:" + WS_ALLOWED + ":" + BOARD_ID + ":sprint")).isTrue();
+        assertThat(store.containsKey("jira:w:" + WS_OUTSIDER + ":" + BOARD_ID + ":sprint")).isTrue();
     }
 
     @Test
-    @DisplayName("권한 확인 결과는 사용자별로 캐시된다 (매 호출마다 Jira를 부르지 않는다)")
-    void cachesAccessCheckPerUser() {
+    @DisplayName("권한 확인 결과는 workspace별로 캐시된다 (매 호출마다 Jira를 부르지 않는다)")
+    void cachesAccessCheckPerWorkspace() {
         widgetService.sprintDashboard(ALLOWED_USER, BOARD_ID);
         widgetService.activities(ALLOWED_USER, BOARD_ID);
         widgetService.dueIssues(ALLOWED_USER, BOARD_ID);
@@ -131,7 +134,7 @@ class JiraWidgetServiceAccessTest {
         assertThatThrownBy(() -> widgetService.sprintDashboard(OUTSIDER, BOARD_ID))
                 .isInstanceOf(JiraApiException.class);
 
-        assertThat(store.containsKey("jira:access:" + OUTSIDER + ":" + BOARD_ID)).isFalse();
+        assertThat(store.containsKey("jira:access:" + WS_OUTSIDER + ":" + BOARD_ID)).isFalse();
 
         // 권한이 생기면 다음 호출에서 통과한다.
         when(apiClient.board(eq(OUTSIDER), anyLong()))
@@ -140,12 +143,12 @@ class JiraWidgetServiceAccessTest {
     }
 
     @Test
-    @DisplayName("권한 확인 캐시는 사용자별로 분리된다")
-    void accessCacheIsKeyedByUser() {
+    @DisplayName("권한 확인 캐시는 workspace별로 분리된다")
+    void accessCacheIsKeyedByWorkspace() {
         widgetService.sprintDashboard(ALLOWED_USER, BOARD_ID);
 
-        assertThat(store.containsKey("jira:access:" + ALLOWED_USER + ":" + BOARD_ID)).isTrue();
-        assertThat(store.containsKey("jira:access:" + OUTSIDER + ":" + BOARD_ID)).isFalse();
+        assertThat(store.containsKey("jira:access:" + WS_ALLOWED + ":" + BOARD_ID)).isTrue();
+        assertThat(store.containsKey("jira:access:" + WS_OUTSIDER + ":" + BOARD_ID)).isFalse();
     }
 
     @Test

@@ -88,10 +88,10 @@ app:
         read:issue-details:jira
         read:jql:jira
         read:project:jira
+        read:jira-user
         offline_access
       webhook:
         enabled: ${JIRA_WEBHOOK_ENABLED:false}
-        # Jira가 호출할 수 있어야 한다. localhost는 불가.
         public-base-url: ${JIRA_WEBHOOK_PUBLIC_BASE_URL:}
         events:
           - jira:issue_created

@@ -5,11 +5,11 @@ import com.sixmen.backend.integration.jira.client.JiraAuthClient;
 import com.sixmen.backend.integration.jira.client.dto.JiraAccessibleResource;
 import com.sixmen.backend.integration.jira.client.dto.JiraTokenResponse;
 import com.sixmen.backend.integration.jira.config.JiraProperties;
-import com.sixmen.backend.integration.jira.entity.JiraConnectionDetail;
-import com.sixmen.backend.integration.jira.repository.JiraConnectionDetailRepository;
-import com.sixmen.backend.integration.oauth.ExternalOAuthToken;
-import com.sixmen.backend.integration.oauth.ExternalOAuthTokenRepository;
+import com.sixmen.backend.integration.jira.entity.JiraWorkspaceConnection;
+import com.sixmen.backend.integration.jira.repository.JiraWorkspaceConnectionRepository;
 import com.sixmen.backend.integration.oauth.OAuthTokenCipher;
+import com.sixmen.backend.workspace.domain.WorkspaceMember;
+import com.sixmen.backend.workspace.repository.WorkspaceMemberRepository;
 import java.time.Instant;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -19,19 +19,24 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.UriComponentsBuilder;
 
+/**
+ * Jira OAuth 3LO 연동. <b>팀(workspace) 단위</b>로 저장한다.
+ *
+ * <p>연결자는 자신이 속한 workspace(사용자 ∈ 1 workspace 전제)에 Jira 연결을 만든다. 토큰·사이트는
+ * {@link JiraWorkspaceConnection}(provider 전용 테이블)에 저장돼 팀 전원이 공유한다.
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class JiraOAuthService {
 
     private static final String AUTHORIZE_PATH = "/authorize";
-    private static final String PROVIDER = "JIRA";
 
     private final JiraProperties properties;
     private final JiraAuthClient authClient;
     private final JiraOAuthStateStore stateStore;
-    private final ExternalOAuthTokenRepository tokenRepository;
-    private final JiraConnectionDetailRepository detailRepository;
+    private final WorkspaceMemberRepository memberRepository;
+    private final JiraWorkspaceConnectionRepository connectionRepository;
     private final OAuthTokenCipher tokenCipher;
 
     public String buildAuthorizeUrl(Long userId) {
@@ -56,6 +61,7 @@ public class JiraOAuthService {
         if (userId == null) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "유효하지 않은 연동 요청입니다.");
         }
+        Long workspaceId = resolveWorkspaceId(userId);
 
         JiraTokenResponse token = authClient.exchangeCode(code);
         validateToken(token);
@@ -63,34 +69,31 @@ public class JiraOAuthService {
         Instant expiresAt = Instant.now().plusSeconds(token.expiresIn());
         String accessCiphertext = tokenCipher.encrypt(token.accessToken());
         String refreshCiphertext = tokenCipher.encrypt(token.refreshToken());
-        String tokenType = token.tokenType() == null || token.tokenType().isBlank()
-                ? "Bearer"
-                : token.tokenType();
-        String scope = token.scope() == null || token.scope().isBlank()
-                ? properties.normalizedScopes()
-                : token.scope();
 
-        ExternalOAuthToken existing = tokenRepository.findByUserIdAndProvider(userId, PROVIDER).orElse(null);
-        if (existing == null) {
-            tokenRepository.save(ExternalOAuthToken.of(
-                    userId, PROVIDER, null,
-                    accessCiphertext, refreshCiphertext, tokenType, scope, expiresAt));
-        } else {
-            existing.rotate(null, accessCiphertext, refreshCiphertext,
-                    tokenType, scope, expiresAt);
-        }
-
-        detailRepository.findByOwnerId(userId)
+        // Jira 연결은 사이트(cloudId) 단위이고 workspace당 1건이다.
+        connectionRepository.findByWorkspaceId(workspaceId)
                 .ifPresentOrElse(
-                        detail -> detail.changeSite(site.id(), site.url()),
-                        () -> detailRepository.save(JiraConnectionDetail.builder()
-                                .ownerId(userId)
-                                .cloudId(site.id())
-                                .siteUrl(site.url())
-                                .build()));
+                        connection -> {
+                            connection.changeSite(site.id(), site.url());
+                            connection.rotateTokens(accessCiphertext, refreshCiphertext, expiresAt);
+                        },
+                        () -> connectionRepository.save(JiraWorkspaceConnection.create(
+                                workspaceId, site.id(), site.url(),
+                                accessCiphertext, refreshCiphertext, expiresAt)));
 
-        log.info("Jira 연동 완료: userId={}, cloudId={}, grantedScopes={}", userId, site.id(), site.scopes());
+        log.info("Jira 팀 연동 완료: workspaceId={}, cloudId={}, grantedScopes={}",
+                workspaceId, site.id(), site.scopes());
         return userId;
+    }
+
+    /** 연결자가 속한 workspace. 사용자 ∈ 1 workspace 전제. */
+    private Long resolveWorkspaceId(Long userId) {
+        List<WorkspaceMember> members = memberRepository.findAllByUserId(userId);
+        if (members.isEmpty()) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST,
+                    "워크스페이스에 속해 있지 않아 Jira를 연동할 수 없습니다.");
+        }
+        return members.getFirst().getWorkspaceId();
     }
 
     private void validateToken(JiraTokenResponse token) {

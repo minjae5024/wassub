@@ -42,9 +42,9 @@ public class JiraEventLogService {
      * 피드의 정보다.
      */
     @Transactional
-    public void record(Long ownerId, JiraWebhookPayload payload) {
-        if (ownerId == null || ownerId <= 0) {
-            throw new IllegalArgumentException("ownerId는 양수여야 합니다.");
+    public void record(Long workspaceId, JiraWebhookPayload payload) {
+        if (workspaceId == null || workspaceId <= 0) {
+            throw new IllegalArgumentException("workspaceId는 양수여야 합니다.");
         }
         String projectKey = payload.projectKey();
         String issueKey = payload.issueKey();
@@ -64,10 +64,10 @@ public class JiraEventLogService {
                 : payload.changelog().itemsOrEmpty();
 
         if (items.isEmpty()) {
-            events.add(newEvent(ownerId, payload, projectKey, issueKey, occurredAt, null, null, null));
+            events.add(newEvent(workspaceId, payload, projectKey, issueKey, occurredAt, null, null, null));
         } else {
             for (JiraWebhookPayload.Item item : items) {
-                events.add(newEvent(ownerId, payload, projectKey, issueKey, occurredAt,
+                events.add(newEvent(workspaceId, payload, projectKey, issueKey, occurredAt,
                         item.field(), item.from(), item.to()));
             }
         }
@@ -79,14 +79,14 @@ public class JiraEventLogService {
      * 프로젝트의 최근 이벤트.
      */
     @Transactional(readOnly = true)
-    public List<JiraIssueEvent> recentEvents(Long ownerId, String projectKey, int limit) {
-        return eventRepository.findByOwnerIdAndProjectKeyOrderByOccurredAtDesc(
-                ownerId, projectKey, Limit.of(limit));
+    public List<JiraIssueEvent> recentEvents(Long workspaceId, String projectKey, int limit) {
+        return eventRepository.findByWorkspaceIdAndProjectKeyOrderByOccurredAtDesc(
+                workspaceId, projectKey, Limit.of(limit));
     }
 
     @Transactional(readOnly = true)
-    public long countFor(Long ownerId, String projectKey) {
-        return eventRepository.countByOwnerIdAndProjectKey(ownerId, projectKey);
+    public long countFor(Long workspaceId, String projectKey) {
+        return eventRepository.countByWorkspaceIdAndProjectKey(workspaceId, projectKey);
     }
 
     /**
@@ -101,11 +101,11 @@ public class JiraEventLogService {
         return deleted;
     }
 
-    private JiraIssueEvent newEvent(Long ownerId, JiraWebhookPayload payload, String projectKey,
+    private JiraIssueEvent newEvent(Long workspaceId, JiraWebhookPayload payload, String projectKey,
                                     String issueKey, Instant occurredAt, String field, String from,
                                     String to) {
         return JiraIssueEvent.builder()
-                .ownerId(ownerId)
+                .workspaceId(workspaceId)
                 .projectKey(projectKey)
                 .issueKey(issueKey)
                 .issueSummary(truncate(payload.summary(), 512))

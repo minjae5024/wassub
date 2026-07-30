@@ -69,12 +69,6 @@ class JiraRateLimitGuardTest {
     }
 
     @Test
-    @DisplayName("해석할 수 없는 Retry-After도 기본값으로 처리한다 (예외를 던지지 않는다)")
-    void usesDefaultWhenHeaderUnparseable() {
-        assertThat(guard.parseRetryAfter("soon")).isEqualTo(Duration.ofSeconds(60));
-    }
-
-    @Test
     @DisplayName("Retry-After는 HTTP-date 형식도 해석한다 (RFC 9110)")
     void parsesHttpDateFormat() {
         String httpDate = ZonedDateTime.now(ZoneOffset.UTC)

@@ -92,9 +92,9 @@ public class JiraWidgetService {
      * 만들기 때문에 프론트가 나눠 호출할 필요가 없다.
      */
     public SprintDashboardResponse sprintDashboard(Long userId, long boardId) {
-        assertBoardAccessible(userId, boardId);
+        long workspaceId = assertBoardAccessible(userId, boardId).workspaceId();
         return cache.loadWithStaleFallback(
-                cacheKey(userId, boardId, "sprint"), SPRINT_TTL, new TypeReference<>() {
+                cacheKey(workspaceId, boardId, "sprint"), SPRINT_TTL, new TypeReference<>() {
                 },
                 () -> loadSprintDashboard(userId, boardId));
     }
@@ -120,11 +120,11 @@ public class JiraWidgetService {
      * W4 — 보드 전체 이슈를 업데이트 최신순으로.
      */
     public List<ActivityItem> activities(Long userId, long boardId) {
-        String projectKey = assertBoardAccessible(userId, boardId);
+        JiraBoardAccessGuard.BoardAccess access = assertBoardAccessible(userId, boardId);
         return cache.loadWithStaleFallback(
-                cacheKey(userId, boardId, "activity"), ACTIVITY_TTL, new TypeReference<>() {
+                cacheKey(access.workspaceId(), boardId, "activity"), ACTIVITY_TTL, new TypeReference<>() {
                 },
-                () -> loadActivities(userId, boardId, projectKey));
+                () -> loadActivities(userId, access.workspaceId(), boardId, access.projectKey()));
     }
 
     /**
@@ -135,9 +135,11 @@ public class JiraWidgetService {
      * 모인 뒤에 전환한다. 섞어서 보여주지 않는 이유는 두 출처의 의미가 다르기 때문이다 —
      * REST는 "현재 상태", 이벤트는 "그때의 변경"이다.
      */
-    private List<ActivityItem> loadActivities(Long userId, long boardId, String projectKey) {
-        if (projectKey != null && eventLogService.countFor(userId, projectKey) >= ACTIVITY_LIMIT) {
-            return eventLogService.recentEvents(userId, projectKey, ACTIVITY_LIMIT).stream()
+    private List<ActivityItem> loadActivities(Long userId, long workspaceId, long boardId, String projectKey) {
+        // 이벤트 로그는 팀 공유다 — 웹훅도 workspaceId로 기록하므로 조회도 workspaceId로 맞춘다.
+        // REST 폴백은 요청자 토큰이 필요하므로 userId로 호출한다.
+        if (projectKey != null && eventLogService.countFor(workspaceId, projectKey) >= ACTIVITY_LIMIT) {
+            return eventLogService.recentEvents(workspaceId, projectKey, ACTIVITY_LIMIT).stream()
                     .map(ActivityItem::fromEvent)
                     .toList();
         }
@@ -159,9 +161,9 @@ public class JiraWidgetService {
      * W5 — 마감일이 있는 미완료 이슈를 임박순으로.
      */
     public List<DueItem> dueIssues(Long userId, long boardId) {
-        assertBoardAccessible(userId, boardId);
+        long workspaceId = assertBoardAccessible(userId, boardId).workspaceId();
         return cache.loadWithStaleFallback(
-                cacheKey(userId, boardId, "due"), DUE_TTL, new TypeReference<>() {
+                cacheKey(workspaceId, boardId, "due"), DUE_TTL, new TypeReference<>() {
                 },
                 () -> loadDueIssues(userId, boardId));
     }
@@ -195,21 +197,17 @@ public class JiraWidgetService {
     /**
      * 캐시 키. 개인화 위젯을 추가할 때는 여기에 userId를 덧붙여 분리해야 한다.
      */
-    private String cacheKey(Long ownerId, long boardId, String widget) {
-        // Redis는 provider 구분 없는 단일 keyspace다. boardId가 다른 provider의 ID와 겹칠 수
-        // 있으므로 jira 네임스페이스로 격리한다.
-        return "jira:w:" + ownerId + ":" + boardId + ":" + widget;
+    private String cacheKey(long workspaceId, long boardId, String widget) {
+        // 팀 위젯은 workspace 단위로 공유 캐시한다. Redis는 provider 무관 단일 keyspace라
+        // boardId 충돌을 피하려 jira 네임스페이스로 격리한다.
+        return "jira:w:" + workspaceId + ":" + boardId + ":" + widget;
     }
 
     /**
-     * 요청자가 이 보드를 볼 수 있는지 확인한다. <b>캐시를 읽기 전에 반드시 호출한다.</b>
-     *
-     * <p>확인 자체는 {@link JiraBoardAccessGuard}가 한다 — 내 작업·상태 변경도 같은 확인을 거쳐야
-     * 하므로 공유 컴포넌트로 옮겼다. 이유와 캐시 정책은 그쪽 문서를 참고한다.
-     *
-     * @return 보드가 속한 프로젝트 키. 프로젝트 정보가 없으면 null
+     * 요청자가 이 보드를 볼 수 있는지 확인하고 캐시 키용 컨텍스트를 얻는다. <b>캐시를 읽기 전에
+     * 반드시 호출한다.</b> 확인 자체는 {@link JiraBoardAccessGuard}가 한다.
      */
-    private String assertBoardAccessible(Long userId, long boardId) {
+    private JiraBoardAccessGuard.BoardAccess assertBoardAccessible(Long userId, long boardId) {
         return accessGuard.assertAccessible(userId, boardId);
     }
 
