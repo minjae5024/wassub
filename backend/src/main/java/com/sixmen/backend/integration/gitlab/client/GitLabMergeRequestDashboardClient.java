@@ -135,11 +135,12 @@ public class GitLabMergeRequestDashboardClient extends AbstractGitLabDashboardCl
             @JsonProperty("created_at") Instant createdAt,
             @JsonProperty("updated_at") Instant updatedAt,
             // Why: merge_status는 충돌·리베이스 필요·승인 부족을 모두 cannot_be_merged로 합친다.
-            // detailed_merge_status와 has_conflicts가 그 셋을 구분해주고,
-            // blocking_discussions_resolved는 미해결 코멘트로 머지가 막혔는지 알려준다.
+            // detailed_merge_status와 has_conflicts가 그 셋을 구분해준다.
+            // blocking_discussions_resolved는 읽지 않는다 — 이 프로젝트는 인라인 diff 코멘트를 쓰지
+            // 않아 resolvable 스레드가 없고, 실측(2026-07-29) MR 73건 전부 true인 상수였다.
+            // 미해결 리뷰 코멘트 유무는 user_notes_count로 판단한다.
             @JsonProperty("detailed_merge_status") String detailedMergeStatus,
-            @JsonProperty("has_conflicts") Boolean hasConflicts,
-            @JsonProperty("blocking_discussions_resolved") Boolean blockingDiscussionsResolved
+            @JsonProperty("has_conflicts") Boolean hasConflicts
     ) {
     }
 
@@ -161,8 +162,7 @@ public class GitLabMergeRequestDashboardClient extends AbstractGitLabDashboardCl
             @JsonProperty("updated_at") Instant updatedAt,
             @JsonProperty("merged_at") Instant mergedAt,
             @JsonProperty("detailed_merge_status") String detailedMergeStatus,
-            @JsonProperty("has_conflicts") Boolean hasConflicts,
-            @JsonProperty("blocking_discussions_resolved") Boolean blockingDiscussionsResolved
+            @JsonProperty("has_conflicts") Boolean hasConflicts
     ) {
     }
 

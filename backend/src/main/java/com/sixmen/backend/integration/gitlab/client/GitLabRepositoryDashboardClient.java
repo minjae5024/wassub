@@ -317,8 +317,7 @@ public class GitLabRepositoryDashboardClient extends AbstractGitLabDashboardClie
             @JsonProperty("created_at") Instant createdAt,
             @JsonProperty("updated_at") Instant updatedAt,
             @JsonProperty("detailed_merge_status") String detailedMergeStatus,
-            @JsonProperty("has_conflicts") Boolean hasConflicts,
-            @JsonProperty("blocking_discussions_resolved") Boolean blockingDiscussionsResolved
+            @JsonProperty("has_conflicts") Boolean hasConflicts
     ) {
     }
 

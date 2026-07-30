@@ -22,7 +22,6 @@ public record GitLabMergeRequestDetailResponse(
         Instant updatedAt,
         Instant mergedAt,
         String detailedMergeStatus,
-        boolean hasConflicts,
-        boolean blockingDiscussionsResolved
+        boolean hasConflicts
 ) {
 }

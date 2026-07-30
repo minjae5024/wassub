@@ -14,6 +14,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * 대시보드 메인용 GitLab 프로젝트 요약 정보, 언어 비중, 멤버 목록 및 프로젝트 이벤트 조회 서비스.
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -29,7 +32,11 @@ public class GitLabProjectDashboardService {
     private final GitLabProjectDashboardMapper mapper;
 
     /**
-     * Returns the connected GitLab project summary for the workspace dashboard.
+     * 워크스페이스 대시보드용 연동된 GitLab 프로젝트 요약 정보를 조회한다.
+     *
+     * @param userId      요청 사용자 ID
+     * @param workspaceId 대상 워크스페이스 ID
+     * @return 프로젝트 요약 정보 응답
      */
     public GitLabProjectResponse project(Long userId, Long workspaceId) {
         WorkspaceGitLabContext context = contextService.resolve(userId, workspaceId);
@@ -37,7 +44,11 @@ public class GitLabProjectDashboardService {
     }
 
     /**
-     * Returns the language breakdown for the connected GitLab project.
+     * 연동된 GitLab 프로젝트의 프로그래밍 언어 비중(백분율) 목록을 조회한다.
+     *
+     * @param userId      요청 사용자 ID
+     * @param workspaceId 대상 워크스페이스 ID
+     * @return 언어별 비중 응답 목록
      */
     public List<GitLabLanguageResponse> languages(Long userId, Long workspaceId) {
         WorkspaceGitLabContext context = contextService.resolve(userId, workspaceId);
@@ -45,7 +56,11 @@ public class GitLabProjectDashboardService {
     }
 
     /**
-     * Returns the connected GitLab project members with page metadata.
+     * 연동된 GitLab 프로젝트 구성원(멤버) 목록을 페이징 정보와 함께 조회한다.
+     *
+     * @param userId      요청 사용자 ID
+     * @param workspaceId 대상 워크스페이스 ID
+     * @return 페이징 처리된 프로젝트 멤버 목록 응답
      */
     public GitLabPageResponse<GitLabMemberResponse> members(Long userId, Long workspaceId) {
         WorkspaceGitLabContext context = contextService.resolve(userId, workspaceId);
@@ -58,7 +73,12 @@ public class GitLabProjectDashboardService {
     }
 
     /**
-     * Returns the connected GitLab project events filtered by the dashboard query.
+     * 조건(액션, 대상 타입, 날짜 범위 등)에 따라 필터링된 프로젝트 최근 활동 이력(Event) 목록을 조회한다.
+     *
+     * @param userId      요청 사용자 ID
+     * @param workspaceId 대상 워크스페이스 ID
+     * @param query       프로젝트 이벤트 조회 조건 쿼리
+     * @return 페이징 처리된 프로젝트 이벤트 목록 응답
      */
     public GitLabPageResponse<GitLabProjectEventResponse> events(
             Long userId,
