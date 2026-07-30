@@ -51,13 +51,15 @@ _Avoid_: 벤더, 서비스, 플랫폼
 _Avoid_: 그냥 "토큰" (우리 AT/RT와 혼동됨 — 항상 "외부 도구"를 앞에 붙일 것)
 
 **연결 (Connection)**:
-Notion 연동의 저장 단위. 워크스페이스·Bot 정보와 암호화된 토큰을 함께 보관하며
-사용자당 1개다. GitLab 연동은 "연결"이라 부르지 않는다.
+Notion 연동의 저장 단위. SSAGY 워크스페이스 하나가 공유하는 Notion 워크스페이스·Bot
+정보와 암호화된 토큰을 함께 보관하며, SSAGY 워크스페이스당 1개다. OWNER가 연결·재연결·
+해제하고 MEMBER는 같은 연결을 조회하고 사용한다. GitLab 연동은 "연결"이라 부르지 않는다.
 _Avoid_: 세션, 링크
 
 **Attempt**:
-Notion OAuth 시작부터 callback까지 유지하는 일회성 시도 정보(state, 사용자 ID, 복귀 경로,
-만료 시각). 암호화된 쿠키에 담기며 callback에서 한 번만 소비된다.
+Notion OAuth 시작부터 callback까지 유지하는 일회성 시도 정보(state, 사용자 ID, SSAGY
+워크스페이스 ID, 복귀 경로, 만료 시각). 암호화된 쿠키에 담기며 callback에서 한 번만
+소비된다. callback에서는 시작한 사용자가 여전히 해당 워크스페이스 OWNER인지 다시 확인한다.
 _Avoid_: 세션, 요청 컨텍스트
 
 **재인증 필요 (REAUTH_REQUIRED)**:
@@ -93,8 +95,9 @@ _Avoid_: 멤버 (워크스페이스 멤버와 혼동됨 — 후보는 아직 참
 워크스페이스 하나와 GitLab 프로젝트 하나를 유일하게 묶는 `workspace_tool_connections`의
 한 행. GitLab 프로젝트 ID(`external_project_id`)가 연결 키이고, namespace는 표시용
 스냅샷일 뿐 연결 키가 아니다.
-_Avoid_: 문맥 없이 "연결"만 쓰기 (위 "연결(Connection)"은 **사용자 1명 ↔ Notion 워크스페이스**를
-가리키는 별개 개념이다 — 이건 **워크스페이스 1개 ↔ GitLab 프로젝트 1개**를 가리킨다)
+_Avoid_: 문맥 없이 "연결"만 쓰기 (위 "연결(Connection)"은 **SSAGY 워크스페이스 1개 ↔
+Notion 워크스페이스 1개**를 가리키는 별개 개념이다 — 이건 **SSAGY 워크스페이스 1개 ↔
+GitLab 프로젝트 1개**를 가리킨다)
 
 **GitLab Project Webhook**:
 워크스페이스의 GitLab 프로젝트에서 SSAGY 수신 주소로 이벤트를 보내도록 등록한 webhook.

@@ -5,7 +5,7 @@
 - 관련: [ADR-0003](0003-notion-oauth-cookie-based-flow.md)
 
 Notion access token은 만료 시각을 저장하지 않고, **API가 401을 반환할 때** 갱신한다.
-갱신은 사용자별 행 잠금 안에서 "401을 받은 그 암호문이 아직 현재 값일 때만" 수행하고,
+갱신은 SSAGY 워크스페이스별 행 잠금 안에서 "401을 받은 그 암호문이 아직 현재 값일 때만" 수행하고,
 원래 요청은 **정확히 한 번만** 재시도한다. GitLab 연동의 사전 만료 판단 방식과 다르다.
 
 ## 문맥
@@ -20,7 +20,7 @@ Notion 연동에는 이 방식을 그대로 쓸 수 없었다.
   저장할 만료 시각이 애초에 없으므로 사전 판단의 근거가 없다.
 - **refresh token이 아예 없을 수도 있다.** Notion이 주지 않는 경우가 있어
   `refresh_token_ciphertext`가 nullable이다. 이 경우 갱신 자체가 불가능하다.
-- GitLab은 동시 갱신 조율을 의도적으로 미뤘다(마지막 쓰기가 이김). Notion은 같은 사용자의
+- GitLab은 동시 갱신 조율을 의도적으로 미뤘다(마지막 쓰기가 이김). Notion은 같은 워크스페이스의
   동시 요청에서 유효한 토큰을 서로 덮어쓰는 것을 피해야 했다.
 
 ## 결정
@@ -28,10 +28,10 @@ Notion 연동에는 이 방식을 그대로 쓸 수 없었다.
 1. **사후(reactive) 갱신**: 만료 시각을 저장하지 않는다. API 호출이 401을 반환하면 그때 갱신한다.
 2. **정확히 1회 재시도**: 갱신 후 원래 요청을 한 번만 재시도한다. **두 번째 401은 추가 갱신 없이**
    재인증 필요로 변환한다.
-3. **낙관적 조건 갱신**: `refreshIfUnchanged(userId, 실패한 암호문)`으로,
+3. **낙관적 조건 갱신**: `refreshIfUnchanged(workspaceId, 실패한 암호문)`으로,
    행 잠금 후 현재 암호문이 401을 받은 그 값과 **같을 때만** 갱신한다.
    다르면 다른 요청이 이미 갱신한 것으로 보고 `ALREADY_REFRESHED`를 반환한다.
-4. **행 잠금**: `findByServiceUserIdForUpdate`(`PESSIMISTIC_WRITE`)로 같은 사용자의 갱신을
+4. **행 잠금**: `findByServiceWorkspaceIdForUpdate`(`PESSIMISTIC_WRITE`)로 같은 SSAGY 워크스페이스의 갱신을
    직렬화한다. 여러 인스턴스에서도 동시 갱신되지 않는다.
 5. **복구 불가는 상태로 표시**: refresh token 없음 / 복호화 실패 / Notion이 재인증 요구 /
    재시도에서 또 401인 경우 연결을 `REAUTH_REQUIRED`로 전환한다.
@@ -74,12 +74,13 @@ Notion 연동에는 이 방식을 그대로 쓸 수 없었다.
 ## 결과
 
 - 정상 경로에서도 토큰이 만료되면 **401 왕복이 한 번 발생한다.** 사전 갱신보다 지연이 있다.
-- 갱신 시 사용자별 행 잠금을 잡는다. 같은 사용자의 다른 요청은 잠금을 기다린다.
+- 갱신 시 SSAGY 워크스페이스별 행 잠금을 잡는다. 같은 워크스페이스의 다른 요청은 잠금을 기다린다.
 - 만료 시각을 저장하지 않으므로 "언제 만료되는지" 조회할 수 없다.
   모니터링·사전 알림이 필요해지면 별도 수단이 필요하다.
 - 두 연동의 갱신 방식이 다르다. GitLab은 사전·조율 없음, Notion은 사후·조건·잠금이다
   ([decisions-later.md](../decisions-later.md)).
-- 갱신 경로는 현재 `/api/notion/connection/diagnosis`(`/users/me`) 하나에서만 사용된다.
+- 갱신 경로는 현재 `/api/workspaces/{workspaceId}/integrations/notion/connection/diagnosis`
+  (`/users/me`) 하나에서만 사용된다.
   실제 데이터 수집 API가 붙으면 부하 특성이 달라질 수 있다.
 
 ## 후속 결정

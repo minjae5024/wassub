@@ -1,5 +1,8 @@
 ## Related Issue
 
+> 아래 내용은 최초 사용자 소유 OAuth 구현 당시의 MR 기록이다. 현재 계약은
+> [ADR-0009](../adr/0009-notion-workspace-owned-shared-connection.md)을 따른다.
+
 - Closes S15P11A502-64
 
 ## 작업 요약

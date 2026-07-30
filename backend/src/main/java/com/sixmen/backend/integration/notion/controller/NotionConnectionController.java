@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 인증된 사용자의 Notion 연결 정보를 조회하거나 진단한다. GET /connection은 DB만 조회하고, /diagnosis는 Notion API를 호출한다. */
+/** 인증된 Workspace 멤버가 공유 Notion 연결을 조회·진단하고 OWNER가 해제하는 HTTP 경계다. */
 @RestController
 @RequestMapping("/api/workspaces/{workspaceId}/integrations/notion/connection")
 @RequiredArgsConstructor
@@ -37,7 +37,7 @@ public class NotionConnectionController {
         ));
     }
 
-    /** JWT principal로만 연결 소유자를 정하고 공개 가능한 bot/workspace 정보만 반환한다. */
+    /** JWT principal의 멤버십을 검증하고 공개 가능한 bot/workspace 정보만 반환한다. */
     @GetMapping("/diagnosis")
     public ApiResponse<NotionConnectionDiagnosisResponse> diagnose(
             @AuthenticationPrincipal Long userId,
@@ -49,7 +49,7 @@ public class NotionConnectionController {
     }
 
     /**
-     * 요청에 실린 userId는 조작할 수 있으므로 사용하지 않고, JWT 필터가 검증해 넣은 principal로만 연결 해제 소유자를 결정한다.
+     * JWT 필터가 검증한 principal이 해당 SSAGY Workspace OWNER일 때만 공유 연결을 해제한다.
      * Service가 정상 해제와 기존 미연결 상태를 모두 멱등성 성공으로 처리하므로, 외부에는 정보를 반환하지 않는 204만 제공한다.
      */
     @DeleteMapping

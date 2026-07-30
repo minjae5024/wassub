@@ -1,5 +1,9 @@
 # Notion 연결 해제 구현 및 테스트 가이드
 
+> 이 문서는 당시 사용자 소유 구현의 이력이다. 현재 OWNER 전용 워크스페이스 공유 연결 해제
+> 계약은 [ADR-0009](../adr/0009-notion-workspace-owned-shared-connection.md)와
+> [Notion 연동 흐름](../flows/notion-integration.md)을 기준으로 한다.
+
 ## 설계 원칙
 
 연결 해제는 Notion Provider의 토큰 폐기와 로컬 연결 삭제를 하나의 순서로 조율한다. 인증된 사용자 자신의 연결만 대상으로 하며, Provider에서 폐기가 확인되기 전에는 로컬 데이터를 삭제하지 않는다. 이 원칙으로 네트워크 장애나 Provider 응답 이상이 발생해도 재시도 가능한 연결 정보를 보존한다.

@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 인증된 서비스 사용자의 Notion OAuth 시작 요청을 HTTP 경계에서 처리한다. */
+/** SSAGY Workspace OWNER의 Notion OAuth 시작 요청과 provider callback을 HTTP 경계에서 처리한다. */
 @RestController
 @RequiredArgsConstructor
 public class NotionOAuthController {
@@ -29,7 +29,7 @@ public class NotionOAuthController {
     private final WorkspaceAuthorizationService authorizationService;
 
     /**
-     * 검증된 JWT Principal과 요청의 복귀 경로로 Notion 승인 절차를 시작한다.
+     * 검증된 JWT Principal, OWNER 권한, SSAGY Workspace와 복귀 경로로 Notion 승인 절차를 시작한다.
      * 사용자 ID를 요청 본문이나 임의 헤더에서 받지 않아 다른 사용자의 연결 시도를 만들 수 없게 한다.
      */
     @PostMapping("/api/workspaces/{workspaceId}/integrations/notion/oauth/authorize")
