@@ -35,6 +35,10 @@ function getWidgetRenderer(widget: DashboardWidget): DashboardWidgetRenderer {
   return DASHBOARD_WIDGET_RENDERER_BY_ID[widget.id] ?? {};
 }
 
+export function isWidgetExpandable(widget: DashboardWidget): boolean {
+  return getWidgetRenderer(widget).expandable !== false;
+}
+
 function DefaultCompactWidgetContent({
   widget,
 }: DashboardWidgetContentProps) {

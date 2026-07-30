@@ -9,6 +9,7 @@ export type DashboardWidgetRenderer = {
   compact?: DashboardWidgetContentComponent;
   detail?: DashboardWidgetContentComponent;
   detailActions?: DashboardWidgetContentComponent;
+  expandable?: boolean;
 };
 
 export const DASHBOARD_WIDGET_RENDERER_BY_ID: Record<
