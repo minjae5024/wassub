@@ -126,7 +126,7 @@ export async function logout() {
   await postWithoutBody("/api/auth/logout", parseEmptyResponse);
 }
 
-export async function getMe() {
-  const response = await getJson("/api/me", parseCurrentUser);
+export async function getMe(signal?: AbortSignal) {
+  const response = await getJson("/api/me", parseCurrentUser, { signal });
   return response.data;
 }
