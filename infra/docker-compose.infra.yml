@@ -9,6 +9,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      TZ: ${TZ:-Asia/Seoul}
     # ports 설정(외부 노출)을 아예 제거! EC2 밖에서는 접근 불가
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -19,6 +20,8 @@ services:
     image: redis:7-alpine
     container_name: ssafy-redis
     restart: always
+    environment:
+      TZ: ${TZ:-Asia/Seoul}
     # ports 설정 제거!
     volumes:
       - redis_data:/data
