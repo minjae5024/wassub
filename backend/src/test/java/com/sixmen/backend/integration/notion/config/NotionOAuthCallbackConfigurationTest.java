@@ -14,6 +14,7 @@ import com.sixmen.backend.integration.notion.service.NotionAccessTokenService;
 import com.sixmen.backend.integration.notion.service.NotionApiService;
 import com.sixmen.backend.integration.notion.service.NotionConnectionDisconnectService;
 import com.sixmen.backend.integration.notion.service.NotionConnectionDisconnectTransactionService;
+import com.sixmen.backend.workspace.service.WorkspaceAuthorizationService;
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
@@ -37,6 +38,8 @@ class NotionOAuthCallbackConfigurationTest {
             .withBean(NotionApiClient.class, () -> mock(NotionApiClient.class))
             .withBean(NotionOAuthAttemptCookieRepository.class,
                     () -> mock(NotionOAuthAttemptCookieRepository.class))
+            .withBean(WorkspaceAuthorizationService.class,
+                    () -> mock(WorkspaceAuthorizationService.class))
             .withBean(Clock.class, Clock::systemUTC)
             .withBean(NotionOAuthProperties.class, this::oauthProperties);
 

@@ -38,14 +38,14 @@ class NotionAccessTokenServiceTest {
     @Test
     void loadsActiveConnectionAccessToken() {
         NotionConnection connection = activeConnection();
-        when(repository.findByServiceUserId(7L)).thenReturn(Optional.of(connection));
+        when(repository.findByServiceWorkspaceId(7L)).thenReturn(Optional.of(connection));
         when(cipher.decrypt("access-ciphertext", ACCESS_TOKEN)).thenReturn("plain-access-token");
 
         NotionAccessTokenSnapshot snapshot = service.load(7L);
 
         assertThat(snapshot.accessToken()).isEqualTo("plain-access-token");
         assertThat(snapshot.accessTokenCiphertext()).isEqualTo("access-ciphertext");
-        verify(repository).findByServiceUserId(7L);
+        verify(repository).findByServiceWorkspaceId(7L);
         verify(cipher).decrypt("access-ciphertext", ACCESS_TOKEN);
     }
 
@@ -61,7 +61,7 @@ class NotionAccessTokenServiceTest {
     /** 연결이 없으면 내부 조회 결과를 노출하지 않는 동일한 안전 예외로 축약해야 한다. */
     @Test
     void rejectsMissingConnectionWithSafeException() {
-        when(repository.findByServiceUserId(7L)).thenReturn(Optional.empty());
+        when(repository.findByServiceWorkspaceId(7L)).thenReturn(Optional.empty());
 
         assertSafeUnavailable(() -> service.load(7L));
         verifyNoInteractions(cipher);
@@ -72,7 +72,7 @@ class NotionAccessTokenServiceTest {
     void rejectsConnectionRequiringReauthentication() {
         NotionConnection connection = activeConnection();
         connection.markReauthenticationRequired(NOW);
-        when(repository.findByServiceUserId(7L)).thenReturn(Optional.of(connection));
+        when(repository.findByServiceWorkspaceId(7L)).thenReturn(Optional.of(connection));
 
         assertSafeUnavailable(() -> service.load(7L));
         verifyNoInteractions(cipher);
@@ -82,7 +82,7 @@ class NotionAccessTokenServiceTest {
     void rejectsConnectionBeingDisconnected() {
         NotionConnection connection = activeConnection();
         connection.beginDisconnect(NOW);
-        when(repository.findByServiceUserId(7L)).thenReturn(Optional.of(connection));
+        when(repository.findByServiceWorkspaceId(7L)).thenReturn(Optional.of(connection));
 
         assertSafeUnavailable(() -> service.load(7L));
 
@@ -93,7 +93,7 @@ class NotionAccessTokenServiceTest {
     @Test
     void hidesStoredTokenWhenDecryptionFails() {
         NotionConnection connection = activeConnection();
-        when(repository.findByServiceUserId(7L)).thenReturn(Optional.of(connection));
+        when(repository.findByServiceWorkspaceId(7L)).thenReturn(Optional.of(connection));
         when(cipher.decrypt("access-ciphertext", ACCESS_TOKEN))
                 .thenThrow(new IllegalArgumentException("access-ciphertext"));
 

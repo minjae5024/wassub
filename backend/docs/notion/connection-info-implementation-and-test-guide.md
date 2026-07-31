@@ -4,6 +4,10 @@
 
 이 문서는 `feature/S15P11A502-78-notion-connection-info` 브랜치에서 추가한 연결 정보 조회 API의 설계 원칙, 내부 흐름, 자동 테스트와 실제 Notion Workspace 검증 방법을 설명한다.
 
+> 이 문서는 당시 사용자 소유 구현의 이력이다. 현재 소유권·API 계약은
+> [ADR-0009](../adr/0009-notion-workspace-owned-shared-connection.md)와
+> [Notion 연동 흐름](../flows/notion-integration.md)을 기준으로 한다.
+
 이 브랜치는 `feature/S15P11A502-15-notion-oauth`를 선행 기반으로 한다. Merge Request를 만들 때 OAuth 기반 브랜치가 아직 `develop`에 통합되지 않았다면 Target을 OAuth 기반 브랜치로 잡아 연결 정보 조회 변경만 검토한다. OAuth 기반 브랜치가 먼저 통합됐다면 최신 `develop` 반영 후 Target을 `develop`로 변경한다.
 
 > 현재 구현 경로는 `/api/notion/**`이다. 프로젝트 API 컨벤션에 따라 버전 세그먼트를 사용하지 않는다.

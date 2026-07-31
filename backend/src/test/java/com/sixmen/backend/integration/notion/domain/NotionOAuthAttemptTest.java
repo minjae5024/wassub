@@ -18,21 +18,29 @@ class NotionOAuthAttemptTest {
     @Test
     void createsImmutableAttemptWithValidValues() {
         NotionOAuthAttempt attempt = new NotionOAuthAttempt(
-                "sensitive-state", 42L, "/notion/complete", CREATED_AT, EXPIRES_AT
+                "sensitive-state", 42L, 10L, "/notion/complete", CREATED_AT, EXPIRES_AT
         );
 
         assertThat(attempt.state()).isEqualTo("sensitive-state");
-        assertThat(attempt.serviceUserId()).isEqualTo(42L);
+        assertThat(attempt.userId()).isEqualTo(42L);
+        assertThat(attempt.workspaceId()).isEqualTo(10L);
         assertThat(attempt.returnPath()).isEqualTo("/notion/complete");
         assertThat(attempt.createdAt()).isEqualTo(CREATED_AT);
         assertThat(attempt.expiresAt()).isEqualTo(EXPIRES_AT);
     }
 
-    /** serviceUserId가 0 이하이면 실제 사용자 소유 연결을 표현할 수 없으므로 거부한다. */
+    /** userId가 0 이하이면 OAuth 시작 사용자를 표현할 수 없으므로 거부한다. */
     @Test
     void rejectsNonPositiveServiceUserId() {
         assertThatThrownBy(() -> new NotionOAuthAttempt(
-                "state", 0L, "/notion/complete", CREATED_AT, EXPIRES_AT
+                "state", 0L, 10L, "/notion/complete", CREATED_AT, EXPIRES_AT
+        )).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void rejectsNonPositiveWorkspaceId() {
+        assertThatThrownBy(() -> new NotionOAuthAttempt(
+                "state", 42L, 0L, "/notion/complete", CREATED_AT, EXPIRES_AT
         )).isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -40,7 +48,7 @@ class NotionOAuthAttemptTest {
     @Test
     void rejectsExpiresAtNotAfterCreatedAt() {
         assertThatThrownBy(() -> new NotionOAuthAttempt(
-                "state", 42L, "/notion/complete", CREATED_AT, CREATED_AT
+                "state", 42L, 10L, "/notion/complete", CREATED_AT, CREATED_AT
         )).isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -48,7 +56,7 @@ class NotionOAuthAttemptTest {
     @Test
     void expiresAtBoundaryAndAfter() {
         NotionOAuthAttempt attempt = new NotionOAuthAttempt(
-                "state", 42L, "/notion/complete", CREATED_AT, EXPIRES_AT
+                "state", 42L, 10L, "/notion/complete", CREATED_AT, EXPIRES_AT
         );
 
         assertThat(attempt.isExpired(EXPIRES_AT.minusNanos(1))).isFalse();
@@ -60,7 +68,7 @@ class NotionOAuthAttemptTest {
     @Test
     void masksStateInToString() {
         NotionOAuthAttempt attempt = new NotionOAuthAttempt(
-                "sensitive-state", 42L, "/notion/complete", CREATED_AT, EXPIRES_AT
+                "sensitive-state", 42L, 10L, "/notion/complete", CREATED_AT, EXPIRES_AT
         );
 
         assertThat(attempt.toString())

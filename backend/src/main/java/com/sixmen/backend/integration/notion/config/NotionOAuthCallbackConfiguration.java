@@ -15,6 +15,7 @@ import com.sixmen.backend.integration.notion.service.NotionConnectionService;
 import com.sixmen.backend.integration.notion.service.NotionOAuthCallbackRedirectFactory;
 import com.sixmen.backend.integration.notion.service.NotionOAuthCallbackService;
 import com.sixmen.backend.integration.notion.service.NotionTokenRefreshService;
+import com.sixmen.backend.workspace.service.WorkspaceAuthorizationService;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -45,9 +46,16 @@ public class NotionOAuthCallbackConfiguration {
             NotionOAuthAttemptCookieRepository cookieRepository,
             NotionTokenClient tokenClient,
             NotionConnectionService connectionService,
-            NotionOAuthCallbackRedirectFactory redirectFactory
+            NotionOAuthCallbackRedirectFactory redirectFactory,
+            WorkspaceAuthorizationService authorizationService
     ) {
-        return new NotionOAuthCallbackService(cookieRepository, tokenClient, connectionService, redirectFactory);
+        return new NotionOAuthCallbackService(
+                cookieRepository,
+                tokenClient,
+                connectionService,
+                redirectFactory,
+                authorizationService
+        );
     }
 
     /** 9단계의 401 처리에서 호출할 사용자별 token 갱신 경계를 등록한다. */

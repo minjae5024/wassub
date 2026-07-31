@@ -36,7 +36,7 @@ class NotionConnectionDisconnectTransactionServiceTest {
     @Test
     void preparesActiveConnectionForRevoke() {
         NotionConnection connection = connection();
-        when(repository.findByServiceUserIdForUpdate(7L)).thenReturn(Optional.of(connection));
+        when(repository.findByServiceWorkspaceIdForUpdate(7L)).thenReturn(Optional.of(connection));
 
         var preparation = service.prepare(7L);
 
@@ -51,7 +51,7 @@ class NotionConnectionDisconnectTransactionServiceTest {
         NotionConnection connection = connection();
         connection.beginDisconnect(NOW);
         connection.markRevoked(NOW);
-        when(repository.findByServiceUserIdForUpdate(7L)).thenReturn(Optional.of(connection));
+        when(repository.findByServiceWorkspaceIdForUpdate(7L)).thenReturn(Optional.of(connection));
 
         assertThat(service.prepare(7L).isDeleteOnly()).isTrue();
     }
@@ -61,7 +61,7 @@ class NotionConnectionDisconnectTransactionServiceTest {
         NotionConnection connection = connection();
         connection.beginDisconnect(NOW);
         connection.markRevoked(NOW);
-        when(repository.findByServiceUserIdForUpdate(7L)).thenReturn(Optional.of(connection));
+        when(repository.findByServiceWorkspaceIdForUpdate(7L)).thenReturn(Optional.of(connection));
 
         service.markRevoked(7L);
 
@@ -70,7 +70,7 @@ class NotionConnectionDisconnectTransactionServiceTest {
 
     @Test
     void markRevokedIsIdempotentAfterAnotherCallerDeletesIt() {
-        when(repository.findByServiceUserIdForUpdate(7L)).thenReturn(Optional.empty());
+        when(repository.findByServiceWorkspaceIdForUpdate(7L)).thenReturn(Optional.empty());
 
         service.markRevoked(7L);
 
@@ -79,7 +79,7 @@ class NotionConnectionDisconnectTransactionServiceTest {
 
     @Test
     void deleteRevokedConnectionIsIdempotentWhenAlreadyMissing() {
-        when(repository.findByServiceUserIdForUpdate(7L)).thenReturn(Optional.empty());
+        when(repository.findByServiceWorkspaceIdForUpdate(7L)).thenReturn(Optional.empty());
 
         service.deleteRevokedConnection(7L);
 
@@ -91,7 +91,7 @@ class NotionConnectionDisconnectTransactionServiceTest {
         NotionConnection connection = connection();
         connection.beginDisconnect(NOW);
         connection.markRevoked(NOW);
-        when(repository.findByServiceUserIdForUpdate(7L)).thenReturn(Optional.of(connection));
+        when(repository.findByServiceWorkspaceIdForUpdate(7L)).thenReturn(Optional.of(connection));
 
         service.deleteRevokedConnection(7L);
 

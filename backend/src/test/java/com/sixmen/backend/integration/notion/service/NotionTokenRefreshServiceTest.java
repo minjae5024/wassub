@@ -45,7 +45,7 @@ class NotionTokenRefreshServiceTest {
     @Test
     void refreshesAndRotatesTokens() {
         NotionConnection connection = connection("old-refresh-cipher");
-        when(repository.findByServiceUserIdForUpdate(7L)).thenReturn(Optional.of(connection));
+        when(repository.findByServiceWorkspaceIdForUpdate(7L)).thenReturn(Optional.of(connection));
         when(cipher.decrypt("old-refresh-cipher", REFRESH_TOKEN)).thenReturn("old-refresh");
         when(client.refresh("old-refresh"))
                 .thenReturn(new NotionTokenRefreshResult("new-access", "bearer", "new-refresh"));
@@ -61,7 +61,7 @@ class NotionTokenRefreshServiceTest {
     @Test
     void refreshesWhenRejectedAccessCiphertextIsStillCurrent() {
         NotionConnection connection = connection("old-refresh-cipher");
-        when(repository.findByServiceUserIdForUpdate(7L)).thenReturn(Optional.of(connection));
+        when(repository.findByServiceWorkspaceIdForUpdate(7L)).thenReturn(Optional.of(connection));
         when(cipher.decrypt("old-refresh-cipher", REFRESH_TOKEN)).thenReturn("old-refresh");
         when(client.refresh("old-refresh"))
                 .thenReturn(new NotionTokenRefreshResult("new-access", "bearer", null));
@@ -76,7 +76,7 @@ class NotionTokenRefreshServiceTest {
     @Test
     void skipsRefreshWhenAnotherRequestAlreadyRotatedAccessToken() {
         NotionConnection connection = connection("old-refresh-cipher");
-        when(repository.findByServiceUserIdForUpdate(7L)).thenReturn(Optional.of(connection));
+        when(repository.findByServiceWorkspaceIdForUpdate(7L)).thenReturn(Optional.of(connection));
 
         assertThat(service.refreshIfUnchanged(7L, "rejected-access-cipher"))
                 .isEqualTo(NotionTokenRefreshOutcome.ALREADY_REFRESHED);
@@ -101,7 +101,7 @@ class NotionTokenRefreshServiceTest {
     @Test
     void marksReauthenticationWhenRefreshTokenIsMissing() {
         NotionConnection connection = connection(null);
-        when(repository.findByServiceUserIdForUpdate(7L)).thenReturn(Optional.of(connection));
+        when(repository.findByServiceWorkspaceIdForUpdate(7L)).thenReturn(Optional.of(connection));
 
         assertThat(service.refresh(7L)).isEqualTo(NotionTokenRefreshOutcome.REAUTH_REQUIRED);
         assertThat(connection.requiresReauthentication()).isTrue();
@@ -112,7 +112,7 @@ class NotionTokenRefreshServiceTest {
     @Test
     void retainsExistingRefreshCiphertextWhenProviderDoesNotRotateToken() {
         NotionConnection connection = connection("old-refresh-cipher");
-        when(repository.findByServiceUserIdForUpdate(7L)).thenReturn(Optional.of(connection));
+        when(repository.findByServiceWorkspaceIdForUpdate(7L)).thenReturn(Optional.of(connection));
         when(cipher.decrypt("old-refresh-cipher", REFRESH_TOKEN)).thenReturn("old-refresh");
         when(client.refresh("old-refresh"))
                 .thenReturn(new NotionTokenRefreshResult("new-access", "bearer", null));
@@ -128,7 +128,7 @@ class NotionTokenRefreshServiceTest {
     @Test
     void marksReauthenticationWhenProviderRejectsRefreshToken() {
         NotionConnection connection = connection("old-refresh-cipher");
-        when(repository.findByServiceUserIdForUpdate(7L)).thenReturn(Optional.of(connection));
+        when(repository.findByServiceWorkspaceIdForUpdate(7L)).thenReturn(Optional.of(connection));
         when(cipher.decrypt("old-refresh-cipher", REFRESH_TOKEN)).thenReturn("old-refresh");
         when(client.refresh("old-refresh")).thenThrow(new NotionTokenRefreshException(
                 NotionTokenRefreshFailure.REAUTHENTICATION_REQUIRED));
@@ -143,7 +143,7 @@ class NotionTokenRefreshServiceTest {
         NotionConnection connection = connection("old-refresh-cipher");
         NotionTokenRefreshException failure = new NotionTokenRefreshException(
                 NotionTokenRefreshFailure.PROVIDER_UNAVAILABLE);
-        when(repository.findByServiceUserIdForUpdate(7L)).thenReturn(Optional.of(connection));
+        when(repository.findByServiceWorkspaceIdForUpdate(7L)).thenReturn(Optional.of(connection));
         when(cipher.decrypt("old-refresh-cipher", REFRESH_TOKEN)).thenReturn("old-refresh");
         when(client.refresh("old-refresh")).thenThrow(failure);
 
@@ -154,7 +154,7 @@ class NotionTokenRefreshServiceTest {
     /** 연결이 없거나 이미 재인증 대상이면 외부 API를 다시 호출하지 않는다. */
     @Test
     void skipsProviderCallWhenConnectionCannotBeRefreshed() {
-        when(repository.findByServiceUserIdForUpdate(7L)).thenReturn(Optional.empty());
+        when(repository.findByServiceWorkspaceIdForUpdate(7L)).thenReturn(Optional.empty());
 
         assertThat(service.refresh(7L)).isEqualTo(NotionTokenRefreshOutcome.REAUTH_REQUIRED);
         verify(client, never()).refresh(org.mockito.ArgumentMatchers.anyString());
@@ -164,7 +164,7 @@ class NotionTokenRefreshServiceTest {
     @Test
     void marksReauthenticationWhenStoredRefreshTokenCannotBeDecrypted() {
         NotionConnection connection = connection("invalid-refresh-cipher");
-        when(repository.findByServiceUserIdForUpdate(7L)).thenReturn(Optional.of(connection));
+        when(repository.findByServiceWorkspaceIdForUpdate(7L)).thenReturn(Optional.of(connection));
         when(cipher.decrypt("invalid-refresh-cipher", REFRESH_TOKEN))
                 .thenThrow(new IllegalArgumentException("invalid ciphertext"));
 
@@ -177,7 +177,7 @@ class NotionTokenRefreshServiceTest {
     @Test
     void doesNotMisclassifyEncryptionFailureAsReauthentication() {
         NotionConnection connection = connection("old-refresh-cipher");
-        when(repository.findByServiceUserIdForUpdate(7L)).thenReturn(Optional.of(connection));
+        when(repository.findByServiceWorkspaceIdForUpdate(7L)).thenReturn(Optional.of(connection));
         when(cipher.decrypt("old-refresh-cipher", REFRESH_TOKEN)).thenReturn("old-refresh");
         when(client.refresh("old-refresh"))
                 .thenReturn(new NotionTokenRefreshResult("new-access", "bearer", null));

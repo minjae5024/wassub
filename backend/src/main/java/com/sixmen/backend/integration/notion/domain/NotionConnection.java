@@ -15,11 +15,11 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/** 서비스 사용자 한 명이 소유한 Notion Workspace 연결과 암호화 token을 보관한다. */
+/** SSAGY Workspace가 공유하는 Notion Workspace 연결과 암호화 token을 보관한다. */
 @Entity
 @Table(
         name = "notion_connection",
-        uniqueConstraints = @UniqueConstraint(name = "uk_notion_connection_service_user", columnNames = "service_user_id")
+        uniqueConstraints = @UniqueConstraint(name = "uk_notion_connection_service_workspace", columnNames = "service_workspace_id")
 )
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -29,8 +29,8 @@ public class NotionConnection {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "service_user_id", nullable = false)
-    private Long serviceUserId;
+    @Column(name = "service_workspace_id", nullable = false)
+    private Long serviceWorkspaceId;
 
     @Column(name = "workspace_id", nullable = false)
     private String workspaceId;
@@ -70,7 +70,7 @@ public class NotionConnection {
     private Instant updatedAt;
 
     private NotionConnection(
-            Long serviceUserId,
+            Long serviceWorkspaceId,
             String workspaceId,
             String workspaceName,
             String workspaceIcon,
@@ -82,7 +82,7 @@ public class NotionConnection {
             String duplicatedTemplateId,
             Instant createdAt
     ) {
-        this.serviceUserId = requirePositive(serviceUserId);
+        this.serviceWorkspaceId = requirePositive(serviceWorkspaceId);
         this.createdAt = Objects.requireNonNull(createdAt, "createdAt은 필수입니다.");
         reconnect(workspaceId, workspaceName, workspaceIcon, botId, notionOwnerId, tokenType,
                 accessTokenCiphertext, refreshTokenCiphertext, duplicatedTemplateId, createdAt);
@@ -90,7 +90,7 @@ public class NotionConnection {
 
     /** 신규 연결을 활성 상태로 만들며 평문 token을 받는 생성 경로는 제공하지 않는다. */
     public static NotionConnection create(
-            Long serviceUserId,
+            Long serviceWorkspaceId,
             String workspaceId,
             String workspaceName,
             String workspaceIcon,
@@ -102,7 +102,7 @@ public class NotionConnection {
             String duplicatedTemplateId,
             Instant createdAt
     ) {
-        return new NotionConnection(serviceUserId, workspaceId, workspaceName, workspaceIcon, botId,
+        return new NotionConnection(serviceWorkspaceId, workspaceId, workspaceName, workspaceIcon, botId,
                 notionOwnerId, tokenType, accessTokenCiphertext, refreshTokenCiphertext,
                 duplicatedTemplateId, createdAt);
     }
@@ -185,7 +185,7 @@ public class NotionConnection {
     /** DB unique 제약 전에 잘못된 내부 사용자 식별자를 도메인 경계에서 거부한다. */
     private static Long requirePositive(Long value) {
         if (value == null || value <= 0) {
-            throw new IllegalArgumentException("serviceUserId는 양수여야 합니다.");
+            throw new IllegalArgumentException("serviceWorkspaceId는 양수여야 합니다.");
         }
         return value;
     }

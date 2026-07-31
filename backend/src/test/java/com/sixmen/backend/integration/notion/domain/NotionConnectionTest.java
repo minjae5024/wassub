@@ -20,7 +20,7 @@ class NotionConnectionTest {
                 "encrypted-access", null, null, CREATED_AT
         );
 
-        assertThat(connection.getServiceUserId()).isEqualTo(7L);
+        assertThat(connection.getServiceWorkspaceId()).isEqualTo(7L);
         assertThat(connection.getStatus()).isEqualTo(NotionConnectionStatus.ACTIVE);
         assertThat(connection.getAccessTokenCiphertext()).isEqualTo("encrypted-access");
         assertThat(connection.getRefreshTokenCiphertext()).isNull();

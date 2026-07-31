@@ -39,12 +39,13 @@ public final class NotionOAuthStartService {
      * Attempt 생성 또는 승인 URL 생성이 실패하면 쿠키가 발급되지 않도록 저장은 마지막에 실행한다.
      */
     public NotionOAuthStartResult start(
-            long serviceUserId,
+            long userId,
+            long workspaceId,
             String returnPath,
             HttpServletResponse response
     ) {
         Objects.requireNonNull(response, "response");
-        NotionOAuthAttempt attempt = attemptFactory.create(serviceUserId, returnPath);
+        NotionOAuthAttempt attempt = attemptFactory.create(userId, workspaceId, returnPath);
         URI authorizationUrl = authorizationUrlFactory.create(attempt.state());
         attemptCookieRepository.save(attempt, response);
         return new NotionOAuthStartResult(authorizationUrl, attempt.expiresAt());

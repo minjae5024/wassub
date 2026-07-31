@@ -25,7 +25,7 @@ public class NotionConnectionService {
 
     /** 암호화와 upsert를 한 트랜잭션에 묶어 메타데이터와 token이 서로 다른 연결 상태로 남지 않게 한다. */
     @Transactional
-    public NotionConnection saveOrUpdate(Long serviceUserId, NotionTokenExchangeResult tokenResult) {
+    public NotionConnection saveOrUpdate(Long serviceWorkspaceId, NotionTokenExchangeResult tokenResult) {
         Objects.requireNonNull(tokenResult, "tokenResult는 필수입니다.");
         try {
             String accessCiphertext = tokenCipher.encrypt(
@@ -35,9 +35,9 @@ public class NotionConnectionService {
                     : null;
             Instant now = clock.instant();
 
-            NotionConnection connection = repository.findByServiceUserIdForUpdate(serviceUserId)
+            NotionConnection connection = repository.findByServiceWorkspaceIdForUpdate(serviceWorkspaceId)
                     .map(existing -> reconnect(existing, tokenResult, accessCiphertext, refreshCiphertext, now))
-                    .orElseGet(() -> create(serviceUserId, tokenResult, accessCiphertext, refreshCiphertext, now));
+                    .orElseGet(() -> create(serviceWorkspaceId, tokenResult, accessCiphertext, refreshCiphertext, now));
             return repository.save(connection);
         } catch (NotionConnectionSaveException exception) {
             throw exception;
@@ -48,13 +48,13 @@ public class NotionConnectionService {
 
     /** 신규 연결 Entity에는 암호문과 provider 메타데이터만 전달한다. */
     private NotionConnection create(
-            Long serviceUserId,
+            Long serviceWorkspaceId,
             NotionTokenExchangeResult result,
             String accessCiphertext,
             String refreshCiphertext,
             Instant now
     ) {
-        return NotionConnection.create(serviceUserId, result.workspaceId(), result.workspaceName(),
+        return NotionConnection.create(serviceWorkspaceId, result.workspaceId(), result.workspaceName(),
                 result.workspaceIcon(), result.botId(), result.owner().userId(), result.tokenType(),
                 accessCiphertext, refreshCiphertext, result.duplicatedTemplateId(), now);
     }

@@ -21,9 +21,9 @@ import javax.crypto.spec.SecretKeySpec;
 /** AES-256-GCM으로 Notion OAuth 시도를 인증 암호화하는 순수 Java Codec이다. */
 public final class AesGcmNotionOAuthAttemptCookieCodec implements NotionOAuthAttemptCookieCodec {
 
-    private static final String VERSION = "v1";
+    private static final String VERSION = "v2";
     private static final String TRANSFORMATION = "AES/GCM/NoPadding";
-    private static final byte[] AAD = "notion-oauth-attempt:v1".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] AAD = "notion-oauth-attempt:v2".getBytes(StandardCharsets.UTF_8);
     private static final int AES_256_KEY_BYTES = 32;
     private static final int IV_BYTES = 12;
     private static final int GCM_TAG_BITS = 128;
@@ -102,7 +102,8 @@ public final class AesGcmNotionOAuthAttemptCookieCodec implements NotionOAuthAtt
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (DataOutputStream output = new DataOutputStream(bytes)) {
             output.writeUTF(attempt.state());
-            output.writeLong(attempt.serviceUserId());
+            output.writeLong(attempt.userId());
+            output.writeLong(attempt.workspaceId());
             output.writeUTF(attempt.returnPath());
             writeInstant(output, attempt.createdAt());
             writeInstant(output, attempt.expiresAt());
@@ -114,7 +115,12 @@ public final class AesGcmNotionOAuthAttemptCookieCodec implements NotionOAuthAtt
     private NotionOAuthAttempt deserialize(byte[] plaintext) throws IOException {
         try (DataInputStream input = new DataInputStream(new ByteArrayInputStream(plaintext))) {
             NotionOAuthAttempt attempt = new NotionOAuthAttempt(
-                    input.readUTF(), input.readLong(), input.readUTF(), readInstant(input), readInstant(input)
+                    input.readUTF(),
+                    input.readLong(),
+                    input.readLong(),
+                    input.readUTF(),
+                    readInstant(input),
+                    readInstant(input)
             );
             if (input.available() != 0) {
                 throw new IOException("복호화 데이터 형식이 올바르지 않습니다.");
