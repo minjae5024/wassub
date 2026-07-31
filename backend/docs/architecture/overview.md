@@ -34,14 +34,25 @@ com.sixmen.backend/
 │   ├── jira/                        — Jira 연동
 │   ├── mattermost/                  — Mattermost 연동
 │   └── notion/                      — Notion 연동
-└── workspace/                       — GitLab 프로젝트 ↔ 워크스페이스
-    ├── domain/                      — Workspace/WorkspaceMember 등 엔티티
-    ├── repository/
-    ├── service/                     — 생성·참여·접근 상태 조회
-    ├── controller/                  — 생성·참여·접근 상태 조회 + GitLab 프로젝트 발견 진입,
-    │                                  setup ticket 기반 후보 조회
-    ├── dto/
-    └── exception/
+├── workspace/                       — GitLab 프로젝트 ↔ 워크스페이스
+│   ├── domain/                      — Workspace/WorkspaceMember 등 엔티티
+│   ├── repository/
+│   ├── service/                     — 생성·참여·접근 상태 조회
+│   ├── controller/                  — 생성·참여·접근 상태 조회 + GitLab 프로젝트 발견 진입,
+│   │                                  setup ticket 기반 후보 조회
+│   ├── dto/
+│   └── exception/
+└── ai/                              — AI 어시스턴스 기능. 기능마다 하위 패키지로 분리
+    └── notice/                      — Mattermost 공지 분석 (첫 AI 기능)
+        ├── controller/              — NoticeAnalysisController + NoticeAnalysisApi
+        │                              (Api/Controller Swagger 분리)
+        ├── domain/                  — NoticeAnalysis 엔티티
+        ├── dto/
+        ├── event/                   — NoticeSavedEvent (PENDING 저장 커밋 후 비동기 디스패치 트리거)
+        ├── client/                  — NoticeAnalysisAiClient (ai 서버 POST /api/v1/notices/analyze 호출)
+        ├── config/                  — NoticeAiProperties, NoticeAiRestClientConfig
+        ├── repository/
+        └── service/                 — NoticeAnalysisService, NoticeAnalysisDispatchListener(별도 빈)
 ```
 
 ### 워크스페이스 도메인
@@ -99,6 +110,36 @@ GitLab과 달리 **Spring Security OAuth2 Client를 쓰지 않고 OAuth 흐름�
 - 두 연동이 구조·토큰 저장 방식·예외 매핑에서 다르다. 통합 여부는 미결정
   ([`../decisions-later.md`](../decisions-later.md)).
 
+### AI 어시스턴스 도메인
+
+`ai/`는 여러 개별 AI 기능(공지 분석, 향후 Jenkins 빌드 에러 요약·GitLab MR 리뷰 제안 등 —
+[`../project-overview.md`](../project-overview.md) 참조)을 묶는 상위 패키지다. 각 기능은
+`integration/{provider}/`와 같은 방식으로 `ai/{기능}/` 하위 패키지를 갖고, 그 안에서
+controller/domain/dto/repository/service로 도메인 응집한다. 새 AI 기능을 추가할 때
+`ai/controller`, `ai/service`처럼 레이어를 최상위에 평평하게 두지 않는다 — 기능이 늘면
+서로 무관한 코드가 같은 폴더에 섞인다.
+
+- **`ai/notice/`** (Mattermost 공지 분석, 첫 AI 기능): Mattermost Outgoing Webhook을
+  `integration/mattermost/webhook/outgoing/`가 수신하면, `NoticeAnalysisService.receiveNotice()`가
+  `PENDING`으로 저장하고 커밋 이후 `NoticeAnalysisDispatchListener`가 ai 서버
+  (`POST /api/v1/notices/analyze`)에 분석을 위탁한다. **LLM 호출은 이 패키지에 없다** — 실제
+  분석은 저장소 루트의 독립 실행 Python(FastAPI) 서버 `ai/`가 담당하고, 그 서버가 분석 결과를
+  `PATCH /api/ai/notices/{id}`로 반환한다. `NoticeAnalysisController`는 이 PATCH 콜백 수신과
+  프론트 조회(`GET`)만 제공한다 — 생성은 REST 엔드포인트가 아니라 webhook 수신 시점에
+  `NoticeAnalysisService`가 직접 수행한다.
+  > **이름이 겹친다**: 백엔드 패키지 `com.sixmen.backend.ai`와 저장소 루트 폴더 `ai/`(Python
+  > 서버)는 서로 다른 물건이다. 전자는 Spring Boot 안의 "분석 결과 저장소" 역할만 하고,
+  > 후자가 실제 AI 어시스턴스 기능(GMS 게이트웨이 호출 등)을 구현한다.
+- **인증**: `PATCH /api/ai/notices/{id}`는 AI 서버가 호출하므로 JWT가 아니라
+  `X-Internal-Api-Key` 헤더(`InternalApiKeyFilter`)로 검증한다. 같은 경로의 `GET`은 프론트가
+  JWT로 호출한다 — 경로 전체가 아니라 **메서드 단위로** `SecurityConfig`의 접근 규칙을 좁혀서,
+  경로 문자열만으로 열면 GET까지 함께 뚫리는 것을 막는다. backend → ai 호출(`POST`)은 반대
+  방향의 별도 키(`INTEGRATION_AI_API_KEY`)를 쓰며 ai 서버 쪽에서 검증한다.
+- 스키마는 [`../ERD.md`](../ERD.md#notice_analyses) 참조. 시퀀스는
+  [`../flows/notice-analysis.md`](../flows/notice-analysis.md) 참조. AI 서버(Python) 쪽
+  설계·구현 기록은 이 저장소가 아니라 [`../../../ai/docs/README.md`](../../../ai/docs/README.md)에
+  있다 — backend 관점에서 바뀌지 않는 한 여기서 복제하지 않는다.
+
 ### 배치 규칙
 
 - **글로벌/도메인 분리**: 공통 인프라는 `global/`, 비즈니스 도메인은 도메인별 패키지.
@@ -106,7 +147,8 @@ GitLab과 달리 **Spring Security OAuth2 Client를 쓰지 않고 OAuth 흐름�
   (`auth/` 안에 controller + service + dto가 함께).
 - 새 도메인은 `global/`이 아니라 최상위 패키지로 추가한다.
 
-대시보드, 인프라, 알림, 스크럼, AI 기능은 요구사항 확정 후 별도 모듈로 추가한다.
+대시보드, 인프라, 알림, 스크럼 기능은 요구사항 확정 후 별도 모듈로 추가한다. AI 기능은
+공지 분석(`ai/notice/`)부터 시작됐다 — 배치 규칙은 위 "AI 어시스턴스 도메인" 참조.
 (최종 목표 기능은 [`../project-overview.md`](../project-overview.md) 참조.)
 
 

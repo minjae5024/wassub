@@ -15,6 +15,7 @@
 | [flows/service-authentication.md](flows/service-authentication.md) | 회원가입·로그인·재발급·로그아웃, 보호 엔드포인트 검증 |
 | [flows/gitlab-integration.md](flows/gitlab-integration.md) | GitLab OAuth 연동, 외부 토큰 갱신 |
 | [flows/notion-integration.md](flows/notion-integration.md) | Notion OAuth 연동, Attempt 쿠키, 401 재시도 |
+| [flows/notice-analysis.md](flows/notice-analysis.md) | Mattermost 공지 webhook 수신 → PENDING 저장 → ai 서버 분석 위탁(비동기) → 결과 반영 |
 
 
 ## 규칙 (conventions/)

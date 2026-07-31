@@ -138,6 +138,20 @@ erDiagram
         TEXT encrypted_access_token "AES/GCM으로 암호화된 PAT 원문 (nullable)"
         TIMESTAMP access_token_expires_at "PAT 만료 시각 (nullable)"
     }
+
+    NOTICE_ANALYSES {
+        BIGSERIAL id PK "고유 ID"
+        VARCHAR channel_id "공지가 올라온 Mattermost 채널 ID"
+        VARCHAR channel_name "공지가 올라온 Mattermost 채널 이름 (nullable, ai 서버 프롬프트 참고용)"
+        TEXT raw_text "공지 원문"
+        VARCHAR status "PENDING | SUCCESS | FAILED"
+        TEXT summary "AI 요약 (nullable, PENDING이면 비어있음)"
+        TEXT[] keywords "AI가 뽑은 키워드 목록 (nullable)"
+        BOOLEAN action_required "조치 필요 여부 (nullable)"
+        DATE deadline "마감일 (nullable)"
+        TIMESTAMP created_at "생성 시각"
+        TIMESTAMP analyzed_at "분석 완료 시각 (nullable)"
+    }
 ```
 
 > **연관관계는 DB FK 제약이 아니다** — `external_oauth_tokens`, `jira_connection_details`,
@@ -316,6 +330,27 @@ GitLab 프로젝트 하나와 워크스페이스 하나를 연결하고, 실제 
 - PAT 관련 3개 컬럼은 **nullable**이다 — 기존 행(PAT 도입 전 생성된 연결)과 GitLab 외 provider를
   같은 테이블에 담기 때문이다. 대시보드는 `encrypted_access_token`이 없으면
   `GITLAB_NOT_CONNECTED`로 처리한다.
+
+### notice_analyses
+
+Mattermost 특정 채널에 올라오는 메시지를 전부 공지로 간주해, AI 서버(Python/FastAPI)가
+분석한 요약·키워드를 담는 이력 테이블. backend가 Mattermost webhook을 직접 수신해 이 행을
+`PENDING`으로 저장하고, ai 서버는 DB를 갖지 않고 분석 결과만 `PATCH`로 반영한다
+([`../../ai/docs/mattermost-webhook-confirmed-decisions.md`](../../ai/docs/mattermost-webhook-confirmed-decisions.md) 참조).
+
+| 컬럼 | 비즈니스 의미 | 제약 |
+|---|---|---|
+| `channel_id` | 공지가 올라온 Mattermost 채널 ID | `NOT NULL` |
+| `channel_name` | 공지가 올라온 Mattermost 채널 이름. ai 서버에 분석을 위탁할 때 프롬프트 참고용으로 함께 전달된다 | nullable |
+| `status` | `PENDING`\|`SUCCESS`\|`FAILED`\|`DISPATCH_FAILED`. backend가 webhook 수신 즉시 `PENDING`으로 저장하고, ai 서버 호출 자체가 실패하면 `DISPATCH_FAILED`, 호출은 성공했지만 GMS 분석이 실패하면 `FAILED`, 성공하면 `PATCH`로 `SUCCESS`를 반영한다 | `NOT NULL`, `EnumType.STRING` |
+| `keywords` | Postgres 배열 컬럼(`text[]`, `@JdbcTypeCode(SqlTypes.ARRAY)`). 키워드 검색이 요구사항이 아니라 표시 목적이라 정규화 테이블을 두지 않는다 | nullable |
+| `deadline` | 마감일. 값은 없을 수 있지만 응답 DTO의 키 자체는 항상 존재한다(Jackson 기본 직렬화, `NON_NULL` 미적용) | nullable |
+
+- `user_id`/`workspace_id`를 포함한 어떤 연관관계 컬럼도 없다 — 공지는 특정 사용자가 아니라
+  채널 단위로 조회되며, 워크스페이스와 묶을 요구사항이 아직 없다.
+- ai 서버가 분석 결과를 반영하는 `PATCH /api/ai/notices/{id}`는 `X-Internal-Api-Key` 헤더(내부
+  시크릿, `InternalApiKeyFilter`)로 검증하고, `external_oauth_tokens` 같은 OAuth 토큰 저장소를
+  쓰지 않는다. backend → ai 방향 호출은 별도의 `INTEGRATION_AI_API_KEY`를 쓴다.
 
 ## 도구별 데이터 연동 규약
 

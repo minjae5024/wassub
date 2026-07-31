@@ -42,6 +42,7 @@ spring:
 
 app:
   frontend-base-url: http://localhost:3000
+  internal-api-key: test-internal-api-key
   jwt:
     secret: test-secret-must-be-at-least-32-bytes-long-for-hs256
     access-token-expiration: 3600
@@ -51,6 +52,9 @@ app:
   integration:
     # 테스트 전용 더미 값. 실제 키가 아니다.
     # 이 블록이 없으면 로컬 .env가 있는 PC에서만 테스트가 통과하고 CI에서는 실패한다.
+    ai:
+      base-url: http://localhost:8000
+      api-key: test-integration-ai-api-key
     jira:
       client-id: test-client-id
       client-secret: test-client-secret
@@ -60,7 +64,7 @@ app:
     mattermost:
       base-url: http://localhost
       incoming-webhook-id: test-incoming-webhook-id
-      outgoing-webhook-token: test-outgoing-webhook-token
+      outgoing-webhook-tokens: test-outgoing-webhook-token
       slash-command-token: test-slash-command-token
 
 # 통합 테스트는 실제 Notion 자격 증명에 의존하지 않아야 한다.

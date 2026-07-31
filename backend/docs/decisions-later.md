@@ -17,7 +17,7 @@
 | Redis 운영 설정 (AUTH, TLS, 클러스터/센티넬) | 로컬·개발 단계는 평문 단독 인스턴스 | P2 | [ADR-0002](adr/0002-refresh-token-redis-storage.md) |
 | Actuator 도입 | health endpoint로 애플리케이션 상태를 확인할 수 없음 (의존성 미추가) | P2 | — |
 | `JwtAuthenticationFilter` DB 재조회 | 현재 클레임만으로 Authentication 생성. 사용자 삭제/권한 즉시 회수가 필요해지면 DB 조회로 전환 | P2 | — |
-| 대시보드/인프라/알림/스크럼/AI 모듈 분리 | 요구사항 확정 후 별도 모듈로 추가. 현재 모듈은 `global`, `auth`, `user`, `integration`, `notion`, `workspace` | P2 | [project-overview.md](project-overview.md) |
+| 대시보드/인프라/알림/스크럼 모듈 분리 | 요구사항 확정 후 별도 모듈로 추가. 현재 모듈은 `global`, `auth`, `user`, `integration`, `notion`, `workspace`, `ai`(공지 분석부터 시작, [`architecture/overview.md`](architecture/overview.md#ai-어시스턴스-도메인)) | P2 | [project-overview.md](project-overview.md) |
 | DB 마이그레이션 도구 도입 | `ddl-auto=update`는 컬럼 삭제·타입 축소를 반영하지 않아 스키마가 조용히 어긋난다 | P2 | [erd.md](erd.md) |
 | `users` 프로필 컬럼 확장 | 닉네임·아바타 등. `updated_at`도 없다 | P3 | — |
 | 외부 도구 토큰 동시 갱신 조율 | `GitLabTokenService`가 같은 사용자에 대해 동시 갱신되면 마지막 쓰기가 이긴다. **현재 이 서비스는 호출부가 없다**(GitLab이 로그인 수단이 되어 장기 토큰을 저장하지 않음, ADR-0005) — Jira·Notion이 이 서비스를 쓰기 시작할 때 재검토 | P2 | [flows/gitlab-integration.md](flows/gitlab-integration.md) |
