@@ -9,6 +9,7 @@ export type DashboardWidgetRenderer = {
   compact?: DashboardWidgetContentComponent;
   detail?: DashboardWidgetContentComponent;
   detailActions?: DashboardWidgetContentComponent;
+  detailNavigation?: DashboardWidgetContentComponent;
   detailModal?: {
     panelClassName?: string;
     headerClassName?: string;

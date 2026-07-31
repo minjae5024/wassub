@@ -14,11 +14,12 @@ Accepted
 
 ## Decision
 
-대시보드 위젯은 다음 세 렌더러 슬롯을 사용한다.
+대시보드 위젯은 다음 렌더러 슬롯을 사용한다.
 
 - `compact`: 대시보드의 작은 위젯 카드 본문
 - `detail`: 위젯을 확장했을 때 표시하는 상세 본문
 - `detailActions`: 상세 화면 하단의 서비스별 액션
+- `detailNavigation`: 상세 화면 상단의 서비스별 외부 이동 링크
 - `expandable`: `false`이면 카드의 확장 클릭·키보드 트리거를 제거한다. 내부 링크나 버튼을 직접 조작하는 위젯에 사용한다.
 - `detailModal`: 서비스 상세 화면이 공통 모달의 패널 크기, 헤더 여백,
   본문 overflow와 여백을 선언한다.
@@ -38,6 +39,10 @@ Accepted
 `src/features/<service>/dashboard-widget-renderer.ts`에서 자기 슬롯만 구성한다.
 등록하지 않은 슬롯은 대시보드 feature의 기본 렌더러를 사용한다.
 
+외부 서비스의 실제 이동 주소가 API 응답으로 결정되는 경우에는
+`detailNavigation` 슬롯에서 조회·로딩·오류 상태를 처리한다. 공통 대시보드
+컴포넌트에는 서비스별 URL이나 조건문을 추가하지 않는다.
+
 ## Rationale
 
 - 공통 위젯 레이아웃과 서비스별 콘텐츠의 책임을 분리한다.
@@ -56,7 +61,8 @@ Accepted
   추가 시 같은 구간을 계속 수정하므로 병렬 작업 충돌이 반복된다.
 - 중앙 레지스트리에 서비스 컴포넌트를 직접 추가: 공통 JSX 충돌은 줄지만
   서비스 브랜치들이 하나의 등록 파일을 다시 공유하게 된다.
-- `DashboardWidgets.tsx`에서 `widget.id`로 크기와 overflow를 분기: 빠르지만
+- `src/features/dashboard/components/DashboardWidgets.tsx`에서 `widget.id`로
+  크기와 overflow를 분기: 빠르지만
   서비스가 늘 때 공통 컴포넌트 조건문과 병렬 브랜치 충돌이 다시 증가해
   제외했다.
 
@@ -69,7 +75,8 @@ Accepted
 실제 UI와 데이터 변환은 해당 feature 내부에 둔다.
 
 서비스 상세 모달의 크기나 스크롤 소유권이 기본값과 다르면
-`dashboard-widget-renderer.ts`의 `detailModal`에 선언한다. 공통 모달에
+`src/features/<service>/dashboard-widget-renderer.ts`의 `detailModal`에
+선언한다. 공통 모달에
 서비스 ID 조건문을 추가하지 않는다. `bodyClassName`을 `overflow-hidden`으로
 설정한 서비스는 상세 렌더러 최상위부터 모든 중간 flex/grid 자식에
 `min-h-0`을 전달하고 실제 스크롤 영역을 명시해야 한다.
