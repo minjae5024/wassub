@@ -42,6 +42,7 @@ services:
       - NOTION_OAUTH_COOKIE_SECRET=${NOTION_OAUTH_COOKIE_SECRET}
       - NOTION_OAUTH_ENABLED=${NOTION_OAUTH_ENABLED}
       - FRONTEND_BASE_URL=${FRONTEND_BASE_URL}
+
     networks:
       - global-net
     healthcheck:
@@ -56,6 +57,8 @@ services:
     build:
       context: ../frontend
       dockerfile: Dockerfile
+      args:
+        - NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL}
     environment:
       - HOSTNAME=0.0.0.0
     #container_name: ssafy-fe-prod
