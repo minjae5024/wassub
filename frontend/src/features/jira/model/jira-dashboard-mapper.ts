@@ -22,6 +22,7 @@ export type JiraDashboardViewModel = {
   } | null;
   issues: JiraKanbanIssue[];
   dueIssues: JiraUpcomingDueIssue[];
+  dueIssuesError: string | null;
 };
 
 export const STATUS_BY_CATEGORY: Record<
@@ -71,6 +72,7 @@ export function mapJiraDashboard(
   boardId: number,
   myWork: JiraMyWorkResponse,
   dueIssues: JiraDueItemResponse[],
+  dueIssuesError: string | null = null,
 ): JiraDashboardViewModel {
   const sprint = myWork.sprint;
   return {
@@ -98,5 +100,6 @@ export function mapJiraDashboard(
       daysLeft: issue.dDay,
       dueDateLabel: issue.dueDate || null,
     })),
+    dueIssuesError,
   };
 }

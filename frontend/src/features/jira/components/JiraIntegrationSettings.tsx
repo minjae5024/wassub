@@ -7,6 +7,7 @@ import {
   type JiraConnectionResponse,
 } from "@/features/jira/api/jira-api";
 import { JiraConnectButton } from "@/features/jira/components/JiraConnectButton";
+import { setCachedJiraBoards } from "@/features/jira/config/jira-board-cache";
 import {
   getSelectedJiraBoardId,
   setSelectedJiraBoardId,
@@ -21,6 +22,8 @@ type State =
       connection: JiraConnectionResponse;
       boards: JiraBoardResponse[];
       selectedBoardId: number | null;
+      selectingBoardId: number | null;
+      selectionError: string | null;
     };
 
 export function JiraIntegrationSettings() {
@@ -39,21 +42,28 @@ export function JiraIntegrationSettings() {
             connection,
             boards: [],
             selectedBoardId: null,
+            selectingBoardId: null,
+            selectionError: null,
           });
           return;
         }
 
         const boards = await jiraDashboardRepository.getBoards(controller.signal);
+        setCachedJiraBoards(boards);
         const savedBoardId = getSelectedJiraBoardId();
         const selectedBoardId = boards.some(
           (board) => board.boardId === savedBoardId,
         )
           ? savedBoardId
-          : (boards[0]?.boardId ?? null);
-        if (selectedBoardId !== null && selectedBoardId !== savedBoardId) {
-          setSelectedJiraBoardId(selectedBoardId);
-        }
-        setState({ status: "ready", connection, boards, selectedBoardId });
+          : null;
+        setState({
+          status: "ready",
+          connection,
+          boards,
+          selectedBoardId,
+          selectingBoardId: null,
+          selectionError: null,
+        });
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return;
         setState({
@@ -119,19 +129,60 @@ export function JiraIntegrationSettings() {
               대시보드 보드
               <select
                 value={state.selectedBoardId ?? ""}
+                disabled={state.selectingBoardId !== null}
                 onChange={(event) => {
                   const selectedBoardId = Number(event.target.value);
-                  setSelectedJiraBoardId(selectedBoardId);
-                  setState({ ...state, selectedBoardId });
+                  setState({
+                    ...state,
+                    selectingBoardId: selectedBoardId,
+                    selectionError: null,
+                  });
+                  void jiraDashboardRepository
+                    .getMyWork(selectedBoardId)
+                    .then(() => {
+                      setSelectedJiraBoardId(selectedBoardId);
+                      setState({
+                        ...state,
+                        selectedBoardId,
+                        selectingBoardId: null,
+                        selectionError: null,
+                      });
+                    })
+                    .catch((error: unknown) => {
+                      setState({
+                        ...state,
+                        selectingBoardId: null,
+                        selectionError:
+                          error instanceof ApiRequestError
+                            ? error.message
+                            : "선택한 보드를 확인하지 못했습니다.",
+                      });
+                    });
                 }}
                 className="mt-2 block w-full border-2 border-line bg-canvas px-3 py-2 font-sans text-sm text-content"
               >
+                <option value="" disabled>
+                  보드를 선택해주세요
+                </option>
                 {state.boards.map((board) => (
                   <option key={board.boardId} value={board.boardId}>
                     {board.projectName} · {board.name}
                   </option>
                 ))}
               </select>
+              {state.selectingBoardId !== null ? (
+                <span className="mt-2 block text-xs text-content-muted">
+                  선택한 보드의 접근 권한을 확인하는 중입니다.
+                </span>
+              ) : null}
+              {state.selectionError ? (
+                <span
+                  role="alert"
+                  className="mt-2 block text-xs text-danger-content"
+                >
+                  {state.selectionError}
+                </span>
+              ) : null}
             </label>
           ) : (
             <p className="text-sm text-content-muted">
