@@ -16,6 +16,7 @@ class AesGcmNotionOAuthAttemptCookieCodecTest {
     private static final NotionOAuthAttempt ATTEMPT = new NotionOAuthAttempt(
             "sensitive-state",
             42L,
+            10L,
             "/notion/complete",
             Instant.parse("2026-07-22T00:00:00Z"),
             Instant.parse("2026-07-22T00:05:00Z")
@@ -41,7 +42,7 @@ class AesGcmNotionOAuthAttemptCookieCodecTest {
         String[] parts = encoded.split("\\.", -1);
 
         assertThat(parts).hasSize(3);
-        assertThat(parts[0]).isEqualTo("v1");
+        assertThat(parts[0]).isEqualTo("v2");
         assertThat(Base64.getUrlDecoder().decode(parts[1])).hasSize(12);
         assertThat(Base64.getUrlDecoder().decode(parts[2])).isNotEmpty();
         assertThat(encoded).doesNotContain("=");

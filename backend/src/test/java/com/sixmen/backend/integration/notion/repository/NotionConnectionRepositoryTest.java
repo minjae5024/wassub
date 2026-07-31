@@ -50,7 +50,7 @@ class NotionConnectionRepositoryTest {
 
         try {
             Future<?> first = executor.submit(() -> transaction.executeWithoutResult(status -> {
-                repository.findByServiceUserIdForUpdate(7L).orElseThrow();
+                repository.findByServiceWorkspaceIdForUpdate(7L).orElseThrow();
                 firstLocked.countDown();
                 await(releaseFirst);
             }));
@@ -58,7 +58,7 @@ class NotionConnectionRepositoryTest {
 
             Future<?> second = executor.submit(() -> transaction.executeWithoutResult(status -> {
                 secondAttempted.countDown();
-                repository.findByServiceUserIdForUpdate(7L).orElseThrow();
+                repository.findByServiceWorkspaceIdForUpdate(7L).orElseThrow();
                 secondCompleted.countDown();
             }));
             assertThat(secondAttempted.await(3, SECONDS)).isTrue();

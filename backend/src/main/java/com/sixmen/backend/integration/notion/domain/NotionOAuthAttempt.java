@@ -11,7 +11,8 @@ import java.util.Objects;
  */
 public record NotionOAuthAttempt(
         String state,
-        long serviceUserId,
+        long userId,
+        long workspaceId,
         String returnPath,
         Instant createdAt,
         Instant expiresAt
@@ -22,8 +23,11 @@ public record NotionOAuthAttempt(
         if (state == null || state.isBlank()) {
             throw new IllegalArgumentException("state는 비어 있을 수 없습니다.");
         }
-        if (serviceUserId <= 0) {
-            throw new IllegalArgumentException("serviceUserId는 양수여야 합니다.");
+        if (userId <= 0) {
+            throw new IllegalArgumentException("userId는 양수여야 합니다.");
+        }
+        if (workspaceId <= 0) {
+            throw new IllegalArgumentException("workspaceId는 양수여야 합니다.");
         }
         if (returnPath == null || returnPath.isBlank()) {
             throw new IllegalArgumentException("returnPath는 비어 있을 수 없습니다.");
@@ -44,7 +48,8 @@ public record NotionOAuthAttempt(
     /** state를 마스킹한 안전한 문자열 표현을 반환한다. */
     @Override
     public String toString() {
-        return "NotionOAuthAttempt[state=***, serviceUserId=" + serviceUserId
+        return "NotionOAuthAttempt[state=***, userId=" + userId
+                + ", workspaceId=" + workspaceId
                 + ", returnPath=" + returnPath
                 + ", createdAt=" + createdAt
                 + ", expiresAt=" + expiresAt + "]";

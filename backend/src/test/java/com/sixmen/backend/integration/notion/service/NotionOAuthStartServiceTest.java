@@ -35,14 +35,15 @@ class NotionOAuthStartServiceTest {
         NotionOAuthStartService service = service(codec);
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        NotionOAuthStartResult result = service.start(42L, RETURN_PATH, response);
+        NotionOAuthStartResult result = service.start(42L, 10L, RETURN_PATH, response);
 
         assertThat(result.authorizationUrl().toString()).contains("state=" + GENERATED_STATE);
         assertThat(result.expiresAt()).isEqualTo(NOW.plus(ATTEMPT_TTL));
         String cookieValue = cookieValue(response.getHeader("Set-Cookie"));
         NotionOAuthAttempt savedAttempt = codec.decode(cookieValue);
         assertThat(savedAttempt.state()).isEqualTo(GENERATED_STATE);
-        assertThat(savedAttempt.serviceUserId()).isEqualTo(42L);
+        assertThat(savedAttempt.userId()).isEqualTo(42L);
+        assertThat(savedAttempt.workspaceId()).isEqualTo(10L);
         assertThat(savedAttempt.returnPath()).isEqualTo(RETURN_PATH);
     }
 
@@ -52,7 +53,7 @@ class NotionOAuthStartServiceTest {
         NotionOAuthStartService service = service(new AesGcmNotionOAuthAttemptCookieCodec(KEY_BASE64));
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        assertThatThrownBy(() -> service.start(0L, RETURN_PATH, response))
+        assertThatThrownBy(() -> service.start(0L, 10L, RETURN_PATH, response))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(response.getHeader("Set-Cookie")).isNull();
     }
@@ -63,7 +64,7 @@ class NotionOAuthStartServiceTest {
         NotionOAuthStartService service = service(new AesGcmNotionOAuthAttemptCookieCodec(KEY_BASE64));
         MockHttpServletResponse response = new MockHttpServletResponse();
 
-        assertThatThrownBy(() -> service.start(42L, "/notion/complete/", response))
+        assertThatThrownBy(() -> service.start(42L, 10L, "/notion/complete/", response))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(response.getHeader("Set-Cookie")).isNull();
     }

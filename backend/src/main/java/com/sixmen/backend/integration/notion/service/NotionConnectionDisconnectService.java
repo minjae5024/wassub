@@ -24,15 +24,15 @@ public class NotionConnectionDisconnectService {
         this.client = Objects.requireNonNull(client, "client");
     }
 
-    public NotionConnectionDisconnectOutcome disconnect(Long serviceUserId) {
-        requirePositiveServiceUserId(serviceUserId);
+    public NotionConnectionDisconnectOutcome disconnect(Long serviceWorkspaceId) {
+        requirePositiveServiceWorkspaceId(serviceWorkspaceId);
         NotionConnectionDisconnectTransactionService.DisconnectPreparation preparation =
-                transactionService.prepare(serviceUserId);
+                transactionService.prepare(serviceWorkspaceId);
         if (preparation.isAlreadyDisconnected()) {
             return NotionConnectionDisconnectOutcome.ALREADY_DISCONNECTED;
         }
         if (preparation.isDeleteOnly()) {
-            transactionService.deleteRevokedConnection(serviceUserId);
+            transactionService.deleteRevokedConnection(serviceWorkspaceId);
             return NotionConnectionDisconnectOutcome.DISCONNECTED;
         }
 
@@ -44,8 +44,8 @@ public class NotionConnectionDisconnectService {
                 throw exception;
             }
         }
-        transactionService.markRevoked(serviceUserId);
-        transactionService.deleteRevokedConnection(serviceUserId);
+        transactionService.markRevoked(serviceWorkspaceId);
+        transactionService.deleteRevokedConnection(serviceWorkspaceId);
         return NotionConnectionDisconnectOutcome.DISCONNECTED;
     }
 
@@ -57,9 +57,9 @@ public class NotionConnectionDisconnectService {
         }
     }
 
-    private static void requirePositiveServiceUserId(Long serviceUserId) {
-        if (serviceUserId == null || serviceUserId <= 0) {
-            throw new IllegalArgumentException("serviceUserId must be positive");
+    private static void requirePositiveServiceWorkspaceId(Long serviceWorkspaceId) {
+        if (serviceWorkspaceId == null || serviceWorkspaceId <= 0) {
+            throw new IllegalArgumentException("serviceWorkspaceId must be positive");
         }
     }
 }

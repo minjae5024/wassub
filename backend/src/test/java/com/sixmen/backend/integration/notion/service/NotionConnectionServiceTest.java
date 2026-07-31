@@ -47,7 +47,7 @@ class NotionConnectionServiceTest {
     /** 최초 연결은 access·refresh 목적을 구분해 암호화하고 신규 Entity를 저장해야 한다. */
     @Test
     void createsConnectionWithPurposeBoundCiphertexts() {
-        when(repository.findByServiceUserIdForUpdate(7L)).thenReturn(Optional.empty());
+        when(repository.findByServiceWorkspaceIdForUpdate(7L)).thenReturn(Optional.empty());
         when(tokenCipher.encrypt("access-token", NotionTokenPurpose.ACCESS_TOKEN)).thenReturn("encrypted-access");
         when(tokenCipher.encrypt("refresh-token", NotionTokenPurpose.REFRESH_TOKEN)).thenReturn("encrypted-refresh");
         when(repository.save(any(NotionConnection.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -59,14 +59,14 @@ class NotionConnectionServiceTest {
         InOrder order = inOrder(tokenCipher, repository);
         order.verify(tokenCipher).encrypt("access-token", NotionTokenPurpose.ACCESS_TOKEN);
         order.verify(tokenCipher).encrypt("refresh-token", NotionTokenPurpose.REFRESH_TOKEN);
-        order.verify(repository).findByServiceUserIdForUpdate(7L);
+        order.verify(repository).findByServiceWorkspaceIdForUpdate(7L);
         order.verify(repository).save(any(NotionConnection.class));
     }
 
     /** refresh token이 없는 응답은 null을 그대로 저장하고 refresh 암호화를 호출하지 않아야 한다. */
     @Test
     void storesNullWhenProviderDoesNotIssueRefreshToken() {
-        when(repository.findByServiceUserIdForUpdate(7L)).thenReturn(Optional.empty());
+        when(repository.findByServiceWorkspaceIdForUpdate(7L)).thenReturn(Optional.empty());
         when(tokenCipher.encrypt("access-token", NotionTokenPurpose.ACCESS_TOKEN)).thenReturn("encrypted-access");
         when(repository.save(any(NotionConnection.class))).thenAnswer(invocation -> invocation.getArgument(0));
 

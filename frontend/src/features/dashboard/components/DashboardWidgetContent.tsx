@@ -7,22 +7,24 @@ import type { DashboardWidget } from "@/features/dashboard/widgets";
 
 export type DashboardWidgetContentProps = {
   widget: DashboardWidget;
+  initialIssueKey?: string;
+  onOpenIssue?: (issueKey: string) => void;
 };
 
-export function CompactWidgetContent({
-  widget,
-}: DashboardWidgetContentProps) {
+export function CompactWidgetContent(props: DashboardWidgetContentProps) {
+  const { widget } = props;
   const Content =
     getWidgetRenderer(widget).compact ?? DefaultCompactWidgetContent;
 
-  return <Content widget={widget} />;
+  return <Content {...props} />;
 }
 
-export function DetailWidgetContent({ widget }: DashboardWidgetContentProps) {
+export function DetailWidgetContent(props: DashboardWidgetContentProps) {
+  const { widget } = props;
   const Content =
     getWidgetRenderer(widget).detail ?? DefaultDetailWidgetContent;
 
-  return <Content widget={widget} />;
+  return <Content {...props} />;
 }
 
 export function DetailWidgetActions({ widget }: DashboardWidgetContentProps) {
@@ -54,6 +56,10 @@ function getWidgetRenderer(widget: DashboardWidget): DashboardWidgetRenderer {
 
 export function isWidgetExpandable(widget: DashboardWidget): boolean {
   return getWidgetRenderer(widget).expandable !== false;
+}
+
+export function getWidgetDetailModalLayout(widget: DashboardWidget) {
+  return getWidgetRenderer(widget).detailModal;
 }
 
 function DefaultCompactWidgetContent({

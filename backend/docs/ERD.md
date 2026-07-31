@@ -81,7 +81,7 @@ erDiagram
 
     NOTION_CONNECTIONS {
         BIGSERIAL id PK "고유 ID"
-        BIGINT service_user_id UK "서비스 사용자 ID"
+        BIGINT service_workspace_id UK "SSAGY 워크스페이스 ID"
         VARCHAR workspace_id "Notion 워크스페이스 ID"
         VARCHAR workspace_name "Notion 워크스페이스 이름 (nullable)"
         VARCHAR workspace_icon "Notion 워크스페이스 아이콘 (nullable)"
@@ -137,6 +137,20 @@ erDiagram
         BIGINT access_token_id "GitLab Project Access Token의 숫자 ID (nullable)"
         TEXT encrypted_access_token "AES/GCM으로 암호화된 PAT 원문 (nullable)"
         TIMESTAMP access_token_expires_at "PAT 만료 시각 (nullable)"
+    }
+
+    NOTICE_ANALYSES {
+        BIGSERIAL id PK "고유 ID"
+        VARCHAR channel_id "공지가 올라온 Mattermost 채널 ID"
+        VARCHAR channel_name "공지가 올라온 Mattermost 채널 이름 (nullable, ai 서버 프롬프트 참고용)"
+        TEXT raw_text "공지 원문"
+        VARCHAR status "PENDING | SUCCESS | FAILED"
+        TEXT summary "AI 요약 (nullable, PENDING이면 비어있음)"
+        TEXT[] keywords "AI가 뽑은 키워드 목록 (nullable)"
+        BOOLEAN action_required "조치 필요 여부 (nullable)"
+        DATE deadline "마감일 (nullable)"
+        TIMESTAMP created_at "생성 시각"
+        TIMESTAMP analyzed_at "분석 완료 시각 (nullable)"
     }
 ```
 
@@ -274,7 +288,8 @@ Notion 연동은 `external_oauth_tokens`를 쓰지 않고 **별도 테이블**�
 
 | 컬럼 | 비즈니스 의미 | 제약 |
 |---|---|---|
-| `service_user_id` | 서비스 사용자당 Notion 연결 1개. 재연동 시 같은 row를 갱신한다 | `uk_notion_connection_service_user` |
+| `service_workspace_id` | SSAGY 워크스페이스당 공유 Notion 연결 1개. 재연동 시 같은 row를 갱신한다 | `uk_notion_connection_service_workspace` |
+| `workspace_id` | provider가 발급한 Notion 워크스페이스 ID. `service_workspace_id`와 다른 외부 식별자 | `NOT NULL` |
 | `workspace_name` / `workspace_icon` | Notion 워크스페이스 표시용 스냅샷 | nullable |
 | `token_type` | Notion이 내려주는 토큰 타입. 갱신 시 `bearer`인지 검증한다 | `NOT NULL` |
 | `access_token_ciphertext` | 암호화된 AT. AAD가 `access-token`으로 고정 | `NOT NULL`, `VARCHAR(2048)` |
@@ -284,7 +299,7 @@ Notion 연동은 `external_oauth_tokens`를 쓰지 않고 **별도 테이블**�
 
 - 암호화 저장 형식은 `v1.{URL-safe Base64 IV}.{URL-safe Base64 암호문}`이며
   **목적별 AAD**가 적용된다. 두 토큰 컬럼의 암호문을 서로 바꿔 넣으면 복호화가 실패한다.
-- 동시 갱신은 `PESSIMISTIC_WRITE` 행 잠금으로 직렬화한다.
+- 동시 갱신은 SSAGY 워크스페이스별 `PESSIMISTIC_WRITE` 행 잠금으로 직렬화한다.
 - 연동 흐름은 [`flows/notion-integration.md`](flows/notion-integration.md) 참조.
 
 > 외부 도구 토큰 저장 방식이 두 갈래(`external_oauth_tokens` vs `notion_connection`)로
@@ -316,6 +331,27 @@ GitLab 프로젝트 하나와 워크스페이스 하나를 연결하고, 실제 
 - PAT 관련 3개 컬럼은 **nullable**이다 — 기존 행(PAT 도입 전 생성된 연결)과 GitLab 외 provider를
   같은 테이블에 담기 때문이다. 대시보드는 `encrypted_access_token`이 없으면
   `GITLAB_NOT_CONNECTED`로 처리한다.
+
+### notice_analyses
+
+Mattermost 특정 채널에 올라오는 메시지를 전부 공지로 간주해, AI 서버(Python/FastAPI)가
+분석한 요약·키워드를 담는 이력 테이블. backend가 Mattermost webhook을 직접 수신해 이 행을
+`PENDING`으로 저장하고, ai 서버는 DB를 갖지 않고 분석 결과만 `PATCH`로 반영한다
+([`../../ai/docs/mattermost-webhook-confirmed-decisions.md`](../../ai/docs/mattermost-webhook-confirmed-decisions.md) 참조).
+
+| 컬럼 | 비즈니스 의미 | 제약 |
+|---|---|---|
+| `channel_id` | 공지가 올라온 Mattermost 채널 ID | `NOT NULL` |
+| `channel_name` | 공지가 올라온 Mattermost 채널 이름. ai 서버에 분석을 위탁할 때 프롬프트 참고용으로 함께 전달된다 | nullable |
+| `status` | `PENDING`\|`SUCCESS`\|`FAILED`\|`DISPATCH_FAILED`. backend가 webhook 수신 즉시 `PENDING`으로 저장하고, ai 서버 호출 자체가 실패하면 `DISPATCH_FAILED`, 호출은 성공했지만 GMS 분석이 실패하면 `FAILED`, 성공하면 `PATCH`로 `SUCCESS`를 반영한다 | `NOT NULL`, `EnumType.STRING` |
+| `keywords` | Postgres 배열 컬럼(`text[]`, `@JdbcTypeCode(SqlTypes.ARRAY)`). 키워드 검색이 요구사항이 아니라 표시 목적이라 정규화 테이블을 두지 않는다 | nullable |
+| `deadline` | 마감일. 값은 없을 수 있지만 응답 DTO의 키 자체는 항상 존재한다(Jackson 기본 직렬화, `NON_NULL` 미적용) | nullable |
+
+- `user_id`/`workspace_id`를 포함한 어떤 연관관계 컬럼도 없다 — 공지는 특정 사용자가 아니라
+  채널 단위로 조회되며, 워크스페이스와 묶을 요구사항이 아직 없다.
+- ai 서버가 분석 결과를 반영하는 `PATCH /api/ai/notices/{id}`는 `X-Internal-Api-Key` 헤더(내부
+  시크릿, `InternalApiKeyFilter`)로 검증하고, `external_oauth_tokens` 같은 OAuth 토큰 저장소를
+  쓰지 않는다. backend → ai 방향 호출은 별도의 `INTEGRATION_AI_API_KEY`를 쓴다.
 
 ## 도구별 데이터 연동 규약
 

@@ -21,6 +21,10 @@ import com.sixmen.backend.integration.notion.security.NotionOAuthAttemptCookieRe
 import com.sixmen.backend.integration.notion.service.NotionConnectionService;
 import com.sixmen.backend.user.domain.User;
 import com.sixmen.backend.user.repository.UserRepository;
+import com.sixmen.backend.workspace.domain.Workspace;
+import com.sixmen.backend.workspace.domain.WorkspaceMember;
+import com.sixmen.backend.workspace.repository.WorkspaceMemberRepository;
+import com.sixmen.backend.workspace.repository.WorkspaceRepository;
 import jakarta.servlet.http.Cookie;
 import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
@@ -51,7 +55,6 @@ import tools.jackson.databind.ObjectMapper;
 @Transactional
 class NotionOAuthControllerTest {
 
-    private static final String AUTHORIZE_PATH = "/api/notion/oauth/authorize";
     private static final String CALLBACK_PATH = "/api/notion/oauth/callback";
     private static final String ALLOWED_RETURN_PATH = "/notion/complete";
 
@@ -63,6 +66,12 @@ class NotionOAuthControllerTest {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private WorkspaceRepository workspaceRepository;
+
+    @Autowired
+    private WorkspaceMemberRepository workspaceMemberRepository;
 
     @Autowired
     private JwtTokenProvider jwtTokenProvider;
@@ -80,6 +89,7 @@ class NotionOAuthControllerTest {
     private NotionOAuthAttemptCookieCodec attemptCookieCodec;
 
     private Long authenticatedUserId;
+    private Long workspaceId;
     private String accessToken;
 
     /**
@@ -94,6 +104,9 @@ class NotionOAuthControllerTest {
         ));
         authenticatedUserId = user.getId();
         accessToken = jwtTokenProvider.generateAccessToken(user);
+        Workspace workspace = workspaceRepository.save(Workspace.create("A502"));
+        workspaceId = workspace.getId();
+        workspaceMemberRepository.save(WorkspaceMember.owner(workspace, user));
     }
 
     /**
@@ -103,12 +116,13 @@ class NotionOAuthControllerTest {
     @Test
     @DisplayName("미인증 요청은 Notion OAuth 승인 시작 API를 사용할 수 없다")
     void authorize_withoutJwt_returnsUnauthorized() throws Exception {
-        mockMvc.perform(post(AUTHORIZE_PATH)
+        mockMvc.perform(post(authorizePath())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestBody(ALLOWED_RETURN_PATH)))
                 .andExpect(status().isUnauthorized());
 
         verify(notionOAuthStartService, never()).start(
+                org.mockito.ArgumentMatchers.anyLong(),
                 org.mockito.ArgumentMatchers.anyLong(),
                 org.mockito.ArgumentMatchers.anyString(),
                 org.mockito.ArgumentMatchers.any()
@@ -122,7 +136,7 @@ class NotionOAuthControllerTest {
     @Test
     @DisplayName("인증 사용자는 Notion OAuth 승인 URL과 Attempt 쿠키를 발급받는다")
     void authorize_withValidJwt_returnsAuthorizationResultAndCookie() throws Exception {
-        MvcResult result = mockMvc.perform(post(AUTHORIZE_PATH)
+        MvcResult result = mockMvc.perform(post(authorizePath())
                         .header(HttpHeaders.AUTHORIZATION, bearer(accessToken))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestBody(ALLOWED_RETURN_PATH)))
@@ -135,6 +149,7 @@ class NotionOAuthControllerTest {
 
         verify(notionOAuthStartService).start(
                 org.mockito.ArgumentMatchers.eq(authenticatedUserId),
+                org.mockito.ArgumentMatchers.eq(workspaceId),
                 org.mockito.ArgumentMatchers.eq(ALLOWED_RETURN_PATH),
                 org.mockito.ArgumentMatchers.any()
         );
@@ -157,7 +172,7 @@ class NotionOAuthControllerTest {
                 "userId", 999999L
         ));
 
-        mockMvc.perform(post(AUTHORIZE_PATH)
+        mockMvc.perform(post(authorizePath())
                         .header(HttpHeaders.AUTHORIZATION, bearer(accessToken))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
@@ -165,11 +180,13 @@ class NotionOAuthControllerTest {
 
         verify(notionOAuthStartService).start(
                 org.mockito.ArgumentMatchers.eq(authenticatedUserId),
+                org.mockito.ArgumentMatchers.eq(workspaceId),
                 org.mockito.ArgumentMatchers.eq(ALLOWED_RETURN_PATH),
                 org.mockito.ArgumentMatchers.any()
         );
         verify(notionOAuthStartService, never()).start(
                 org.mockito.ArgumentMatchers.eq(999999L),
+                org.mockito.ArgumentMatchers.anyLong(),
                 org.mockito.ArgumentMatchers.anyString(),
                 org.mockito.ArgumentMatchers.any()
         );
@@ -182,7 +199,7 @@ class NotionOAuthControllerTest {
     @Test
     @DisplayName("허용되지 않은 returnPath는 400으로 거부하고 쿠키를 발급하지 않는다")
     void authorize_withDisallowedReturnPath_returnsBadRequestWithoutCookie() throws Exception {
-        mockMvc.perform(post(AUTHORIZE_PATH)
+        mockMvc.perform(post(authorizePath())
                         .header(HttpHeaders.AUTHORIZATION, bearer(accessToken))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestBody("https://evil.example/steal")))
@@ -196,7 +213,13 @@ class NotionOAuthControllerTest {
     void callback_withoutJwt_consumesCookieAndRedirects() throws Exception {
         String state = "callback-state";
         NotionOAuthAttempt attempt = new NotionOAuthAttempt(
-                state, authenticatedUserId, ALLOWED_RETURN_PATH, Instant.now(), Instant.now().plusSeconds(300));
+                state,
+                authenticatedUserId,
+                workspaceId,
+                ALLOWED_RETURN_PATH,
+                Instant.now(),
+                Instant.now().plusSeconds(300)
+        );
         String cookieValue = attemptCookieCodec.encode(attempt);
         NotionTokenExchangeResult tokenResult = new NotionTokenExchangeResult(
                 "access-token", "bearer", "refresh-token", "bot", "workspace", null, null,
@@ -213,7 +236,7 @@ class NotionOAuthControllerTest {
                 .andExpect(header().exists(HttpHeaders.SET_COOKIE))
                 .andReturn();
 
-        verify(notionConnectionService).saveOrUpdate(authenticatedUserId, tokenResult);
+        verify(notionConnectionService).saveOrUpdate(workspaceId, tokenResult);
         assertThat(result.getResponse().getHeader(HttpHeaders.LOCATION))
                 .doesNotContain("access-token")
                 .doesNotContain("refresh-token")
@@ -232,6 +255,10 @@ class NotionOAuthControllerTest {
 
     private String requestBody(String returnPath) throws Exception {
         return objectMapper.writeValueAsString(java.util.Map.of("returnPath", returnPath));
+    }
+
+    private String authorizePath() {
+        return "/api/workspaces/" + workspaceId + "/integrations/notion/oauth/authorize";
     }
 
     private String bearer(String token) {

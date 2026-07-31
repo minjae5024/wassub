@@ -18,8 +18,8 @@ public class NotionConnectionDisconnectTransactionService {
     }
 
     @Transactional
-    public DisconnectPreparation prepare(Long serviceUserId) {
-        NotionConnection connection = findLockedConnection(serviceUserId);
+    public DisconnectPreparation prepare(Long serviceWorkspaceId) {
+        NotionConnection connection = findLockedConnection(serviceWorkspaceId);
         if (connection == null) {
             return DisconnectPreparation.alreadyDisconnected();
         }
@@ -31,8 +31,8 @@ public class NotionConnectionDisconnectTransactionService {
     }
 
     @Transactional
-    public void markRevoked(Long serviceUserId) {
-        NotionConnection connection = findLockedConnection(serviceUserId);
+    public void markRevoked(Long serviceWorkspaceId) {
+        NotionConnection connection = findLockedConnection(serviceWorkspaceId);
         if (connection == null || connection.getStatus() == NotionConnectionStatus.REVOKED_PENDING_DELETE) {
             return;
         }
@@ -40,8 +40,8 @@ public class NotionConnectionDisconnectTransactionService {
     }
 
     @Transactional
-    public void deleteRevokedConnection(Long serviceUserId) {
-        NotionConnection connection = findLockedConnection(serviceUserId);
+    public void deleteRevokedConnection(Long serviceWorkspaceId) {
+        NotionConnection connection = findLockedConnection(serviceWorkspaceId);
         if (connection == null) {
             return;
         }
@@ -51,8 +51,8 @@ public class NotionConnectionDisconnectTransactionService {
         repository.delete(connection);
     }
 
-    private NotionConnection findLockedConnection(Long serviceUserId) {
-        return repository.findByServiceUserIdForUpdate(serviceUserId).orElse(null);
+    private NotionConnection findLockedConnection(Long serviceWorkspaceId) {
+        return repository.findByServiceWorkspaceIdForUpdate(serviceWorkspaceId).orElse(null);
     }
 
     public record DisconnectPreparation(Kind kind, String accessTokenCiphertext) {

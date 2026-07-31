@@ -6,6 +6,7 @@ import {
   DetailWidgetActions,
   DetailWidgetContent,
   DetailWidgetNavigation,
+  getWidgetDetailModalLayout,
   isWidgetExpandable,
 } from "@/features/dashboard/components/DashboardWidgetContent";
 import {
@@ -33,11 +34,13 @@ const DASHBOARD_LAYOUT: {
 ];
 
 export function DashboardWidgets() {
-  const [expandedWidgetId, setExpandedWidgetId] =
-    useState<DashboardWidgetId | null>(null);
+  const [expandedWidget, setExpandedWidget] = useState<{
+    id: DashboardWidgetId;
+    issueKey?: string;
+  } | null>(null);
 
   useEffect(() => {
-    if (!expandedWidgetId) {
+    if (!expandedWidget) {
       return;
     }
 
@@ -47,7 +50,7 @@ export function DashboardWidgets() {
     return () => {
       document.body.style.overflow = previousOverflow;
     };
-  }, [expandedWidgetId]);
+  }, [expandedWidget]);
 
   return (
     <>
@@ -65,17 +68,20 @@ export function DashboardWidgets() {
               widget={widget}
               className={className}
               onExpand={
-                isExpandable ? () => setExpandedWidgetId(id) : undefined
+                isExpandable
+                  ? (issueKey) => setExpandedWidget({ id, issueKey })
+                  : undefined
               }
             />
           ) : null;
         })}
       </section>
 
-      {expandedWidgetId ? (
+      {expandedWidget ? (
         <ExpandedWidget
-          widget={DASHBOARD_WIDGET_BY_ID.get(expandedWidgetId)!}
-          onClose={() => setExpandedWidgetId(null)}
+          widget={DASHBOARD_WIDGET_BY_ID.get(expandedWidget.id)!}
+          initialIssueKey={expandedWidget.issueKey}
+          onClose={() => setExpandedWidget(null)}
         />
       ) : null}
     </>
@@ -89,14 +95,14 @@ function DashboardWidgetCard({
 }: {
   widget: DashboardWidget;
   className: string;
-  onExpand?: () => void;
+  onExpand?: (issueKey?: string) => void;
 }) {
   return (
     <article
       aria-label={`${widget.name} 위젯`}
       role={onExpand ? "button" : undefined}
       tabIndex={onExpand ? 0 : undefined}
-      onClick={onExpand}
+      onClick={() => onExpand?.()}
       onKeyDown={(event) => {
         if (onExpand && (event.key === "Enter" || event.key === " ")) {
           event.preventDefault();
@@ -129,7 +135,10 @@ function DashboardWidgetCard({
           onExpand ? "md:overflow-hidden" : "md:overflow-visible"
         }`}
       >
-        <CompactWidgetContent widget={widget} />
+        <CompactWidgetContent
+          widget={widget}
+          onOpenIssue={(issueKey) => onExpand?.(issueKey)}
+        />
       </div>
     </article>
   );
@@ -137,11 +146,15 @@ function DashboardWidgetCard({
 
 function ExpandedWidget({
   widget,
+  initialIssueKey,
   onClose,
 }: {
   widget: DashboardWidget;
+  initialIssueKey?: string;
   onClose: () => void;
 }) {
+  const detailModal = getWidgetDetailModalLayout(widget);
+
   return (
     <div
       role="dialog"
@@ -154,8 +167,17 @@ function ExpandedWidget({
       }}
       className="fixed inset-0 z-50 overflow-hidden bg-overlay p-3 sm:p-6"
     >
-      <article className="mx-auto flex h-[calc(100dvh-1.5rem)] max-w-7xl flex-col overflow-hidden border-2 border-line bg-canvas shadow-[8px_8px_0_var(--theme-highlight)] sm:h-[calc(100dvh-3rem)]">
-        <header className="relative z-20 flex shrink-0 items-center justify-between gap-3 border-b-2 border-line bg-canvas px-4 py-3 sm:px-6">
+      <article
+        className={`mx-auto flex flex-col overflow-hidden border-2 border-line bg-canvas shadow-[8px_8px_0_var(--theme-highlight)] ${
+          detailModal?.panelClassName ??
+          "h-[calc(100dvh-1.5rem)] max-w-7xl sm:h-[calc(100dvh-3rem)]"
+        }`}
+      >
+        <header
+          className={`relative z-20 flex shrink-0 items-center justify-between gap-3 border-b-2 border-line bg-canvas ${
+            detailModal?.headerClassName ?? "px-4 py-3 sm:px-6"
+          }`}
+        >
           <div className="flex min-w-0 items-center gap-3">
             <span
               className="hidden shrink-0 border-2 border-line px-2 py-1 font-mono text-[9px] font-black tracking-[0.14em] text-white sm:inline-block"
@@ -187,8 +209,16 @@ function ExpandedWidget({
           </div>
         </header>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 sm:px-6">
-          <DetailWidgetContent widget={widget} />
+        <div
+          className={`min-h-0 flex-1 overscroll-contain ${
+            detailModal?.bodyClassName ??
+            "overflow-y-auto px-4 sm:px-6"
+          }`}
+        >
+          <DetailWidgetContent
+            widget={widget}
+            initialIssueKey={initialIssueKey}
+          />
         </div>
 
       </article>

@@ -15,3 +15,9 @@ infra/.env.*
 .DS_Store
 Thumbs.db
 
+# Python (ai/)
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+

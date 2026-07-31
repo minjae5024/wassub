@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import type { DashboardWidgetContentProps } from "@/features/dashboard/components/DashboardWidgetContent";
+import { JiraBoardSelectionDialog } from "@/features/jira/components/JiraBoardSelectionDialog";
 import { JiraKanbanBoard } from "@/features/jira/components/JiraKanbanBoard";
 import { JiraConnectButton } from "@/features/jira/components/JiraConnectButton";
 import { JiraSprintSummary } from "@/features/jira/components/JiraSprintSummary";
@@ -8,14 +10,32 @@ import { JiraUpcomingDueIssues } from "@/features/jira/components/JiraUpcomingDu
 import { useJiraDashboard } from "@/features/jira/hooks/use-jira-dashboard";
 import { CATEGORY_BY_STATUS } from "@/features/jira/model/jira-dashboard-mapper";
 
-export function JiraDashboardWidgetContent() {
-  const { state, transitioningIssueKey, transitionIssue } = useJiraDashboard();
+export function JiraDashboardWidgetContent({
+  onOpenIssue,
+}: DashboardWidgetContentProps) {
+  const {
+    state,
+    boardDialog,
+    transitioningIssueKey,
+    transitionIssue,
+    openBoardSelection,
+    closeBoardSelection,
+    selectBoard,
+  } = useJiraDashboard();
   const [transitionMessage, setTransitionMessage] = useState<string | null>(
     null,
   );
 
   if (state.status === "loading") {
-    return <JiraWidgetMessage title="Jira 정보를 불러오는 중입니다." />;
+    return (
+      <JiraDashboardFrame
+        boardDialog={boardDialog}
+        onCloseBoardDialog={closeBoardSelection}
+        onSelectBoard={selectBoard}
+      >
+        <JiraWidgetMessage title="Jira 정보를 불러오는 중입니다." />
+      </JiraDashboardFrame>
+    );
   }
 
   if (state.status === "disconnected") {
@@ -29,12 +49,41 @@ export function JiraDashboardWidgetContent() {
     );
   }
 
+  if (state.status === "boardRequired") {
+    return (
+      <JiraDashboardFrame
+        boardDialog={boardDialog}
+        onCloseBoardDialog={closeBoardSelection}
+        onSelectBoard={selectBoard}
+      >
+        <JiraWidgetMessage
+          title="표시할 Jira 보드를 선택해주세요."
+          description="보드를 선택하면 내 담당 이슈를 불러옵니다."
+        >
+          <button
+            type="button"
+            onClick={openBoardSelection}
+            className="mt-3 border-2 border-line bg-highlight px-3 py-2 font-mono text-xs font-black shadow-[2px_2px_0_var(--theme-line)]"
+          >
+            보드 선택
+          </button>
+        </JiraWidgetMessage>
+      </JiraDashboardFrame>
+    );
+  }
+
   if (state.status === "empty") {
     return (
-      <JiraWidgetMessage
-        title="진행 중인 스프린트가 없습니다."
-        description="활성 스프린트가 시작되면 이슈 현황이 여기에 표시됩니다."
-      />
+      <JiraDashboardFrame
+        boardDialog={boardDialog}
+        onCloseBoardDialog={closeBoardSelection}
+        onSelectBoard={selectBoard}
+      >
+        <JiraWidgetMessage
+          title="접근 가능한 Jira 보드가 없습니다."
+          description="Jira 권한이나 보드 설정을 확인해주세요."
+        />
+      </JiraDashboardFrame>
     );
   }
 
@@ -49,43 +98,76 @@ export function JiraDashboardWidgetContent() {
 
   const { sprint, issues, dueIssues } = state.data;
   return (
-    <div className="relative z-[1] flex h-full min-h-0 flex-col gap-2.5">
-      {sprint ? (
-        <JiraSprintSummary
-          sprintName={sprint.name}
-          periodLabel={sprint.periodLabel}
-          remainingDays={sprint.remainingDays}
-          totalIssues={sprint.totalIssues}
-          completedIssues={sprint.completedIssues}
-          progressPct={sprint.progressPct}
+    <JiraDashboardFrame
+      boardDialog={boardDialog}
+      onCloseBoardDialog={closeBoardSelection}
+      onSelectBoard={selectBoard}
+    >
+      <div className="relative z-[1] flex h-full min-h-0 flex-col gap-2.5">
+        {sprint ? (
+          <JiraSprintSummary
+            sprintName={sprint.name}
+            periodLabel={sprint.periodLabel}
+            remainingDays={sprint.remainingDays}
+            totalIssues={sprint.totalIssues}
+            completedIssues={sprint.completedIssues}
+            progressPct={sprint.progressPct}
+          />
+        ) : (
+          <p className="border-2 border-dashed border-line-subtle bg-surface-subtle p-2 text-center text-xs font-bold text-content-muted">
+            진행 중인 스프린트가 없습니다.
+          </p>
+        )}
+        {transitionMessage ? (
+          <p
+            role="alert"
+            className="border-l-4 border-danger bg-danger/10 px-3 py-2 text-xs font-bold text-danger-content"
+          >
+            {transitionMessage}
+          </p>
+        ) : null}
+        <JiraKanbanBoard
+          issues={issues}
+          disabled={transitioningIssueKey !== null}
+          className="flex-1"
+          onIssueSelect={onOpenIssue}
+          onIssueMove={(issueKey, _from, to) => {
+            setTransitionMessage(null);
+            void transitionIssue(issueKey, CATEGORY_BY_STATUS[to]).then(
+              (result) => {
+                if (!result.ok) setTransitionMessage(result.message);
+              },
+            );
+          }}
         />
-      ) : (
-        <p className="border-2 border-dashed border-line-subtle bg-surface-subtle p-2 text-center text-xs font-bold text-content-muted">
-          진행 중인 스프린트가 없습니다.
-        </p>
-      )}
-      {transitionMessage ? (
-        <p
-          role="alert"
-          className="border-l-4 border-danger bg-danger/10 px-3 py-2 text-xs font-bold text-danger-content"
-        >
-          {transitionMessage}
-        </p>
-      ) : null}
-      <JiraKanbanBoard
-        issues={issues}
-        disabled={transitioningIssueKey !== null}
-        className="flex-1"
-        onIssueMove={(issueKey, _from, to) => {
-          setTransitionMessage(null);
-          void transitionIssue(issueKey, CATEGORY_BY_STATUS[to]).then(
-            (result) => {
-              if (!result.ok) setTransitionMessage(result.message);
-            },
-          );
-        }}
+        <JiraUpcomingDueIssues
+          issues={dueIssues}
+          errorMessage={state.data.dueIssuesError}
+        />
+      </div>
+    </JiraDashboardFrame>
+  );
+}
+
+function JiraDashboardFrame({
+  children,
+  boardDialog,
+  onCloseBoardDialog,
+  onSelectBoard,
+}: {
+  children: React.ReactNode;
+  boardDialog: ReturnType<typeof useJiraDashboard>["boardDialog"];
+  onCloseBoardDialog: () => void;
+  onSelectBoard: (boardId: number) => void;
+}) {
+  return (
+    <div className="relative h-full min-h-0">
+      {children}
+      <JiraBoardSelectionDialog
+        state={boardDialog}
+        onClose={onCloseBoardDialog}
+        onSelect={onSelectBoard}
       />
-      <JiraUpcomingDueIssues issues={dueIssues} />
     </div>
   );
 }

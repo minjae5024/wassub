@@ -21,6 +21,19 @@ Accepted
 - `detailActions`: 상세 화면 하단의 서비스별 액션
 - `detailNavigation`: 상세 화면 상단의 서비스별 외부 이동 링크
 - `expandable`: `false`이면 카드의 확장 클릭·키보드 트리거를 제거한다. 내부 링크나 버튼을 직접 조작하는 위젯에 사용한다.
+- `detailModal`: 서비스 상세 화면이 공통 모달의 패널 크기, 헤더 여백,
+  본문 overflow와 여백을 선언한다.
+
+`detailModal`은 서비스 ID를 공통 모달에서 직접 비교하는 조건문을 대신한다.
+설정하지 않은 위젯은 기존 전체 크기 패널과 본문 스크롤 기본값을 사용한다.
+설정한 위젯만 다음 세 영역을 독립적으로 조정한다.
+
+- `panelClassName`: 최대 너비와 viewport 기준 높이
+- `headerClassName`: 상세 헤더의 padding
+- `bodyClassName`: 상세 본문의 padding 및 overflow 소유권
+
+본문 콘텐츠의 실제 내부 스크롤 구조는 각 서비스의 `detail` 렌더러가
+책임진다. 공통 모달은 서비스가 선언한 외부 제약만 적용한다.
 
 중앙 레지스트리는 모든 `DashboardWidgetId`를 한 번만 선언한다. 각 서비스는
 `src/features/<service>/dashboard-widget-renderer.ts`에서 자기 슬롯만 구성한다.
@@ -38,6 +51,9 @@ Accepted
   않게 한다.
 - 서비스별 변경을 각 feature 폴더 안에 유지한다.
 - 미구현 서비스는 기본 콘텐츠를 사용해 점진적으로 통합할 수 있다.
+- Jira처럼 고정 높이 모달 안에서 여러 내부 영역이 각각 스크롤되는 화면과,
+  Notion처럼 본문 전체 스크롤이 필요한 화면을 공통 컴포넌트의 서비스별
+  조건문 없이 함께 지원한다.
 
 ## Alternatives Considered
 
@@ -45,6 +61,10 @@ Accepted
   추가 시 같은 구간을 계속 수정하므로 병렬 작업 충돌이 반복된다.
 - 중앙 레지스트리에 서비스 컴포넌트를 직접 추가: 공통 JSX 충돌은 줄지만
   서비스 브랜치들이 하나의 등록 파일을 다시 공유하게 된다.
+- `src/features/dashboard/components/DashboardWidgets.tsx`에서 `widget.id`로
+  크기와 overflow를 분기: 빠르지만
+  서비스가 늘 때 공통 컴포넌트 조건문과 병렬 브랜치 충돌이 다시 증가해
+  제외했다.
 
 ## Agent Guidance
 
@@ -53,3 +73,10 @@ Accepted
 서비스 목록을 수정하지 않는다. 서비스의
 `src/features/<service>/dashboard-widget-renderer.ts`에서 필요한 슬롯을 연결하고,
 실제 UI와 데이터 변환은 해당 feature 내부에 둔다.
+
+서비스 상세 모달의 크기나 스크롤 소유권이 기본값과 다르면
+`src/features/<service>/dashboard-widget-renderer.ts`의 `detailModal`에
+선언한다. 공통 모달에
+서비스 ID 조건문을 추가하지 않는다. `bodyClassName`을 `overflow-hidden`으로
+설정한 서비스는 상세 렌더러 최상위부터 모든 중간 flex/grid 자식에
+`min-h-0`을 전달하고 실제 스크롤 영역을 명시해야 한다.

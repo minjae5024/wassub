@@ -32,24 +32,24 @@ public class NotionTokenRefreshService {
 
     /** 동일 사용자 갱신을 직렬화하고 복구 불가능한 인증 실패만 재인증 상태로 전환한다. */
     @Transactional
-    public NotionTokenRefreshOutcome refresh(Long serviceUserId) {
-        requirePositiveServiceUserId(serviceUserId);
-        NotionConnection connection = repository.findByServiceUserIdForUpdate(serviceUserId).orElse(null);
+    public NotionTokenRefreshOutcome refresh(Long serviceWorkspaceId) {
+        requirePositiveServiceWorkspaceId(serviceWorkspaceId);
+        NotionConnection connection = repository.findByServiceWorkspaceIdForUpdate(serviceWorkspaceId).orElse(null);
         return refreshLockedConnection(connection);
     }
 
     /** 실패 암호문이 잠금 후 현재 값과 같을 때만 refresh를 수행해 동시 요청의 중복 갱신을 막는다. */
     @Transactional
     public NotionTokenRefreshOutcome refreshIfUnchanged(
-            Long serviceUserId,
+            Long serviceWorkspaceId,
             String rejectedAccessTokenCiphertext
     ) {
-        requirePositiveServiceUserId(serviceUserId);
+        requirePositiveServiceWorkspaceId(serviceWorkspaceId);
         if (rejectedAccessTokenCiphertext == null || rejectedAccessTokenCiphertext.isBlank()) {
             throw new IllegalArgumentException("rejectedAccessTokenCiphertext는 비어 있을 수 없습니다.");
         }
 
-        NotionConnection connection = repository.findByServiceUserIdForUpdate(serviceUserId).orElse(null);
+        NotionConnection connection = repository.findByServiceWorkspaceIdForUpdate(serviceWorkspaceId).orElse(null);
         if (connection == null || !connection.isAvailableForUse()) {
             return NotionTokenRefreshOutcome.REAUTH_REQUIRED;
         }
@@ -96,9 +96,9 @@ public class NotionTokenRefreshService {
         return NotionTokenRefreshOutcome.REAUTH_REQUIRED;
     }
 
-    private static void requirePositiveServiceUserId(Long serviceUserId) {
-        if (serviceUserId == null || serviceUserId <= 0) {
-            throw new IllegalArgumentException("serviceUserId는 양수여야 합니다.");
+    private static void requirePositiveServiceWorkspaceId(Long serviceWorkspaceId) {
+        if (serviceWorkspaceId == null || serviceWorkspaceId <= 0) {
+            throw new IllegalArgumentException("serviceWorkspaceId는 양수여야 합니다.");
         }
     }
 }

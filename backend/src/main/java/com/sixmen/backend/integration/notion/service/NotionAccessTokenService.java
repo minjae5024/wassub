@@ -19,9 +19,9 @@ public final class NotionAccessTokenService {
     }
 
     /** 일반 조회로 활성 연결을 확인하고 ACCESS_TOKEN 목적에 결합된 평문만 복원한다. */
-    public NotionAccessTokenSnapshot load(Long serviceUserId) {
-        requirePositiveServiceUserId(serviceUserId);
-        NotionConnection connection = repository.findByServiceUserId(serviceUserId)
+    public NotionAccessTokenSnapshot load(Long serviceWorkspaceId) {
+        requirePositiveServiceWorkspaceId(serviceWorkspaceId);
+        NotionConnection connection = repository.findByServiceWorkspaceId(serviceWorkspaceId)
                 .orElseThrow(NotionConnectionUnavailableException::new);
         if (!connection.isAvailableForUse()) {
             throw new NotionConnectionUnavailableException();
@@ -36,9 +36,9 @@ public final class NotionAccessTokenService {
         }
     }
 
-    private static void requirePositiveServiceUserId(Long serviceUserId) {
-        if (serviceUserId == null || serviceUserId <= 0) {
-            throw new IllegalArgumentException("serviceUserId는 양수여야 합니다.");
+    private static void requirePositiveServiceWorkspaceId(Long serviceWorkspaceId) {
+        if (serviceWorkspaceId == null || serviceWorkspaceId <= 0) {
+            throw new IllegalArgumentException("serviceWorkspaceId는 양수여야 합니다.");
         }
     }
 }

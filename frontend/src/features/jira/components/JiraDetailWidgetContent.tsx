@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { DashboardWidgetContentProps } from "@/features/dashboard/components/DashboardWidgetContent";
 import {
   jiraDashboardRepository,
   type JiraAvailability,
   type JiraIssueDetailResponse,
   type JiraStatusCategory,
 } from "@/features/jira/api/jira-api";
+import { JiraBoardSelectionDialog } from "@/features/jira/components/JiraBoardSelectionDialog";
 import { JiraKanbanBoard } from "@/features/jira/components/JiraKanbanBoard";
 import { JiraSprintSummary } from "@/features/jira/components/JiraSprintSummary";
 import { useJiraDashboard } from "@/features/jira/hooks/use-jira-dashboard";
@@ -34,8 +36,59 @@ const AVAILABILITY_LABEL: Record<JiraAvailability, string> = {
   ready: "시작 가능",
 };
 
-export function JiraDetailWidgetContent() {
-  const { state, transitioningIssueKey, transitionIssue } = useJiraDashboard();
+export function JiraDetailWidgetContent({
+  initialIssueKey,
+}: DashboardWidgetContentProps) {
+  return initialIssueKey ? (
+    <JiraDirectIssueDetail issueKey={initialIssueKey} />
+  ) : (
+    <JiraWorkDetailContent />
+  );
+}
+
+function JiraDirectIssueDetail({ issueKey }: { issueKey: string }) {
+  const [detail, setDetail] = useState<DetailState>({ status: "idle" });
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void jiraDashboardRepository
+      .getIssueDetail(issueKey, controller.signal)
+      .then((data) => setDetail({ status: "ready", data }))
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        setDetail({
+          status: "error",
+          issueKey,
+          message: getDetailErrorMessage(error),
+        });
+      });
+    return () => controller.abort();
+  }, [issueKey]);
+
+  const displayedDetail: DisplayDetailState =
+    detail.status === "ready" && detail.data.issue.key === issueKey
+      ? detail
+      : detail.status === "error" && detail.issueKey === issueKey
+        ? detail
+        : { status: "loading" };
+
+  return (
+    <div className="mx-auto max-w-2xl py-6">
+      <IssueDetailPanel state={displayedDetail} />
+    </div>
+  );
+}
+
+function JiraWorkDetailContent() {
+  const {
+    state,
+    boardDialog,
+    transitioningIssueKey,
+    transitionIssue,
+    openBoardSelection,
+    closeBoardSelection,
+    selectBoard,
+  } = useJiraDashboard();
   const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null);
   const [detail, setDetail] = useState<DetailState>({ status: "idle" });
   const [transitionMessage, setTransitionMessage] = useState<string | null>(
@@ -71,8 +124,36 @@ export function JiraDetailWidgetContent() {
   if (state.status === "disconnected") {
     return <DetailMessage message="Jira 연동이 필요합니다." />;
   }
+  if (state.status === "boardRequired") {
+    return (
+      <div className="relative min-h-80 py-6">
+        <DetailMessage message="표시할 Jira 보드를 선택해주세요." />
+        <button
+          type="button"
+          onClick={openBoardSelection}
+          className="mx-auto mt-3 block border-2 border-line bg-highlight px-3 py-2 font-mono text-xs font-black"
+        >
+          보드 선택
+        </button>
+        <JiraBoardSelectionDialog
+          state={boardDialog}
+          onClose={closeBoardSelection}
+          onSelect={selectBoard}
+        />
+      </div>
+    );
+  }
   if (state.status === "empty") {
-    return <DetailMessage message="접근 가능한 Jira 보드가 없습니다." />;
+    return (
+      <div className="relative min-h-80 py-6">
+        <DetailMessage message="접근 가능한 Jira 보드가 없습니다." />
+        <JiraBoardSelectionDialog
+          state={boardDialog}
+          onClose={closeBoardSelection}
+          onSelect={selectBoard}
+        />
+      </div>
+    );
   }
   if (state.status === "error") {
     return <DetailMessage message={state.message} error />;
@@ -89,7 +170,7 @@ export function JiraDetailWidgetContent() {
         ? detail
         : { status: "loading" };
   return (
-    <div className="flex-1 py-6">
+    <div className="relative py-3 lg:flex lg:h-full lg:min-h-0 lg:flex-col">
       {sprint ? (
         <JiraSprintSummary
           sprintName={sprint.name}
@@ -106,13 +187,13 @@ export function JiraDetailWidgetContent() {
       {transitionMessage ? (
         <p
           role="alert"
-          className="mt-4 border-l-4 border-danger bg-danger/10 px-4 py-3 text-sm font-bold text-danger-content"
+          className="mt-3 shrink-0 border-l-4 border-danger bg-danger/10 px-3 py-2 text-xs font-bold text-danger-content"
         >
           {transitionMessage}
         </p>
       ) : null}
 
-      <div className="mt-6 grid min-h-[34rem] gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(20rem,0.75fr)]">
+      <div className="mt-3 grid gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1.5fr)_minmax(18rem,0.65fr)]">
         <JiraKanbanBoard
           issues={issues}
           disabled={transitioningIssueKey !== null}
@@ -135,13 +216,21 @@ export function JiraDetailWidgetContent() {
               },
             );
           }}
-          className="h-[34rem]"
+          className="h-[28rem] lg:h-auto lg:min-h-0"
         />
 
-        <aside aria-label="선택 이슈 상세">
+        <aside
+          aria-label="선택 이슈 상세"
+          className="min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:pr-1"
+        >
           <IssueDetailPanel state={displayedDetail} />
         </aside>
       </div>
+      <JiraBoardSelectionDialog
+        state={boardDialog}
+        onClose={closeBoardSelection}
+        onSelect={selectBoard}
+      />
     </div>
   );
 }
@@ -159,21 +248,20 @@ function IssueDetailPanel({ state }: { state: DisplayDetailState }) {
 
   const { issue, availability, dependencies } = state.data;
   return (
-    <div className="border-2 border-line bg-surface p-4 shadow-[4px_4px_0_var(--theme-line)]">
+    <div className="border-2 border-line bg-surface p-3 shadow-[3px_3px_0_var(--theme-line)]">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="font-mono text-[10px] font-black tracking-[0.12em] text-content-muted">
-            SELECTED ISSUE
+          <p className="font-mono text-xs font-black text-[#0052cc]">
+            {issue.key}
           </p>
-          <h3 className="mt-1 text-base font-black text-content">
-            <span className="font-mono text-[#0052cc]">{issue.key}</span>{" "}
+          <h3 className="mt-1 text-base font-black leading-snug text-content">
             {issue.summary}
           </h3>
         </div>
         <AvailabilityBadge value={availability} />
       </div>
 
-      <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 border-y-2 border-line py-3 text-xs">
+      <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 border-y-2 border-line py-2.5 text-xs">
         <dt className="font-black text-content-muted">상태</dt>
         <dd>{issue.statusName || STATUS_LABEL[issue.statusCategory]}</dd>
         <dt className="font-black text-content-muted">우선순위</dt>
@@ -184,18 +272,18 @@ function IssueDetailPanel({ state }: { state: DisplayDetailState }) {
         <dd>{issue.dueDate ?? "마감일 없음"}</dd>
       </dl>
 
-      <section aria-labelledby="jira-dependencies-title" className="mt-5">
+      <section aria-labelledby="jira-dependencies-title" className="mt-3">
         <h4 id="jira-dependencies-title" className="text-sm font-black">
           Jira 선행 작업
         </h4>
         <p className="mt-1 text-[10px] text-content-muted">
           Jira에 등록된 이슈 링크를 읽기 전용으로 표시합니다.
         </p>
-        <div className="mt-3 space-y-3">
+        <div className="mt-2 space-y-2">
           {dependencies.map((dependency) => (
             <article
               key={dependency.linkId}
-              className="border-l-4 border-line bg-surface-subtle p-3"
+              className="border-l-4 border-line bg-surface-subtle p-2.5"
             >
               <div className="flex items-start justify-between gap-2">
                 <strong className="text-sm">
@@ -208,7 +296,7 @@ function IssueDetailPanel({ state }: { state: DisplayDetailState }) {
                   {relationLabel(dependency.relationType)}
                 </span>
               </div>
-              <p className="mt-2 text-[10px] text-content-muted">
+              <p className="mt-1.5 text-[10px] text-content-muted">
                 {dependency.statusName ||
                   STATUS_LABEL[dependency.statusCategory]}{" "}
                 · {dependency.priority ?? "우선순위 미설정"}
@@ -216,7 +304,7 @@ function IssueDetailPanel({ state }: { state: DisplayDetailState }) {
             </article>
           ))}
           {dependencies.length === 0 ? (
-            <div className="border-2 border-dashed border-line-subtle p-5 text-center text-xs text-content-muted">
+            <div className="border-2 border-dashed border-line-subtle p-3 text-center text-xs text-content-muted">
               Jira에 등록된 선행 작업이 없습니다.
             </div>
           ) : null}

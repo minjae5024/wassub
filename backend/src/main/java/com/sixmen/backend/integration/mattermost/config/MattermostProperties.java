@@ -1,5 +1,6 @@
 package com.sixmen.backend.integration.mattermost.config;
 
+import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
@@ -9,7 +10,7 @@ public class MattermostProperties {
 
     private String baseUrl;
     private String incomingWebhookId;
-    private String outgoingWebhookToken;
+    private List<String> outgoingWebhookTokens = List.of();
     private String slashCommandToken;
 
     public String getBaseUrl() {
@@ -28,12 +29,12 @@ public class MattermostProperties {
         this.incomingWebhookId = incomingWebhookId;
     }
 
-    public String getOutgoingWebhookToken() {
-        return outgoingWebhookToken;
+    public List<String> getOutgoingWebhookTokens() {
+        return outgoingWebhookTokens;
     }
 
-    public void setOutgoingWebhookToken(String outgoingWebhookToken) {
-        this.outgoingWebhookToken = outgoingWebhookToken;
+    public void setOutgoingWebhookTokens(List<String> outgoingWebhookTokens) {
+        this.outgoingWebhookTokens = outgoingWebhookTokens;
     }
 
     public String getSlashCommandToken() {

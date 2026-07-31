@@ -98,7 +98,7 @@ pipeline {
                         sh """
                         # 1. BuildKit을 사용해 이미지 빌드
                         echo "🏗️ BuildKit 기반 프론트엔드 이미지 빌드 진행..."
-                        DOCKER_BUILDKIT=1 docker build -t ${project}-frontend:latest frontend
+                        DOCKER_BUILDKIT=1 docker build --build-arg NEXT_PUBLIC_API_BASE_URL=\$(grep "^NEXT_PUBLIC_API_BASE_URL=" infra/.env | cut -d '=' -f2) -t ${project}-frontend:latest frontend
 
                         # 2. 무중단 배포 스크립트 실행
                         chmod +x infra/deploy.sh

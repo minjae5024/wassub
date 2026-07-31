@@ -5,6 +5,7 @@ import com.sixmen.backend.integration.notion.client.NotionTokenExchangeException
 import com.sixmen.backend.integration.notion.client.NotionTokenExchangeResult;
 import com.sixmen.backend.integration.notion.domain.NotionOAuthAttempt;
 import com.sixmen.backend.integration.notion.security.NotionOAuthAttemptCookieRepository;
+import com.sixmen.backend.workspace.service.WorkspaceAuthorizationService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.nio.charset.StandardCharsets;
@@ -18,17 +19,23 @@ public final class NotionOAuthCallbackService {
     private final NotionTokenClient tokenClient;
     private final NotionConnectionService connectionService;
     private final NotionOAuthCallbackRedirectFactory redirectFactory;
+    private final WorkspaceAuthorizationService authorizationService;
 
     public NotionOAuthCallbackService(
             NotionOAuthAttemptCookieRepository cookieRepository,
             NotionTokenClient tokenClient,
             NotionConnectionService connectionService,
-            NotionOAuthCallbackRedirectFactory redirectFactory
+            NotionOAuthCallbackRedirectFactory redirectFactory,
+            WorkspaceAuthorizationService authorizationService
     ) {
         this.cookieRepository = Objects.requireNonNull(cookieRepository, "cookieRepository는 필수입니다.");
         this.tokenClient = Objects.requireNonNull(tokenClient, "tokenClient는 필수입니다.");
         this.connectionService = Objects.requireNonNull(connectionService, "connectionService는 필수입니다.");
         this.redirectFactory = Objects.requireNonNull(redirectFactory, "redirectFactory는 필수입니다.");
+        this.authorizationService = Objects.requireNonNull(
+                authorizationService,
+                "authorizationService는 필수입니다."
+        );
     }
 
     /** 쿠키를 먼저 소비한 뒤 state를 검증해야 code나 provider 오류를 신뢰한다. */
@@ -44,6 +51,7 @@ public final class NotionOAuthCallbackService {
         if (!statesMatch(attempt.state(), state)) {
             throw new InvalidNotionOAuthCallbackException();
         }
+        authorizationService.requireOwner(attempt.userId(), attempt.workspaceId());
         if (providerError != null && !providerError.isBlank()) {
             return failed(attempt, NotionOAuthCallbackFailureReason.ACCESS_DENIED);
         }
@@ -53,7 +61,7 @@ public final class NotionOAuthCallbackService {
 
         try {
             NotionTokenExchangeResult tokenResult = tokenClient.exchangeAuthorizationCode(code);
-            connectionService.saveOrUpdate(attempt.serviceUserId(), tokenResult);
+            connectionService.saveOrUpdate(attempt.workspaceId(), tokenResult);
             return new NotionOAuthCallbackResult(redirectFactory.success(attempt.returnPath()));
         } catch (NotionTokenExchangeException exception) {
             return failed(attempt, NotionOAuthCallbackFailureReason.TOKEN_EXCHANGE_FAILED);

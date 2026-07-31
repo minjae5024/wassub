@@ -5,8 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.sixmen.backend.global.exception.BusinessException;
 import com.sixmen.backend.integration.notion.client.NotionOwnerInfo;
 import com.sixmen.backend.integration.notion.client.NotionTokenClient;
 import com.sixmen.backend.integration.notion.client.NotionTokenExchangeException;
@@ -14,6 +16,7 @@ import com.sixmen.backend.integration.notion.client.NotionTokenExchangeFailure;
 import com.sixmen.backend.integration.notion.client.NotionTokenExchangeResult;
 import com.sixmen.backend.integration.notion.domain.NotionOAuthAttempt;
 import com.sixmen.backend.integration.notion.security.NotionOAuthAttemptCookieRepository;
+import com.sixmen.backend.workspace.service.WorkspaceAuthorizationService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.URI;
@@ -25,6 +28,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 
 /** 일회성 쿠키 검증부터 token 교환과 암호화 저장까지 callback 처리 순서를 검증한다. */
 @ExtendWith(MockitoExtension.class)
@@ -34,6 +38,7 @@ class NotionOAuthCallbackServiceTest {
     @Mock private NotionTokenClient tokenClient;
     @Mock private NotionConnectionService connectionService;
     @Mock private NotionOAuthCallbackRedirectFactory redirectFactory;
+    @Mock private WorkspaceAuthorizationService authorizationService;
     @Mock private HttpServletRequest request;
     @Mock private HttpServletResponse response;
 
@@ -42,7 +47,13 @@ class NotionOAuthCallbackServiceTest {
     /** callback 조율에 필요한 네 경계만 주입해 HTTP나 DB 없이 처리 순서를 검증한다. */
     @BeforeEach
     void setUp() {
-        service = new NotionOAuthCallbackService(cookieRepository, tokenClient, connectionService, redirectFactory);
+        service = new NotionOAuthCallbackService(
+                cookieRepository,
+                tokenClient,
+                connectionService,
+                redirectFactory,
+                authorizationService
+        );
     }
 
     /** 신뢰할 Attempt 쿠키가 없으면 redirect하지 않고 400 대상 예외로 중단해야 한다. */
@@ -79,6 +90,22 @@ class NotionOAuthCallbackServiceTest {
         verify(tokenClient, never()).exchangeAuthorizationCode(org.mockito.ArgumentMatchers.any());
     }
 
+    @Test
+    void rejectsCallbackWhenStarterIsNoLongerWorkspaceOwner() {
+        when(cookieRepository.consume(request, response)).thenReturn(Optional.of(attempt()));
+        when(authorizationService.requireOwner(7L, 10L))
+                .thenThrow(new BusinessException(
+                        HttpStatus.FORBIDDEN,
+                        "Workspace OWNER만 관리할 수 있습니다."
+                ));
+
+        assertThatThrownBy(() -> service.handle(
+                "code", "expected-state", null, request, response
+        )).isInstanceOf(BusinessException.class);
+
+        verifyNoInteractions(tokenClient, connectionService);
+    }
+
     /** 정상 callback은 쿠키 소비, token 교환, 암호화 연결 저장 순서를 지켜야 한다. */
     @Test
     void exchangesAndStoresConnectionBeforeSuccessRedirect() {
@@ -91,10 +118,17 @@ class NotionOAuthCallbackServiceTest {
         NotionOAuthCallbackResult result = service.handle("code", "expected-state", null, request, response);
 
         assertThat(result.redirectUri()).isEqualTo(success);
-        InOrder order = inOrder(cookieRepository, tokenClient, connectionService, redirectFactory);
+        InOrder order = inOrder(
+                cookieRepository,
+                authorizationService,
+                tokenClient,
+                connectionService,
+                redirectFactory
+        );
         order.verify(cookieRepository).consume(request, response);
+        order.verify(authorizationService).requireOwner(7L, 10L);
         order.verify(tokenClient).exchangeAuthorizationCode("code");
-        order.verify(connectionService).saveOrUpdate(7L, tokenResult);
+        order.verify(connectionService).saveOrUpdate(10L, tokenResult);
         order.verify(redirectFactory).success("/settings");
     }
 
@@ -121,7 +155,7 @@ class NotionOAuthCallbackServiceTest {
         NotionTokenExchangeResult tokenResult = tokenResult();
         when(cookieRepository.consume(request, response)).thenReturn(Optional.of(attempt()));
         when(tokenClient.exchangeAuthorizationCode("code")).thenReturn(tokenResult);
-        when(connectionService.saveOrUpdate(7L, tokenResult))
+        when(connectionService.saveOrUpdate(10L, tokenResult))
                 .thenThrow(new NotionConnectionSaveException(new IllegalStateException("database detail")));
         URI failure = URI.create("https://app.example.com/settings?notion=failed&reason=CONNECTION_SAVE_FAILED");
         when(redirectFactory.failure("/settings", NotionOAuthCallbackFailureReason.CONNECTION_SAVE_FAILED))
@@ -133,7 +167,7 @@ class NotionOAuthCallbackServiceTest {
 
     /** 테스트에서 사용할 검증 완료 전의 OAuth Attempt 문맥을 만든다. */
     private NotionOAuthAttempt attempt() {
-        return new NotionOAuthAttempt("expected-state", 7L, "/settings",
+        return new NotionOAuthAttempt("expected-state", 7L, 10L, "/settings",
                 Instant.parse("2026-07-22T10:00:00Z"), Instant.parse("2026-07-22T10:05:00Z"));
     }
 

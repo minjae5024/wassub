@@ -4,6 +4,9 @@
 - 결정일: 2026-07-24
 - 관련 이슈: S15P11A502-78
 
+> 소유권과 API 경로는 [ADR-0009](0009-notion-workspace-owned-shared-connection.md)로
+> 변경되었다. DB 기반 조회와 응답 필드 제한에 관한 결정은 그대로 유효하다.
+
 ## 맥락
 
 Notion OAuth 연결이 완료되면 프론트엔드는 현재 사용자가 Workspace에 연결되어 있는지, 정상적으로 사용할 수 있는 상태인지 화면에 표시해야 한다.
@@ -14,14 +17,15 @@ Notion OAuth 연결이 완료되면 프론트엔드는 현재 사용자가 Works
 
 ## 결정
 
-`GET /api/notion/connection`은 현재 JWT 인증 사용자의 `NotionConnection`을 DB에서만 조회한다.
+`GET /api/workspaces/{workspaceId}/integrations/notion/connection`은 JWT 사용자가 참여한 SSAGY
+워크스페이스의 공유 `NotionConnection`을 DB에서만 조회한다.
 
-1. 사용자 ID는 요청 body, query parameter 또는 임의 Header가 아니라 기존 JWT Principal에서만 가져온다.
-2. `NotionConnectionRepository.findByServiceUserId`로 사용자 소유 연결을 조회한다.
+1. 사용자 ID는 기존 JWT Principal에서만 가져오고 path의 workspaceId에 대한 MEMBER 이상 권한을 확인한다.
+2. `NotionConnectionRepository.findByServiceWorkspaceId`로 워크스페이스 공유 연결을 조회한다.
 3. 연결이 없으면 `404` 대신 `200 OK`와 `connected=false`를 반환한다.
 4. 연결이 있으면 `connected=true`와 상태, Workspace 공개 정보, 연결·수정 시각만 반환한다.
 5. 조회 과정에서는 실제 Notion API를 호출하거나 token을 갱신하지 않는다.
-6. provider 통신 가능 여부는 기존 `/api/notion/connection/diagnosis`에서 별도로 진단한다.
+6. provider 통신 가능 여부는 같은 워크스페이스 경로의 `/diagnosis`에서 별도로 진단한다.
 
 응답에서 공개하는 값은 다음으로 제한한다.
 
@@ -64,28 +68,28 @@ REST 자원 부재로 해석할 수 있지만, 이 서비스에서 미연결은 
 ## 구현 구조
 
 - `NotionConnectionController`
-  - JWT Principal에서 사용자 ID를 받고 공통 `ApiResponse`로 반환한다.
+  - JWT Principal과 workspaceId로 멤버십을 확인하고 공통 `ApiResponse`로 반환한다.
   - DB 조회 endpoint와 실제 Notion 진단 endpoint의 HTTP 경계를 담당한다.
 - `NotionConnectionQueryService`
-  - 읽기 전용 트랜잭션에서 현재 사용자의 연결을 조회한다.
-  - 유효하지 않은 사용자 ID는 Repository 호출 전에 거부한다.
+  - 읽기 전용 트랜잭션에서 현재 SSAGY 워크스페이스의 연결을 조회한다.
+  - 유효하지 않은 워크스페이스 ID는 Repository 호출 전에 거부한다.
 - `NotionConnectionInfo`
   - 연결 유무와 공개 가능한 연결 정보를 나타내는 애플리케이션 내부 결과다.
 - `NotionConnectionResponse`
   - 외부 JSON에 공개할 필드를 명시적으로 고정한다.
 - `NotionConnectionRepository`
-  - 기존 `findByServiceUserId`를 재사용하며 별도 조회 쿼리나 DB 스키마를 추가하지 않는다.
+  - `findByServiceWorkspaceId`로 워크스페이스 소유 연결을 조회한다.
 
 ## 보안 규칙
 
-- 조회 대상 사용자는 반드시 JWT Principal로 결정한다.
+- 조회 권한은 반드시 JWT Principal의 워크스페이스 멤버십으로 결정한다.
 - 다음 값은 응답 DTO에 포함하지 않는다.
   - access token과 refresh token
   - access token과 refresh token의 암호문
   - bot ID
   - Notion owner ID
 - 연결 정보 조회를 이유로 token을 복호화하지 않는다.
-- 다른 사용자의 ID를 query parameter나 `X-User-Id` Header로 전달해도 사용하지 않는다.
+- MEMBER가 아닌 사용자는 다른 workspaceId를 path로 전달해도 조회할 수 없다.
 
 ## 결과
 
@@ -113,6 +117,5 @@ REST 자원 부재로 해석할 수 있지만, 이 서비스에서 미연결은 
 
 ## 후속 작업
 
-- S15P11A502-77에서 인증 사용자 소유의 Notion 연결 해제를 구현한다.
 - 연결 해제 후 이 API가 `connected=false`를 반환하는 통합 흐름을 검증한다.
 - 필요하면 프론트엔드에서 연결 정보 조회와 실제 연결 진단의 호출 시점을 분리한다.

@@ -46,14 +46,15 @@ public final class NotionOAuthAttemptFactory {
      * 2. 주입된 generator에서 새 state를 받는다.
      * 3. Clock의 현재 시각에 TTL을 더해 만료 시각을 정한다.
      */
-    public NotionOAuthAttempt create(long serviceUserId, String returnPath) {
+    public NotionOAuthAttempt create(long userId, long workspaceId, String returnPath) {
         if (!allowedReturnPaths.contains(returnPath)) {
             throw new InvalidNotionOAuthReturnPathException();
         }
         Instant createdAt = clock.instant();
         return new NotionOAuthAttempt(
                 stateGenerator.generate(),
-                serviceUserId,
+                userId,
+                workspaceId,
                 returnPath,
                 createdAt,
                 createdAt.plus(attemptTtl)

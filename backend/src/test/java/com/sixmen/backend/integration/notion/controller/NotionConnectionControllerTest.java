@@ -23,6 +23,10 @@ import com.sixmen.backend.integration.notion.service.NotionConnectionInfo;
 import com.sixmen.backend.integration.notion.service.NotionConnectionQueryService;
 import com.sixmen.backend.user.domain.User;
 import com.sixmen.backend.user.repository.UserRepository;
+import com.sixmen.backend.workspace.domain.Workspace;
+import com.sixmen.backend.workspace.domain.WorkspaceMember;
+import com.sixmen.backend.workspace.repository.WorkspaceMemberRepository;
+import com.sixmen.backend.workspace.repository.WorkspaceRepository;
 import java.time.Instant;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -55,17 +59,17 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class NotionConnectionControllerTest {
 
-    private static final String DIAGNOSIS_PATH = "/api/notion/connection/diagnosis";
-    private static final String CONNECTION_PATH = "/api/notion/connection";
-
     @Autowired private MockMvc mockMvc;
     @Autowired private UserRepository userRepository;
+    @Autowired private WorkspaceRepository workspaceRepository;
+    @Autowired private WorkspaceMemberRepository workspaceMemberRepository;
     @Autowired private JwtTokenProvider jwtTokenProvider;
     @MockitoBean private NotionApiService notionApiService;
     @MockitoBean private NotionConnectionDisconnectService disconnectService;
     @MockitoBean private NotionConnectionQueryService notionConnectionQueryService;
 
     private Long authenticatedUserId;
+    private Long workspaceId;
     private String accessToken;
 
     /** 운영과 같은 JWT 필터 경로를 사용하도록 DB 사용자의 access token을 매 테스트마다 발급한다. */
@@ -77,13 +81,16 @@ class NotionConnectionControllerTest {
         ));
         authenticatedUserId = user.getId();
         accessToken = jwtTokenProvider.generateAccessToken(user);
+        Workspace workspace = workspaceRepository.save(Workspace.create("A502"));
+        workspaceId = workspace.getId();
+        workspaceMemberRepository.save(WorkspaceMember.owner(workspace, user));
     }
 
     /** 미인증 요청은 Controller 도달 전에 401로 거부하고 연결 조회 Service를 호출하지 않아야 한다. */
     @Test
     @DisplayName("미인증 사용자는 Notion 연결 진단 API를 호출할 수 없다")
     void diagnosisWithoutJwtReturnsUnauthorized() throws Exception {
-        mockMvc.perform(get(DIAGNOSIS_PATH))
+        mockMvc.perform(get(diagnosisPath()))
                 .andExpect(status().isUnauthorized());
 
         verify(notionApiService, never()).retrieveCurrentBot(anyLong());
@@ -91,7 +98,7 @@ class NotionConnectionControllerTest {
 
     @Test
     void connectionWithoutJwtReturnsUnauthorized() throws Exception {
-        mockMvc.perform(get(CONNECTION_PATH))
+        mockMvc.perform(get(connectionPath()))
                 .andExpect(status().isUnauthorized());
 
         verify(notionConnectionQueryService, never()).getConnection(anyLong());
@@ -99,10 +106,10 @@ class NotionConnectionControllerTest {
 
     @Test
     void connectionWithoutSavedConnectionReturnsDisconnectedResponse() throws Exception {
-        when(notionConnectionQueryService.getConnection(authenticatedUserId))
+        when(notionConnectionQueryService.getConnection(workspaceId))
                 .thenReturn(NotionConnectionInfo.notConnected());
 
-        mockMvc.perform(get(CONNECTION_PATH)
+        mockMvc.perform(get(connectionPath())
                         .header(HttpHeaders.AUTHORIZATION, bearer(accessToken)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
@@ -115,15 +122,35 @@ class NotionConnectionControllerTest {
                 .andExpect(jsonPath("$.data.connectedAt").doesNotExist())
                 .andExpect(jsonPath("$.data.updatedAt").doesNotExist());
 
-        verify(notionConnectionQueryService).getConnection(authenticatedUserId);
+        verify(notionConnectionQueryService).getConnection(workspaceId);
+    }
+
+    @Test
+    void memberCanReadWorkspaceNotionConnection() throws Exception {
+        User memberUser = userRepository.save(User.create(
+                "notion-reader",
+                "notion-reader@example.com"
+        ));
+        Workspace workspace = workspaceRepository.findById(workspaceId).orElseThrow();
+        workspaceMemberRepository.save(WorkspaceMember.member(workspace, memberUser));
+        String memberToken = jwtTokenProvider.generateAccessToken(memberUser);
+        when(notionConnectionQueryService.getConnection(workspaceId))
+                .thenReturn(NotionConnectionInfo.notConnected());
+
+        mockMvc.perform(get(connectionPath())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(memberToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.connected").value(false));
+
+        verify(notionConnectionQueryService).getConnection(workspaceId);
     }
 
     @Test
     void connectionWithActiveConnectionReturnsSafeResponse() throws Exception {
-        when(notionConnectionQueryService.getConnection(authenticatedUserId))
+        when(notionConnectionQueryService.getConnection(workspaceId))
                 .thenReturn(connectionInfo(NotionConnectionStatus.ACTIVE));
 
-        MvcResult result = mockMvc.perform(get(CONNECTION_PATH)
+        MvcResult result = mockMvc.perform(get(connectionPath())
                         .header(HttpHeaders.AUTHORIZATION, bearer(accessToken)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.connected").value(true))
@@ -135,7 +162,7 @@ class NotionConnectionControllerTest {
                 .andExpect(jsonPath("$.data.updatedAt").value("2026-07-24T11:00:00Z"))
                 .andReturn();
 
-        verify(notionConnectionQueryService).getConnection(authenticatedUserId);
+        verify(notionConnectionQueryService).getConnection(workspaceId);
         assertThat(result.getResponse().getContentAsString())
                 .doesNotContain("accessToken")
                 .doesNotContain("refreshToken")
@@ -146,10 +173,10 @@ class NotionConnectionControllerTest {
 
     @Test
     void connectionWithReauthenticationRequiredConnectionReturnsStatus() throws Exception {
-        when(notionConnectionQueryService.getConnection(authenticatedUserId))
+        when(notionConnectionQueryService.getConnection(workspaceId))
                 .thenReturn(connectionInfo(NotionConnectionStatus.REAUTH_REQUIRED));
 
-        mockMvc.perform(get(CONNECTION_PATH)
+        mockMvc.perform(get(connectionPath())
                         .header(HttpHeaders.AUTHORIZATION, bearer(accessToken)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.connected").value(true))
@@ -158,16 +185,16 @@ class NotionConnectionControllerTest {
 
     @Test
     void connectionUsesJwtPrincipalInsteadOfUntrustedUserIdInputs() throws Exception {
-        when(notionConnectionQueryService.getConnection(authenticatedUserId))
+        when(notionConnectionQueryService.getConnection(workspaceId))
                 .thenReturn(NotionConnectionInfo.notConnected());
 
-        mockMvc.perform(get(CONNECTION_PATH)
+        mockMvc.perform(get(connectionPath())
                         .header(HttpHeaders.AUTHORIZATION, bearer(accessToken))
                         .header("X-User-Id", "999999")
                         .queryParam("userId", "999999"))
                 .andExpect(status().isOk());
 
-        verify(notionConnectionQueryService).getConnection(authenticatedUserId);
+        verify(notionConnectionQueryService).getConnection(workspaceId);
         verify(notionConnectionQueryService, never()).getConnection(999999L);
     }
 
@@ -175,9 +202,9 @@ class NotionConnectionControllerTest {
     @Test
     @DisplayName("인증 사용자는 안전한 Notion bot과 workspace 진단 정보를 조회한다")
     void diagnosisWithJwtReturnsSafeApiResponse() throws Exception {
-        when(notionApiService.retrieveCurrentBot(authenticatedUserId)).thenReturn(botUser());
+        when(notionApiService.retrieveCurrentBot(workspaceId)).thenReturn(botUser());
 
-        MvcResult result = mockMvc.perform(get(DIAGNOSIS_PATH)
+        MvcResult result = mockMvc.perform(get(diagnosisPath())
                         .header(HttpHeaders.AUTHORIZATION, bearer(accessToken)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
@@ -190,7 +217,7 @@ class NotionConnectionControllerTest {
                 .andExpect(jsonPath("$.data.workspaceName").value("워크스페이스"))
                 .andReturn();
 
-        verify(notionApiService).retrieveCurrentBot(authenticatedUserId);
+        verify(notionApiService).retrieveCurrentBot(workspaceId);
         assertThat(result.getResponse().getContentAsString())
                 .doesNotContain("accessToken")
                 .doesNotContain("refreshToken")
@@ -203,15 +230,15 @@ class NotionConnectionControllerTest {
     @Test
     @DisplayName("임의 userId 입력 대신 JWT 사용자 ID로 Notion 연결을 진단한다")
     void diagnosisIgnoresUntrustedUserIdInputs() throws Exception {
-        when(notionApiService.retrieveCurrentBot(authenticatedUserId)).thenReturn(botUser());
+        when(notionApiService.retrieveCurrentBot(workspaceId)).thenReturn(botUser());
 
-        mockMvc.perform(get(DIAGNOSIS_PATH)
+        mockMvc.perform(get(diagnosisPath())
                         .header(HttpHeaders.AUTHORIZATION, bearer(accessToken))
                         .header("X-User-Id", "999999")
                         .queryParam("userId", "999999"))
                 .andExpect(status().isOk());
 
-        verify(notionApiService).retrieveCurrentBot(authenticatedUserId);
+        verify(notionApiService).retrieveCurrentBot(workspaceId);
         verify(notionApiService, never()).retrieveCurrentBot(999999L);
     }
 
@@ -221,10 +248,27 @@ class NotionConnectionControllerTest {
     @Test
     @DisplayName("미인증 사용자는 Notion 연결 해제 API를 요청할 수 없다")
     void disconnectWithoutJwtReturnsUnauthorized() throws Exception {
-        mockMvc.perform(delete(CONNECTION_PATH))
+        mockMvc.perform(delete(connectionPath()))
                 .andExpect(status().isUnauthorized());
 
         verify(disconnectService, never()).disconnect(anyLong());
+    }
+
+    @Test
+    void memberCannotDisconnectWorkspaceNotionConnection() throws Exception {
+        User memberUser = userRepository.save(User.create(
+                "notion-member",
+                "notion-member@example.com"
+        ));
+        Workspace workspace = workspaceRepository.findById(workspaceId).orElseThrow();
+        workspaceMemberRepository.save(WorkspaceMember.member(workspace, memberUser));
+        String memberToken = jwtTokenProvider.generateAccessToken(memberUser);
+
+        mockMvc.perform(delete(connectionPath())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(memberToken)))
+                .andExpect(status().isForbidden());
+
+        verify(disconnectService, never()).disconnect(workspaceId);
     }
 
     /**
@@ -233,15 +277,15 @@ class NotionConnectionControllerTest {
     @Test
     @DisplayName("인증 사용자의 Notion 연결 해제는 본문 없는 204를 반환한다")
     void disconnectWithJwtReturnsNoContent() throws Exception {
-        when(disconnectService.disconnect(authenticatedUserId))
+        when(disconnectService.disconnect(workspaceId))
                 .thenReturn(NotionConnectionDisconnectOutcome.DISCONNECTED);
 
-        MvcResult result = mockMvc.perform(delete(CONNECTION_PATH)
+        MvcResult result = mockMvc.perform(delete(connectionPath())
                         .header(HttpHeaders.AUTHORIZATION, bearer(accessToken)))
                 .andExpect(status().isNoContent())
                 .andReturn();
 
-        verify(disconnectService).disconnect(authenticatedUserId);
+        verify(disconnectService).disconnect(workspaceId);
         assertThat(result.getResponse().getContentAsString()).isEmpty();
     }
 
@@ -251,15 +295,15 @@ class NotionConnectionControllerTest {
     @Test
     @DisplayName("없는 Notion 연결을 해제해도 본문 없는 204를 반환한다")
     void disconnectWithoutConnectionReturnsNoContent() throws Exception {
-        when(disconnectService.disconnect(authenticatedUserId))
+        when(disconnectService.disconnect(workspaceId))
                 .thenReturn(NotionConnectionDisconnectOutcome.ALREADY_DISCONNECTED);
 
-        MvcResult result = mockMvc.perform(delete(CONNECTION_PATH)
+        MvcResult result = mockMvc.perform(delete(connectionPath())
                         .header(HttpHeaders.AUTHORIZATION, bearer(accessToken)))
                 .andExpect(status().isNoContent())
                 .andReturn();
 
-        verify(disconnectService).disconnect(authenticatedUserId);
+        verify(disconnectService).disconnect(workspaceId);
         assertThat(result.getResponse().getContentAsString()).isEmpty();
     }
 
@@ -269,10 +313,10 @@ class NotionConnectionControllerTest {
     @Test
     @DisplayName("외부 userId 입력은 무시하고 JWT 사용자 ID로 Notion 연결을 해제한다")
     void disconnectIgnoresUntrustedUserIdInputs() throws Exception {
-        when(disconnectService.disconnect(authenticatedUserId))
+        when(disconnectService.disconnect(workspaceId))
                 .thenReturn(NotionConnectionDisconnectOutcome.DISCONNECTED);
 
-        mockMvc.perform(delete(CONNECTION_PATH)
+        mockMvc.perform(delete(connectionPath())
                         .header(HttpHeaders.AUTHORIZATION, bearer(accessToken))
                         .header("X-User-Id", "999999")
                         .queryParam("userId", "999999")
@@ -280,7 +324,7 @@ class NotionConnectionControllerTest {
                         .content("{\"userId\":999999}"))
                 .andExpect(status().isNoContent());
 
-        verify(disconnectService).disconnect(authenticatedUserId);
+        verify(disconnectService).disconnect(workspaceId);
         verify(disconnectService, never()).disconnect(999999L);
     }
 
@@ -295,10 +339,10 @@ class NotionConnectionControllerTest {
             int expectedStatus,
             String expectedMessage
     ) throws Exception {
-        when(disconnectService.disconnect(authenticatedUserId))
+        when(disconnectService.disconnect(workspaceId))
                 .thenThrow(new NotionTokenRevokeException(failure));
 
-        MvcResult result = mockMvc.perform(delete(CONNECTION_PATH)
+        MvcResult result = mockMvc.perform(delete(connectionPath())
                         .header(HttpHeaders.AUTHORIZATION, bearer(accessToken)))
                 .andExpect(status().is(expectedStatus))
                 .andExpect(jsonPath("$.success").value(false))
@@ -339,10 +383,10 @@ class NotionConnectionControllerTest {
      */
     @Test
     void disconnectMapsCipherFailureToSafeInternalServerError() throws Exception {
-        when(disconnectService.disconnect(authenticatedUserId))
+        when(disconnectService.disconnect(workspaceId))
                 .thenThrow(new NotionConnectionDisconnectException());
 
-        MvcResult result = mockMvc.perform(delete(CONNECTION_PATH)
+        MvcResult result = mockMvc.perform(delete(connectionPath())
                         .header(HttpHeaders.AUTHORIZATION, bearer(accessToken)))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.success").value(false))
@@ -381,6 +425,14 @@ class NotionConnectionControllerTest {
 
     private String bearer(String token) {
         return "Bearer " + token;
+    }
+
+    private String connectionPath() {
+        return "/api/workspaces/" + workspaceId + "/integrations/notion/connection";
+    }
+
+    private String diagnosisPath() {
+        return connectionPath() + "/diagnosis";
     }
 
     private NotionConnectionInfo connectionInfo(NotionConnectionStatus status) {
