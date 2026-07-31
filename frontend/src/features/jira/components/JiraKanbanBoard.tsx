@@ -1,16 +1,18 @@
 "use client";
 
+import { useState } from "react";
+import { createPortal } from "react-dom";
 import {
   DndContext,
-  KeyboardSensor,
+  DragOverlay,
   PointerSensor,
   useDraggable,
   useDroppable,
   useSensor,
   useSensors,
   type DragEndEvent,
+  type DragStartEvent,
 } from "@dnd-kit/core";
-import { CSS } from "@dnd-kit/utilities";
 import type { JiraAvailability } from "@/features/jira/api/jira-api";
 
 export type JiraKanbanStatus = "todo" | "inProgress" | "done";
@@ -88,12 +90,19 @@ export function JiraKanbanBoard({
   onIssueSelect,
   onIssueMove,
 }: JiraKanbanBoardProps) {
+  const [activeIssue, setActiveIssue] = useState<JiraKanbanIssue | null>(null);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
-    useSensor(KeyboardSensor),
   );
 
+  function handleDragStart(event: DragStartEvent) {
+    setActiveIssue(
+      (event.active.data.current?.issue as JiraKanbanIssue | undefined) ?? null,
+    );
+  }
+
   function handleDragEnd(event: DragEndEvent) {
+    setActiveIssue(null);
     const issue = event.active.data.current?.issue as
       | JiraKanbanIssue
       | undefined;
@@ -105,7 +114,12 @@ export function JiraKanbanBoard({
   }
 
   return (
-    <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+    <DndContext
+      sensors={sensors}
+      onDragStart={handleDragStart}
+      onDragCancel={() => setActiveIssue(null)}
+      onDragEnd={handleDragEnd}
+    >
       <section
         aria-labelledby="jira-kanban-title"
         className={`flex min-h-0 flex-col overflow-hidden ${className}`}
@@ -134,6 +148,16 @@ export function JiraKanbanBoard({
           ))}
         </div>
       </section>
+      {activeIssue && typeof document !== "undefined"
+        ? createPortal(
+            <DragOverlay className="pointer-events-none z-[100]">
+              <div className="w-full border-2 border-line bg-surface p-1.5 shadow-[4px_4px_0_var(--theme-line)]">
+                <IssueCardContent issue={activeIssue} />
+              </div>
+            </DragOverlay>,
+            document.body,
+          )
+        : null}
     </DndContext>
   );
 }
@@ -210,44 +234,85 @@ function DraggableIssueCard({
   selected: boolean;
   onSelect?: (issueId: string) => void;
 }) {
-  const { attributes, listeners, setNodeRef, transform, isDragging } =
-    useDraggable({
-      id: issue.id,
-      data: { issue },
-      disabled,
-    });
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: issue.id,
+    data: { issue },
+    disabled,
+  });
 
   return (
     <li
       ref={setNodeRef}
-      style={{ transform: CSS.Translate.toString(transform) }}
-      className={`border-2 border-line p-1.5 shadow-[2px_2px_0_var(--theme-line)] ${
+      className={`relative border-2 border-line p-1.5 shadow-[2px_2px_0_var(--theme-line)] ${
         selected ? "bg-highlight" : "bg-surface"
-      } ${isDragging ? "z-20 opacity-60" : ""}`}
+      } ${isDragging ? "opacity-30" : ""}`}
     >
       <button
         type="button"
-        onClick={() => onSelect?.(issue.id)}
-        disabled={disabled}
-        className="w-full cursor-grab text-left disabled:cursor-wait"
         {...listeners}
         {...attributes}
-      >
-        <span className="flex items-center justify-between gap-2">
+        aria-label={`${issue.id} ${issue.title} 선택 및 드래그`}
+        onClick={(event) => {
+          if (!onSelect) return;
+          event.stopPropagation();
+          onSelect(issue.id);
+        }}
+        onKeyDown={(event) => {
+          if (onSelect) event.stopPropagation();
+        }}
+        disabled={disabled}
+        className="absolute inset-0 z-0 cursor-grab disabled:cursor-wait"
+      />
+      <div className="pointer-events-none relative z-[1]">
+        <IssueCardContent
+          issue={issue}
+          onCopyIssueKey={() => {
+            void navigator.clipboard.writeText(issue.id).catch(() => undefined);
+          }}
+        />
+      </div>
+    </li>
+  );
+}
+
+function IssueCardContent({
+  issue,
+  onCopyIssueKey,
+}: {
+  issue: JiraKanbanIssue;
+  onCopyIssueKey?: () => void;
+}) {
+  return (
+    <>
+      <span className="flex items-center justify-between gap-2">
+        {onCopyIssueKey ? (
+          <button
+            type="button"
+            aria-label={`${issue.id} 이슈 키 복사`}
+            title="이슈 키 복사"
+            onClick={(event) => {
+              event.stopPropagation();
+              onCopyIssueKey();
+            }}
+            className="pointer-events-auto bg-[#0052cc] px-1 py-0.5 font-mono text-[9px] font-black text-white hover:bg-[#0747a6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            {issue.id}
+          </button>
+        ) : (
           <span className="bg-[#0052cc] px-1 py-0.5 font-mono text-[9px] font-black text-white">
             {issue.id}
           </span>
-          <PriorityBadge priority={issue.priority} />
-        </span>
-        <span className="mt-1 line-clamp-1 block text-[11px] font-black leading-snug">
-          {issue.title}
-        </span>
-        <span className="mt-1 flex items-center justify-between gap-2 text-[9px] text-content-muted">
-          <span>{issue.statusName}</span>
-          <span className="font-black">{issue.availability}</span>
-        </span>
-      </button>
-    </li>
+        )}
+        <PriorityBadge priority={issue.priority} />
+      </span>
+      <span className="mt-1 line-clamp-1 block text-[11px] font-black leading-snug">
+        {issue.title}
+      </span>
+      <span className="mt-1 flex items-center justify-between gap-2 text-[9px] text-content-muted">
+        <span>{issue.statusName}</span>
+        <span className="font-black">{issue.availability}</span>
+      </span>
+    </>
   );
 }
 

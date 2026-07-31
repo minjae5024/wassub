@@ -3,10 +3,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   jiraDashboardRepository,
+  type JiraBoardResponse,
   type JiraStatusCategory,
 } from "@/features/jira/api/jira-api";
 import {
+  getCachedJiraBoards,
+  setCachedJiraBoards,
+} from "@/features/jira/config/jira-board-cache";
+import {
+  clearSelectedJiraBoardId,
   getSelectedJiraBoardId,
+  JIRA_BOARD_SELECTION_CHANGED_EVENT,
   setSelectedJiraBoardId,
 } from "@/features/jira/config/jira-board-selection";
 import {
@@ -21,13 +28,34 @@ const POLLING_INTERVAL_MS = 30_000;
 export type JiraDashboardState =
   | { status: "loading" }
   | { status: "disconnected" }
+  | { status: "boardRequired" }
   | { status: "empty" }
   | { status: "ready"; data: JiraDashboardViewModel }
   | { status: "error"; message: string };
 
+export type JiraBoardDialogState = {
+  open: boolean;
+  boards: JiraBoardResponse[];
+  isLoading: boolean;
+  isRefreshing: boolean;
+  selectingBoardId: number | null;
+  staleWarning: string | null;
+  message: string | null;
+};
+
 export type JiraTransitionResult =
   | { ok: true }
   | { ok: false; message: string };
+
+const CLOSED_BOARD_DIALOG: JiraBoardDialogState = {
+  open: false,
+  boards: [],
+  isLoading: false,
+  isRefreshing: false,
+  selectingBoardId: null,
+  staleWarning: null,
+  message: null,
+};
 
 function getLoadErrorMessage(error: unknown) {
   if (!(error instanceof ApiRequestError)) {
@@ -40,6 +68,13 @@ function getLoadErrorMessage(error: unknown) {
     return "Jira 서버에 연결하지 못했습니다. 잠시 후 다시 시도해주세요.";
   }
   return error.message;
+}
+
+function getDueIssuesErrorMessage(error: unknown) {
+  if (error instanceof ApiRequestError && error.status === 429) {
+    return "Jira 요청이 많아 마감 이슈를 갱신하지 못했습니다.";
+  }
+  return "마감 이슈를 불러오지 못했습니다. 칸반 정보는 계속 확인할 수 있습니다.";
 }
 
 function getTransitionErrorMessage(error: unknown) {
@@ -67,53 +102,198 @@ function getTransitionErrorMessage(error: unknown) {
   return error.message;
 }
 
+function isBoardAccessError(error: unknown) {
+  return (
+    error instanceof ApiRequestError &&
+    (error.status === 403 || error.status === 404)
+  );
+}
+
 async function loadBoard(boardId: number, signal?: AbortSignal) {
-  const [myWork, dueIssues] = await Promise.all([
-    jiraDashboardRepository.getMyWork(boardId, signal),
-    jiraDashboardRepository.getDueIssues(boardId, signal),
-  ]);
-  return mapJiraDashboard(boardId, myWork, dueIssues);
+  const myWork = await jiraDashboardRepository.getMyWork(boardId, signal);
+  try {
+    const dueIssues = await jiraDashboardRepository.getDueIssues(boardId, signal);
+    return mapJiraDashboard(boardId, myWork, dueIssues);
+  } catch (error) {
+    if (isBoardAccessError(error)) throw error;
+    return mapJiraDashboard(
+      boardId,
+      myWork,
+      [],
+      getDueIssuesErrorMessage(error),
+    );
+  }
 }
 
 export function useJiraDashboard() {
   const [state, setState] = useState<JiraDashboardState>({
     status: "loading",
   });
+  const [boardDialog, setBoardDialog] =
+    useState<JiraBoardDialogState>(CLOSED_BOARD_DIALOG);
   const [transitioningIssueKey, setTransitioningIssueKey] = useState<
     string | null
   >(null);
+  const stateRef = useRef(state);
+  stateRef.current = state;
   const requestInFlight = useRef(false);
   const transitionInFlight = useRef(false);
   const boardIdRef = useRef<number | null>(null);
 
-  const refresh = useCallback(async (signal?: AbortSignal) => {
-    const boardId = boardIdRef.current;
-    if (
-      boardId === null ||
-      requestInFlight.current ||
-      transitionInFlight.current
-    ) {
-      return;
-    }
-    requestInFlight.current = true;
-    try {
-      const data = await loadBoard(boardId, signal);
-      setState({ status: "ready", data });
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return;
-      if (error instanceof ApiRequestError && error.status === 404) {
-        const connection =
-          await jiraDashboardRepository.getConnection(signal).catch(() => null);
-        if (connection && !connection.connected) {
-          setState({ status: "disconnected" });
+  const selectBoard = useCallback(
+    async (boardId: number, signal?: AbortSignal) => {
+      setBoardDialog((current) => ({
+        ...current,
+        selectingBoardId: boardId,
+        message: null,
+      }));
+      try {
+        const data = await loadBoard(boardId, signal);
+        boardIdRef.current = boardId;
+        setState({ status: "ready", data });
+        setSelectedJiraBoardId(boardId);
+        setBoardDialog(CLOSED_BOARD_DIALOG);
+        return true;
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return false;
+        }
+        setBoardDialog((current) => ({
+          ...current,
+          selectingBoardId: null,
+          message: isBoardAccessError(error)
+            ? "선택한 보드에 접근할 수 없습니다. 다른 보드를 선택해주세요."
+            : getLoadErrorMessage(error),
+        }));
+        return false;
+      }
+    },
+    [],
+  );
+
+  const refreshBoardList = useCallback(
+    async (autoSelectSingle: boolean, signal?: AbortSignal) => {
+      const cachedBoards = getCachedJiraBoards();
+      setBoardDialog({
+        open: true,
+        boards: cachedBoards ?? [],
+        isLoading: cachedBoards === null,
+        isRefreshing: cachedBoards !== null,
+        selectingBoardId: null,
+        staleWarning: null,
+        message: null,
+      });
+
+      try {
+        const boards = await jiraDashboardRepository.getBoards(signal);
+        setCachedJiraBoards(boards);
+        if (boards.length === 0) {
+          if (stateRef.current.status !== "ready") setState({ status: "empty" });
+          setBoardDialog({
+            open: true,
+            boards: [],
+            isLoading: false,
+            isRefreshing: false,
+            selectingBoardId: null,
+            staleWarning: null,
+            message: "접근 가능한 Jira 보드가 없습니다.",
+          });
           return;
         }
+        if (autoSelectSingle && boards.length === 1) {
+          setBoardDialog((current) => ({
+            ...current,
+            boards,
+            isLoading: false,
+            isRefreshing: false,
+          }));
+          await selectBoard(boards[0].boardId, signal);
+          return;
+        }
+        setBoardDialog({
+          open: true,
+          boards,
+          isLoading: false,
+          isRefreshing: false,
+          selectingBoardId: null,
+          staleWarning: null,
+          message: null,
+        });
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        if (cachedBoards) {
+          setBoardDialog({
+            open: true,
+            boards: cachedBoards,
+            isLoading: false,
+            isRefreshing: false,
+            selectingBoardId: null,
+            staleWarning:
+              "보드 목록을 새로고침하지 못했습니다. 표시된 목록이 최신이 아닐 수 있습니다.",
+            message: null,
+          });
+          return;
+        }
+        setBoardDialog({
+          open: true,
+          boards: [],
+          isLoading: false,
+          isRefreshing: false,
+          selectingBoardId: null,
+          staleWarning: null,
+          message: getLoadErrorMessage(error),
+        });
       }
-      setState({ status: "error", message: getLoadErrorMessage(error) });
-    } finally {
-      requestInFlight.current = false;
-    }
-  }, []);
+    },
+    [selectBoard],
+  );
+
+  const recoverBoardSelection = useCallback(
+    async (signal?: AbortSignal) => {
+      const connection = await jiraDashboardRepository
+        .getConnection(signal)
+        .catch(() => null);
+      if (connection && !connection.connected) {
+        clearSelectedJiraBoardId();
+        boardIdRef.current = null;
+        setBoardDialog(CLOSED_BOARD_DIALOG);
+        setState({ status: "disconnected" });
+        return;
+      }
+      clearSelectedJiraBoardId();
+      boardIdRef.current = null;
+      await refreshBoardList(true, signal);
+    },
+    [refreshBoardList],
+  );
+
+  const refresh = useCallback(
+    async (signal?: AbortSignal) => {
+      const boardId = boardIdRef.current;
+      if (
+        boardId === null ||
+        requestInFlight.current ||
+        transitionInFlight.current
+      ) {
+        return;
+      }
+      requestInFlight.current = true;
+      try {
+        const data = await loadBoard(boardId, signal);
+        setState({ status: "ready", data });
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        if (isBoardAccessError(error)) {
+          await recoverBoardSelection(signal);
+          return;
+        }
+        setState({ status: "error", message: getLoadErrorMessage(error) });
+      } finally {
+        requestInFlight.current = false;
+      }
+    },
+    [recoverBoardSelection],
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -128,47 +308,62 @@ export function useJiraDashboard() {
           return;
         }
 
-        const boards = await jiraDashboardRepository.getBoards(controller.signal);
-        if (boards.length === 0) {
-          setState({ status: "empty" });
+        const savedBoardId = getSelectedJiraBoardId();
+        if (savedBoardId === null) {
+          setState({ status: "boardRequired" });
+          await refreshBoardList(true, controller.signal);
           return;
         }
 
-        const savedBoardId = getSelectedJiraBoardId();
-        const boardId = boards.some((board) => board.boardId === savedBoardId)
-          ? savedBoardId!
-          : boards[0].boardId;
-        if (boardId !== savedBoardId) setSelectedJiraBoardId(boardId);
-        boardIdRef.current = boardId;
-        const data = await loadBoard(boardId, controller.signal);
-        setState({ status: "ready", data });
-      } catch (error) {
-        if (error instanceof DOMException && error.name === "AbortError") return;
-        if (error instanceof ApiRequestError && error.status === 404) {
-          const connection = await jiraDashboardRepository
-            .getConnection(controller.signal)
-            .catch(() => null);
-          if (connection && !connection.connected) {
-            setState({ status: "disconnected" });
+        boardIdRef.current = savedBoardId;
+        try {
+          const data = await loadBoard(savedBoardId, controller.signal);
+          setState({ status: "ready", data });
+        } catch (error) {
+          if (isBoardAccessError(error)) {
+            await recoverBoardSelection(controller.signal);
             return;
           }
+          throw error;
         }
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;
         setState({ status: "error", message: getLoadErrorMessage(error) });
       } finally {
         requestInFlight.current = false;
       }
     }
 
+    function handleBoardSelectionChanged(event: Event) {
+      const boardId = (event as CustomEvent<number | null>).detail;
+      if (
+        boardId === null ||
+        boardId === boardIdRef.current ||
+        transitionInFlight.current
+      ) {
+        return;
+      }
+      void selectBoard(boardId);
+    }
+
     void initialize();
+    window.addEventListener(
+      JIRA_BOARD_SELECTION_CHANGED_EVENT,
+      handleBoardSelectionChanged,
+    );
     const intervalId = window.setInterval(
       () => void refresh(controller.signal),
       POLLING_INTERVAL_MS,
     );
     return () => {
       controller.abort();
+      window.removeEventListener(
+        JIRA_BOARD_SELECTION_CHANGED_EVENT,
+        handleBoardSelectionChanged,
+      );
       window.clearInterval(intervalId);
     };
-  }, [refresh]);
+  }, [recoverBoardSelection, refresh, refreshBoardList, selectBoard]);
 
   const transitionIssue = useCallback(
     async (
@@ -230,17 +425,10 @@ export function useJiraDashboard() {
         setState({ status: "ready", data });
         return { ok: true };
       } catch (error) {
-        if (error instanceof ApiRequestError && error.status === 404) {
-          const connection = await jiraDashboardRepository
-            .getConnection()
-            .catch(() => null);
-          setState(
-            connection && !connection.connected
-              ? { status: "disconnected" }
-              : { status: "ready", data: previousData },
-          );
-        } else {
-          setState({ status: "ready", data: previousData });
+        setState({ status: "ready", data: previousData });
+        if (isBoardAccessError(error)) {
+          transitionInFlight.current = false;
+          await recoverBoardSelection();
         }
         return { ok: false, message: getTransitionErrorMessage(error) };
       } finally {
@@ -248,8 +436,24 @@ export function useJiraDashboard() {
         setTransitioningIssueKey(null);
       }
     },
-    [state],
+    [recoverBoardSelection, state],
   );
 
-  return { state, transitioningIssueKey, transitionIssue, refresh };
+  function closeBoardSelection() {
+    setBoardDialog((current) => ({ ...current, open: false }));
+    if (stateRef.current.status !== "ready") {
+      setState({ status: "boardRequired" });
+    }
+  }
+
+  return {
+    state,
+    boardDialog,
+    transitioningIssueKey,
+    transitionIssue,
+    refresh,
+    openBoardSelection: () => void refreshBoardList(true),
+    closeBoardSelection,
+    selectBoard: (boardId: number) => void selectBoard(boardId),
+  };
 }

@@ -8,10 +8,12 @@ export type JiraUpcomingDueIssue = {
 
 type JiraUpcomingDueIssuesProps = {
   issues: JiraUpcomingDueIssue[];
+  errorMessage?: string | null;
 };
 
 export function JiraUpcomingDueIssues({
   issues,
+  errorMessage,
 }: JiraUpcomingDueIssuesProps) {
   const sortedIssues = [...issues]
     .sort((first, second) => first.daysLeft - second.daysLeft)
@@ -34,7 +36,14 @@ export function JiraUpcomingDueIssues({
         </span>
       </div>
 
-      {sortedIssues.length > 0 ? (
+      {errorMessage ? (
+        <p
+          role="alert"
+          className="mt-2 border border-dashed border-danger bg-danger/10 p-3 text-center text-xs font-bold text-danger-content"
+        >
+          {errorMessage}
+        </p>
+      ) : sortedIssues.length > 0 ? (
         <ul className="mt-1.5 grid gap-1 sm:grid-cols-3">
           {sortedIssues.map((issue) => (
             <li
