@@ -144,9 +144,9 @@ function asUrl(value: unknown, field: string) {
 function parseUser(value: unknown): GitLabUser {
   const user = asRecord(value, "GitLab user");
   return {
-    id: asNumber(user.id, "user.id"),
+    id: asNumber(user.userId, "user.userId"),
     username: asString(user.username, "user.username"),
-    displayName: asString(user.displayName, "user.displayName"),
+    displayName: asString(user.name, "user.name"),
     avatarUrl: asNullableString(user.avatarUrl, "user.avatarUrl"),
   };
 }
