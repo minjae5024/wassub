@@ -31,6 +31,8 @@ public final class ToolContextException extends RuntimeException {
     public enum Reason {
         WORKSPACE_NOT_FOUND,
         NOT_MEMBER,
+        /** 워크스페이스 공용 자격증명을 등록·해제하는 조작은 OWNER만 할 수 있다. */
+        NOT_OWNER,
         /** 이 워크스페이스에 해당 도구 연결이 없다. */
         TOOL_NOT_CONNECTED,
         /** 연결에 토큰이 없다 — 팀장이 연동을 마치지 않았다. */

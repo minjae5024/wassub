@@ -60,6 +60,18 @@ public class SecurityConfig {
     private static final String WEBHOOK_RECEIVE_PATH = "/api/jira/webhooks/*";
     private static final String GITLAB_WEBHOOK_RECEIVE_PATH = "/api/gitlab/webhooks";
 
+    /**
+     * Jenkins Notification 플러그인에서 들어오는 빌드 이벤트 수신 경로.
+     *
+     * <p>Jira 웹훅과 동일하게 <b>POST + 경로 토큰</b> 방식이다. 마지막 세그먼트가
+     * webhook_secret이며 {@code JenkinsWebhookService}가 DB 값과 비교한다. Notification
+     * 플러그인이 커스텀 Authorization 헤더를 보낼 수 없어 헤더 검증은 불가능하다(ADR-0009).
+     *
+     * <p>와일드카드가 두 개지만 <b>세그먼트 수가 고정</b>이므로 {@code /connection}이나
+     * {@code /jobs} 등 다른 하위 경로는 함께 열리지 않는다.
+     */
+    private static final String JENKINS_WEBHOOK_PATH = "/api/workspaces/*/jenkins/webhook/*";
+
     private static final String[] PUBLIC_PATHS = {
             "/health",
             "/swagger-ui/**",
@@ -89,6 +101,7 @@ public class SecurityConfig {
                     // 발신자 검증은 URL 경로의 토큰으로 한다(Jira 웹훅에는 서명 헤더가 없다).
                     // ★ 메서드(POST)와 경로 깊이(단일 세그먼트)를 함께 좁힌다 — 위 상수 주석 참고.
                     auth.requestMatchers(HttpMethod.POST, WEBHOOK_RECEIVE_PATH).permitAll();
+                    auth.requestMatchers(HttpMethod.POST, JENKINS_WEBHOOK_PATH).permitAll();
                     auth.requestMatchers(HttpMethod.POST, GITLAB_WEBHOOK_RECEIVE_PATH).permitAll();
                     auth.requestMatchers(HttpMethod.GET, "/api/notion/oauth/callback").permitAll();
                     // AI 서버가 내부 키(X-Internal-Api-Key)로 호출하는 엔드포인트. 같은 경로의

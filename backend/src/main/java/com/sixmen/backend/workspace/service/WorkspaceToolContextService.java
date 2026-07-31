@@ -4,6 +4,7 @@ import com.sixmen.backend.integration.oauth.OAuthTokenCipher;
 import com.sixmen.backend.user.toolaccount.domain.ToolProvider;
 import com.sixmen.backend.user.toolaccount.domain.UserToolAccount;
 import com.sixmen.backend.user.toolaccount.repository.UserToolAccountRepository;
+import com.sixmen.backend.workspace.domain.WorkspaceRole;
 import com.sixmen.backend.workspace.domain.WorkspaceToolConnection;
 import com.sixmen.backend.workspace.exception.ToolContextException;
 import com.sixmen.backend.workspace.exception.ToolContextException.Reason;
@@ -88,6 +89,44 @@ public class WorkspaceToolContextService {
                 accessToken,
                 callerProviderUserId(userId, provider, connection.getInstanceId())
         );
+    }
+
+    /**
+     * 호출자가 워크스페이스 멤버인지만 확인한다.
+     *
+     * <p>{@link #resolve}와 달리 토큰을 해석하지 않는다. Jenkins처럼 자격증명을
+     * {@code workspace_tool_connections}가 아닌 자체 테이블에 두는 도구가 쓴다.
+     *
+     * @throws ToolContextException 워크스페이스가 없거나 멤버가 아닌 경우
+     */
+    public void requireMember(Long userId, Long workspaceId) {
+        if (!workspaceRepository.existsById(workspaceId)) {
+            throw new ToolContextException(Reason.WORKSPACE_NOT_FOUND);
+        }
+        if (!memberRepository.existsByWorkspaceIdAndUserId(workspaceId, userId)) {
+            throw new ToolContextException(Reason.NOT_MEMBER);
+        }
+    }
+
+    /**
+     * 호출자가 워크스페이스 OWNER인지 확인한다.
+     *
+     * <p>Why: 워크스페이스 공용 자격증명을 등록·교체·해제하는 조작은 팀 전체에 영향을 주므로
+     * 멤버 전원이 아니라 OWNER에게만 허용한다. GitLab PAT rotate와 같은 등급으로 본다
+     * ({@code GitLabAccessTokenService}).
+     *
+     * @throws ToolContextException 워크스페이스가 없거나 OWNER가 아닌 경우
+     */
+    public void requireOwner(Long userId, Long workspaceId) {
+        if (!workspaceRepository.existsById(workspaceId)) {
+            throw new ToolContextException(Reason.WORKSPACE_NOT_FOUND);
+        }
+        boolean owner = memberRepository.findByWorkspaceIdAndUserId(workspaceId, userId)
+                .map(member -> member.getRole() == WorkspaceRole.OWNER)
+                .orElse(false);
+        if (!owner) {
+            throw new ToolContextException(Reason.NOT_OWNER);
+        }
     }
 
     /**

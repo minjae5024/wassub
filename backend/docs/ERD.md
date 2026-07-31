@@ -17,6 +17,7 @@ erDiagram
     WORKSPACES ||--o{ WORKSPACE_MEMBERS : "실제 참여자"
     WORKSPACES ||--o{ WORKSPACE_MEMBER_CANDIDATES : "GitLab 발견 후보"
     WORKSPACES ||--|| WORKSPACE_TOOL_CONNECTIONS : "GitLab 프로젝트 연결"
+    WORKSPACES ||--o| JENKINS_CONNECTIONS : "Jenkins CI/CD 연동"
 
     USERS {
         BIGSERIAL id PK "사용자 고유 ID, JWT sub"
@@ -92,6 +93,19 @@ erDiagram
         VARCHAR refresh_token_ciphertext "암호화된 RT (nullable)"
         VARCHAR duplicated_template_id "템플릿 복제 연동 ID (nullable)"
         VARCHAR status "연결 상태 (enum)"
+        TIMESTAMP created_at "생성 시각"
+        TIMESTAMP updated_at "갱신 시각"
+    }
+
+    JENKINS_CONNECTIONS {
+        BIGSERIAL id PK "고유 ID"
+        BIGINT workspace_id UK "워크스페이스 ID (워크스페이스당 1개)"
+        VARCHAR jenkins_url "Jenkins base URL"
+        VARCHAR jenkins_username "API Key 소유자 username"
+        TEXT encrypted_api_key "AES-GCM 암호화된 Jenkins API Key"
+        TEXT webhook_secret "AES-GCM 암호화된 웹훅 검증 토큰 (Jenkins → 우리 서버 호출 시)"
+        VARCHAR jenkins_credential_id "Jenkins에 등록된 Credential ID (nullable)"
+        VARCHAR connection_status "연동 상태 (PENDING_PLUGIN / ACTIVE / FAILED)"
         TIMESTAMP created_at "생성 시각"
         TIMESTAMP updated_at "갱신 시각"
     }
