@@ -1,28 +1,26 @@
+"use client";
+
 import {
   GitLabPipelineStatusBadge,
   type GitLabPipelineStatus,
 } from "@/features/gitlab/components/GitLabPipelineStatusBadge";
+import type { GitLabMergeRequestView } from "@/features/gitlab/model/gitlab-view-model";
 
-export type GitLabMergeRequest = {
-  id: string;
-  title: string;
-  author: string;
-  approvals: {
-    approved: number;
-    required: number;
-  };
-  pipelineStatus: GitLabPipelineStatus;
-  pipelineFailureReason?: string;
+export type GitLabMergeRequest = GitLabMergeRequestView & {
+  previewPipelineStatus?: GitLabPipelineStatus;
+  previewPipelineFailureReason?: string;
 };
 
 export type GitLabActivitySummaryProps = {
   authoredMergeRequests: GitLabMergeRequest[];
   reviewMergeRequests: GitLabMergeRequest[];
+  truncated?: boolean;
 };
 
 export function GitLabActivitySummary({
   authoredMergeRequests,
   reviewMergeRequests,
+  truncated = false,
 }: GitLabActivitySummaryProps) {
   return (
     <section
@@ -41,7 +39,11 @@ export function GitLabActivitySummary({
           mergeRequests={reviewMergeRequests}
         />
       </div>
-
+      {truncated ? (
+        <p className="mt-1 text-[9px] font-bold text-danger-content">
+          GitLab 조회 제한으로 일부 MR만 표시됩니다.
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -59,38 +61,49 @@ function MergeRequestGroup({
     <div className="flex min-h-0 min-w-0 flex-col border-2 border-line bg-surface-subtle p-1.5">
       <ActivityHeading>{heading}</ActivityHeading>
       {mergeRequests.length > 0 ? (
-        <ul className="mt-1.5 flex flex-1 flex-col gap-1.5">
+        <ul className="mt-1.5 flex flex-1 flex-col gap-1.5 overflow-y-auto">
           {mergeRequests.map((mergeRequest) => (
-            <li
-              key={mergeRequest.id}
-              className="flex min-h-20 flex-col gap-1 border-2 border-line bg-surface p-1.5 text-xs"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="shrink-0 border border-line bg-surface px-1 py-0.5 font-mono text-[9px] font-black">
-                  MR {mergeRequest.id}
-                </span>
-                <span
-                  className="shrink-0 font-mono text-[10px] font-black text-accent"
-                  aria-label={`${mergeRequest.approvals.required}명 중 ${mergeRequest.approvals.approved}명 승인`}
-                >
-                  {mergeRequest.approvals.approved}/
-                  {mergeRequest.approvals.required} 승인
-                </span>
-              </div>
-              <p className="truncate font-black leading-[1.35] text-content">
-                {mergeRequest.title}
-              </p>
-              <div className="mt-auto flex min-w-0 items-center gap-1.5">
-                <GitLabPipelineStatusBadge
-                  status={mergeRequest.pipelineStatus}
-                />
-                {mergeRequest.pipelineStatus === "failed" &&
-                mergeRequest.pipelineFailureReason ? (
-                  <span className="truncate text-[9px] font-bold text-danger-content">
-                    {mergeRequest.pipelineFailureReason}
+            <li key={mergeRequest.id}>
+              <a
+                href={mergeRequest.webUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(event) => event.stopPropagation()}
+                className={`flex min-h-20 flex-col gap-1 border-2 p-1.5 text-xs ${
+                  mergeRequest.staleFor24Hours
+                    ? "border-danger bg-danger-surface"
+                    : "border-line bg-surface"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="shrink-0 border border-line bg-surface px-1 py-0.5 font-mono text-[9px] font-black">
+                    MR {mergeRequest.id}
                   </span>
-                ) : null}
-              </div>
+                  <span className="truncate font-mono text-[9px] font-black text-accent">
+                    {mergeRequest.statusLabel}
+                  </span>
+                </div>
+                <p className="truncate font-black leading-[1.35] text-content">
+                  {mergeRequest.title}
+                </p>
+                <div className="mt-auto flex min-w-0 items-center gap-1.5">
+                  {mergeRequest.previewPipelineStatus ? (
+                    <GitLabPipelineStatusBadge
+                      status={mergeRequest.previewPipelineStatus}
+                    />
+                  ) : (
+                    <span className="font-mono text-[9px] font-black text-content-subtle">
+                      PIPELINE API 연결 예정
+                    </span>
+                  )}
+                  {mergeRequest.previewPipelineStatus === "failed" &&
+                  mergeRequest.previewPipelineFailureReason ? (
+                    <span className="truncate text-[9px] font-bold text-danger-content">
+                      {mergeRequest.previewPipelineFailureReason}
+                    </span>
+                  ) : null}
+                </div>
+              </a>
             </li>
           ))}
         </ul>
@@ -111,7 +124,7 @@ function ActivityHeading({ children }: { children: string }) {
 
 function EmptyActivity({ message }: { message: string }) {
   return (
-    <p className="border border-dashed border-line-subtle bg-surface-subtle p-3 text-center text-[10px] text-content-subtle">
+    <p className="mt-1.5 border border-dashed border-line-subtle bg-surface-subtle p-3 text-center text-[10px] text-content-subtle">
       {message}
     </p>
   );
