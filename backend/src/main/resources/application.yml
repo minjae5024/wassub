@@ -49,6 +49,7 @@ logging:
 
 app:
   frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:3000}
+  internal-api-key: ${INTERNAL_AI_API_KEY:}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000}
   jwt:
@@ -56,6 +57,9 @@ app:
     access-token-expiration: 3600
     refresh-token-expiration: 1209600
   integration:
+    ai:
+      base-url: ${INTEGRATION_AI_BASE_URL:http://localhost:8000}
+      api-key: ${INTEGRATION_AI_API_KEY:}
     gitlab:
       base-url: https://lab.ssafy.com/
       webhook:
@@ -64,7 +68,7 @@ app:
     mattermost:
       base-url: https://meeting.ssafy.com/
       incoming-webhook-id: ${MATTERMOST_INCOMING_WEBHOOK_ID:}
-      outgoing-webhook-token: ${MATTERMOST_OUTGOING_WEBHOOK_TOKEN:}
+      outgoing-webhook-tokens: ${MATTERMOST_OUTGOING_WEBHOOK_TOKENS:}
       slash-command-token: ${MATTERMOST_SLASH_COMMAND_TOKEN:}
     notion:
       base-url: https://api.notion.com/

@@ -39,7 +39,7 @@ class MattermostOutgoingWebhookControllerTest {
     void handleTrigger_validToken_returnsOk_andDelegatesToService() throws Exception {
         when(outgoingWebhookService.isValidToken("correct-token")).thenReturn(true);
 
-        mockMvc.perform(post("/api/mattermost/webhook/outgoing")
+        mockMvc.perform(post("/api/mattermost/notices/receive")
                         .param("token", "correct-token")
                         .param("channel_id", "channel-1")
                         .param("user_name", "hjw")
@@ -56,7 +56,7 @@ class MattermostOutgoingWebhookControllerTest {
     void handleTrigger_invalidToken_returnsUnauthorized_andDoesNotDelegate() throws Exception {
         when(outgoingWebhookService.isValidToken("wrong-token")).thenReturn(false);
 
-        mockMvc.perform(post("/api/mattermost/webhook/outgoing")
+        mockMvc.perform(post("/api/mattermost/notices/receive")
                         .param("token", "wrong-token"))
                 .andExpect(status().isUnauthorized());
 
@@ -65,7 +65,7 @@ class MattermostOutgoingWebhookControllerTest {
 
     @Test
     void handleTrigger_missingToken_returnsBadRequest() throws Exception {
-        mockMvc.perform(post("/api/mattermost/webhook/outgoing"))
+        mockMvc.perform(post("/api/mattermost/notices/receive"))
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(outgoingWebhookService);

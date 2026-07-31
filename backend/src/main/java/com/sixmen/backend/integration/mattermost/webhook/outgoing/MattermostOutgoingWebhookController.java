@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/mattermost/webhook/outgoing")
+@RequestMapping("/api/mattermost/notices/receive")
 public class MattermostOutgoingWebhookController {
 
     private final MattermostOutgoingWebhookService outgoingWebhookService;

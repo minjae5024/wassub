@@ -39,6 +39,7 @@ public class SecurityConfig {
     private final JsonAuthenticationEntryPoint authenticationEntryPoint;
     private final JsonAccessDeniedHandler accessDeniedHandler;
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final InternalApiKeyFilter internalApiKeyFilter;
     private final GitLabOAuthSuccessHandler gitLabOAuthSuccessHandler;
     private final GitLabOAuthFailureHandler gitLabOAuthFailureHandler;
 
@@ -71,7 +72,7 @@ public class SecurityConfig {
             // /auth/** 로 묶지 않는다. logout은 인증이 필요한데 함께 열려버린다.
             "/api/jira/oauth/callback",
             "/api/mattermost/webhook/incoming/messages",
-            "/api/mattermost/webhook/outgoing",
+            "/api/mattermost/notices/receive",
             "/api/mattermost/slash-command"
     };
 
@@ -90,10 +91,15 @@ public class SecurityConfig {
                     auth.requestMatchers(HttpMethod.POST, WEBHOOK_RECEIVE_PATH).permitAll();
                     auth.requestMatchers(HttpMethod.POST, GITLAB_WEBHOOK_RECEIVE_PATH).permitAll();
                     auth.requestMatchers(HttpMethod.GET, "/api/notion/oauth/callback").permitAll();
+                    // AI 서버가 내부 키(X-Internal-Api-Key)로 호출하는 엔드포인트. 같은 경로의
+                    // GET은 프론트가 JWT로 호출하므로 PUBLIC_PATHS에 경로째로 추가하지 않고
+                    // 메서드로만 좁힌다 — 검증 자체는 InternalApiKeyFilter가 한다.
+                    auth.requestMatchers(HttpMethod.PATCH, "/api/ai/notices/*").permitAll();
                     auth.requestMatchers(PUBLIC_PATHS).permitAll();
                     auth.anyRequest().authenticated();
                 })
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(internalApiKeyFilter, JwtAuthenticationFilter.class)
                 .oauth2Login(oauth -> oauth
                         .successHandler(gitLabOAuthSuccessHandler)
                         .failureHandler(gitLabOAuthFailureHandler))
