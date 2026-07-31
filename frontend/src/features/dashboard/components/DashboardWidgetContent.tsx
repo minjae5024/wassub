@@ -33,6 +33,23 @@ export function DetailWidgetActions({ widget }: DashboardWidgetContentProps) {
   return Actions ? <Actions widget={widget} /> : null;
 }
 
+export function DetailWidgetNavigation({
+  widget,
+}: DashboardWidgetContentProps) {
+  const Navigation = getWidgetRenderer(widget).detailNavigation;
+
+  return Navigation ? (
+    <Navigation widget={widget} />
+  ) : (
+    <button
+      type="button"
+      className="border-2 border-line bg-highlight px-3 py-2 font-mono text-[10px] font-black shadow-[2px_2px_0_var(--theme-line)] sm:text-xs"
+    >
+      {widget.name}로 이동
+    </button>
+  );
+}
+
 function getWidgetRenderer(widget: DashboardWidget): DashboardWidgetRenderer {
   return DASHBOARD_WIDGET_RENDERER_BY_ID[widget.id] ?? {};
 }

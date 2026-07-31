@@ -15,6 +15,8 @@ const ignoredPrefixes = [
   "fix/",
   "chore/",
   "refactor/",
+  "views/",
+  "/gitlab/",
 ];
 const optional = new Set([
   ".next/",

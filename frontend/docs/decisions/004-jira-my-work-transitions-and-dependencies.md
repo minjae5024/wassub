@@ -45,7 +45,8 @@ Jira 현재 사용자 이슈, 상태 전이, Jira 이슈 링크를 source of tru
 - 위젯 진입 시 `GET /connection`을 항상 먼저 호출한다.
 - `connected: false`이면 보드·이슈 API를 호출하지 않고 연동 CTA를 표시한다.
 - 연결된 상태이면 `wassub:jira:selected-board-id`를 조회한다.
-- 저장된 `boardId`가 있으면 `/boards`를 생략하고 해당 ID로 `my-work`와
+- 저장된 `boardId`가 있으면 `GET /api/jira/boards`를 생략하고 해당 ID로
+  `my-work`와
   `due-issues`를 직접 조회한다.
 - 저장된 ID가 없을 때만 보드 선택 흐름을 시작한다.
 - 저장 키에 사용자 ID를 포함하지 않는다. 다른 계정의 보드가 남으면 서버의
@@ -77,8 +78,9 @@ GET /connection
 - 보드 목록은 모듈 메모리에만 캐시한다.
 - 캐시는 페이지가 살아 있는 동안 공유하며 새로고침하면 사라진다.
 - `localStorage`에는 목록이 아니라 검증된 `boardId`만 저장한다.
-- 캐시가 없는 최초 진입은 로딩 상태를 표시하고 `/boards`를 호출한다.
-- 캐시가 있는 재진입은 이전 목록을 즉시 표시하면서 `/boards`를 백그라운드
+- 캐시가 없는 최초 진입은 로딩 상태를 표시하고 `GET /api/jira/boards`를 호출한다.
+- 캐시가 있는 재진입은 이전 목록을 즉시 표시하면서
+  `GET /api/jira/boards`를 백그라운드
   호출한다.
 - 갱신 성공 시 캐시와 화면 목록을 최신 결과로 교체한다.
 - 갱신 실패 시 이전 목록을 유지하고 다음 stale 안내를 표시한다.
@@ -196,7 +198,8 @@ GET /connection
 
 ## Rationale
 
-- 정상 경로에서 `/boards`를 생략하면 Jira 호출량과 초기 지연을 줄인다.
+- 정상 경로에서 `GET /api/jira/boards`를 생략하면 Jira 호출량과 초기 지연을
+  줄인다.
 - stale-while-revalidate 목록은 재진입 속도와 권한 변경 반영을 함께 만족한다.
 - `my-work` 성공을 저장 커밋 지점으로 사용하면 접근 불가능한 보드가 설정에
   남지 않는다.
@@ -214,7 +217,8 @@ GET /connection
 
 ## Alternatives Considered
 
-- 매 진입 `/boards` 호출: 단순하지만 정상 경로 비용이 불필요해 제외했다.
+- 매 진입 `GET /api/jira/boards` 호출: 단순하지만 정상 경로 비용이 불필요해
+  제외했다.
 - 보드 목록 `localStorage` 영속화: 오래된 이름과 권한이 장기간 남아 제외했다.
 - 선택 즉시 `boardId` 저장: 실패한 보드가 설정에 남을 수 있어 제외했다.
 - `due-issues` 실패 시 전체 오류: 핵심 칸반까지 숨기므로 제외했다.
@@ -241,7 +245,8 @@ GET /connection
 
 ## Agent Guidance
 
-- 저장 보드 정상 진입 경로에 `/boards` 호출을 다시 추가하지 않는다.
+- 저장 보드 정상 진입 경로에 `GET /api/jira/boards` 호출을 다시 추가하지
+  않는다.
 - 429, 503, 네트워크 오류로 선택 `boardId`를 삭제하지 않는다.
 - 새 보드 `my-work` 성공 전에 `localStorage`를 변경하지 않는다.
 - 보드 목록 캐시를 영속 저장하지 않는다.
