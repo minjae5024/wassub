@@ -20,6 +20,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * 워크스페이스에 연동된 GitLab Project Access Token (PAT)의 상태 조회 및 재발급(Rotate) 서비스.
+ */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -33,6 +36,13 @@ public class GitLabAccessTokenService {
     private final WorkspaceMemberRepository memberRepository;
     private final WorkspaceToolConnectionRepository connectionRepository;
 
+    /**
+     * 현재 워크스페이스에 저장된 GitLab PAT의 만료 상태 및 활성화 여부를 조회한다.
+     *
+     * @param userId      요청 사용자 ID
+     * @param workspaceId 대상 워크스페이스 ID
+     * @return PAT 상태 정보 (토큰 ID, 만료일시, 활성화 여부)
+     */
     public GitLabAccessTokenResponse getStatus(Long userId, Long workspaceId) {
         workspaceRepository.findById(workspaceId)
                 .orElseThrow(() -> new GitLabDashboardAccessException(
@@ -59,6 +69,14 @@ public class GitLabAccessTokenService {
         );
     }
 
+    /**
+     * GitLab Project Access Token (PAT)을 21일 유효기간으로 재발급(Rotate)하고 DB에 업데이트한다.
+     * <p>워크스페이스의 OWNER 권한을 가진 사용자만 실행 가능하다.
+     *
+     * @param userId      요청 사용자 ID (OWNER 권한 필수)
+     * @param workspaceId 대상 워크스페이스 ID
+     * @return 새 PAT 정보 (토큰 ID, 만료일시, 활성화 여부)
+     */
     @Transactional
     public GitLabAccessTokenRotateResponse rotate(Long userId, Long workspaceId) {
         workspaceRepository.findById(workspaceId)

@@ -38,6 +38,11 @@
 | 이메일 매칭 실패 사용자의 수동 짝짓기 | GitLab 이메일과 Jira 이메일이 다르게 설정된 사용자(SSAFY 발급 계정 vs 개인 Atlassian 계정), 또는 Atlassian에서 이메일을 비공개로 둔 사용자는 자동 매칭이 실패한다. 보완 경로가 없다 — "내 Jira 계정은 이것" 선택 UI와 저장 위치가 필요 | P2 | [ADR-0008](adr/0008-cross-tool-user-matching-by-email.md) |
 | Jira 연동을 온보딩 필수로 둘지 | 도구 간 지표에는 본인 Jira 연동이 필요하지만 단일 도구 화면은 연동 없이 동작한다. 온보딩에서 필수로 요구할지, 도구 간 지표를 볼 때만 유도할지 미정 | P2 | [ADR-0008](adr/0008-cross-tool-user-matching-by-email.md) |
 | 도구 간 매칭 결과 저장 여부 | 조회 시점에 이메일로 매칭할지, 별도 테이블에 결과를 저장할지. 저장하면 이메일 변경 시 갱신 경로가 필요하고, 조회 시점 계산은 사람 수만큼 비교가 반복된다 | P3 | [ADR-0008](adr/0008-cross-tool-user-matching-by-email.md) |
+| **SSE 이벤트 버스 → Redis Pub/Sub 전환** | 현재 `SpringDashboardEventBus`(`ApplicationEvent`)는 단일 JVM 안에서만 동작한다. 인스턴스가 2대 이상이 되면 다른 인스턴스로 이벤트가 가지 않아 그 인스턴스에 연결된 브라우저가 알림을 못 받는다. `DashboardEventBus` 인터페이스를 끼워뒀으므로 `RedisDashboardEventBus` 구현체만 추가하면 발행자·SSE 리스너 코드는 안 바꿔도 된다. 다중 인스턴스 전환 **전에 반드시 선행** | P1 | [ADR-0009](adr/0009-sse-notification-architecture.md) |
+| SSE 다중 탭 중복 메시지 처리 | 같은 워크스페이스를 여러 탭에서 열면 탭마다 emitter가 등록돼 같은 메시지가 중복 도달한다. SSE `id` 필드로 프론트가 중복을 잡거나, 한 탭만 연결을 유지하는 전략이 필요 | P2 | [ADR-0009](adr/0009-sse-notification-architecture.md) |
+| Jenkins 웹훅 payload 스키마 확정 | Notification Plugin / Generic Webhook Trigger / Pipeline post 직접 호출 중 어느 것을 표준으로 쓸지 정해지지 않았다. 표준이 정해지면 `JenkinsWebhookReceiver`의 payload 매핑을 고정한다 | P2 | [flows/jenkins-integration.md](flows/jenkins-integration.md) |
+| Jenkins 웹훅 자동 등록 | 현재는 Jenkins 잡에 웹훅 URL·토큰을 수동 설정한다고 가정한다. 워크스페이스 설정 시점에 SSAGY가 Jenkins에 웹훅을 자동 등록하는 흐름이 필요 | P3 | [flows/jenkins-integration.md](flows/jenkins-integration.md) |
+| Jenkins 빌드 ↔ GitLab MR/커밋 매핑 | Jenkins payload에 GitLab projectId/SHA를 포함시키면 "이 빌드가 어느 MR에 대한 것인지" 연결할 수 있다. 현재는 workspaceId까지만 연결 | P3 | [flows/jenkins-integration.md](flows/jenkins-integration.md) |
 
 ## ⚠️ 보류/조율 (지금 갈등이거나 미정인 것)
 

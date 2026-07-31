@@ -11,10 +11,10 @@ import org.springframework.data.jpa.repository.Query;
 public interface JiraIssueEventRepository extends JpaRepository<JiraIssueEvent, Long> {
 
     /** 활동 피드용 — 프로젝트의 최근 이벤트. */
-    List<JiraIssueEvent> findByOwnerIdAndProjectKeyOrderByOccurredAtDesc(
-            Long ownerId, String projectKey, Limit limit);
+    List<JiraIssueEvent> findByWorkspaceIdAndProjectKeyOrderByOccurredAtDesc(
+            Long workspaceId, String projectKey, Limit limit);
 
-    long countByOwnerIdAndProjectKey(Long ownerId, String projectKey);
+    long countByWorkspaceIdAndProjectKey(Long workspaceId, String projectKey);
 
     /** 보존 기간이 지난 이벤트 정리. */
     @Modifying

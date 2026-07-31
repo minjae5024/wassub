@@ -110,6 +110,45 @@ GitLab 프로젝트 발견부터 워크스페이스 생성까지, 사용자의 G
 _Avoid_: (OAuth) code (로그인용 일회용 코드와는 용도가 다르다 — code는 SSAGY 로그인,
 ticket은 워크스페이스 생성용 GitLab AT 전달), 세션
 
+## 실시간 알림
+
+**SSE 알림 (SSE Notification)**:
+워크스페이스 단위로 열린 단방향 서버→클라이언트 연결(`text/event-stream`)을 통해 외부
+도구 이벤트를 브라우저로 실시간 전달하는 기능. `GET /api/workspaces/{id}/sse/events`로
+연결을 열고(JWT 인증 + 멤버십 확인), 닫을 때까지 유지한다(장수명). 한 연결에 모든 도구
+이벤트가 `type`으로 구분되어 섞여 들어온다.
+_Avoid_: WebSocket(우리는 양방향이 아닌 단방향 SSE를 쓴다), Push 알림(모바일/브라우저 푸시와
+다르다 — 여기선 열린 페이지 안에서만 동작한다)
+
+**이벤트 버스 (Event Bus)**:
+웹훅 발행자(GitLab·Jenkins 리시버)와 SSE 구독 인프라 사이의 중간 매개. 발행자는
+`DashboardEventBus.publish(WorkspaceEvent)`만 알고 SSE 인프라를 모른다. 현재 구현은
+`SpringDashboardEventBus`(스프링 `ApplicationEvent`, 단일 JVM 안에서만 동작)이며,
+다중 인스턴스 전환 시 `RedisDashboardEventBus`(Redis Pub/Sub)로 구현체만 교체한다
+([ADR-0009](adr/0009-sse-notification-architecture.md)).
+_Avoid_: 메시지 큐(Kafka/RabbitMQ 아님 — 인프라 추가 없이 인메모리로 도는 매개체다),
+Pub/Sub(그건 이벤트 버스의 *구현 방식 중 하나*이지 이벤트 버스 자체가 아니다)
+
+**WorkspaceEvent**:
+모든 도구 알림의 공통 루트가 되는 sealed interface. SSE 메시지의 JSON 형태
+`{ type, workspaceId, occurredAt, data }`로 직렬화되며, `type`으로 도구·이벤트 종류를
+구분한다(`gitlab.merge_request`, `cicd.build` 등). **`type`/`data` 스키마는 백엔드-프론트
+약속**이고, "어떤 REST API를 칠지"는 프론트가 자기 상태에 맞춰 결정한다(백엔드가 지시하지
+않는다). 명세는 [`flows/sse-notification.md`](flows/sse-notification.md)가 갖는다.
+_Avoid_: SSE 메시지(그건 전송 단위지 이벤트 타입 자체가 아니다), Payload(`data` 필드 안의
+내용을 가리킬 때만 쓴다)
+
+**Jenkins 빌드 상태 웹훅 (Jenkins Build Webhook)**:
+각 사용자 EC2 안의 도커에서 동작하는 Jenkins가 빌드 시작/단계/완료/실패를 SSAGY 서버로
+밀어보내는 웹훅. SSAGY가 Jenkins API를 직접 호출하지 못하는(사용자 EC2 접근 제한) 환경에서,
+**Jenkins → SSAGY 방향**으로 알림을 받는다. 라우팅 키는 URL에 박힌
+`workspaceId`(`/api/workspaces/{id}/jenkins/webhooks`)이며, 별도 매핑 테이블 없이 동작한다.
+단 토큰 검증 필수. 성공/실패 상태는 GitLab Commit Status에도 동시에 기록되어 프론트가
+GitLab API로도 조회할 수 있다. 로그 본문은 전달하지 않고 `logUrl`만 싣는다
+([`flows/jenkins-integration.md`](flows/jenkins-integration.md)).
+_Avoid_: GitLab Pipeline 웹훅(Jenkins를 쓰면 GitLab 자체 CI가 아니라 Pipeline Hook은
+발생하지 않는다), CI/CD 웹훅(출처가 GitLab인지 Jenkins인지 명시할 것)
+
 **PAT (Project Access Token)**:
 워크스페이스마다 1개씩 발급되는 GitLab **프로젝트 단위** access token. 워크스페이스 생성
 시 자동 발급되어 `workspace_tool_connections`에 암호화 저장되고, GitLab 대시보드 조회가

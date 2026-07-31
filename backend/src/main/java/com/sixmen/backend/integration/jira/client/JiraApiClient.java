@@ -4,14 +4,17 @@ import com.sixmen.backend.integration.jira.client.dto.JiraBoardsResponse;
 import com.sixmen.backend.integration.jira.client.dto.JiraIssuesResponse;
 import com.sixmen.backend.integration.jira.client.dto.JiraSprintsResponse;
 import com.sixmen.backend.integration.jira.client.dto.JiraTransitionsResponse;
+import com.sixmen.backend.integration.jira.client.dto.JiraUserSearchResult;
 import com.sixmen.backend.integration.jira.exception.JiraApiException;
 import com.sixmen.backend.integration.jira.service.JiraAccessContext;
 import com.sixmen.backend.integration.jira.service.JiraRateLimitGuard;
-import com.sixmen.backend.integration.jira.service.JiraTokenService;
+import com.sixmen.backend.integration.jira.service.JiraWorkspaceConnectionService;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -48,16 +51,16 @@ public class JiraApiClient {
     private static final int MAX_PAGES = 40;
 
     private final RestClient restClient;
-    private final JiraTokenService tokenService;
+    private final JiraWorkspaceConnectionService connectionService;
     private final JiraRateLimitGuard rateLimitGuard;
 
     public JiraApiClient(
             @Qualifier("jiraApiRestClient") RestClient restClient,
-            JiraTokenService tokenService,
+            JiraWorkspaceConnectionService connectionService,
             JiraRateLimitGuard rateLimitGuard
     ) {
         this.restClient = restClient;
-        this.tokenService = tokenService;
+        this.connectionService = connectionService;
         this.rateLimitGuard = rateLimitGuard;
     }
 
@@ -69,6 +72,26 @@ public class JiraApiClient {
                 (cloudId, uri) -> uri.path(agile(cloudId, "/board"))
                         .queryParam("maxResults", PAGE_SIZE)
                         .build());
+    }
+
+    /**
+     * email로 Jira 사용자를 찾아 accountId를 얻는다. (read:jira-user 스코프 필요)
+     *
+     * <p>팀 공유 토큰 모델에서 {@code assignee = currentUser()} 대신 각 멤버의 accountId로 질의하기
+     * 위해 쓴다. 매칭이 없으면 empty.
+     */
+    public Optional<String> searchAccountId(Long userId, String email) {
+        JiraUserSearchResult[] results = get(userId, JiraUserSearchResult[].class,
+                (cloudId, uri) -> uri.path(api3(cloudId, "/user/search"))
+                        .queryParam("query", email)
+                        .build());
+        if (results == null) {
+            return Optional.empty();
+        }
+        return Arrays.stream(results)
+                .map(JiraUserSearchResult::accountId)
+                .filter(id -> id != null && !id.isBlank())
+                .findFirst();
     }
 
     /**
@@ -203,12 +226,12 @@ public class JiraApiClient {
             throw JiraApiException.rateLimited();
         }
 
-        JiraAccessContext context = tokenService.accessContext(userId);
+        JiraAccessContext context = connectionService.accessContext(userId);
         try {
             return call(context, responseType, uriFactory, body);
         } catch (HttpClientErrorException.Unauthorized e) {
             log.info("Jira 401 수신 — 토큰 갱신 후 1회 재시도합니다. userId={}", userId);
-            JiraAccessContext refreshed = tokenService.forceRefresh(userId);
+            JiraAccessContext refreshed = connectionService.forceRefresh(userId);
             try {
                 return call(refreshed, responseType, uriFactory, body);
             } catch (HttpClientErrorException.Unauthorized retryFailure) {

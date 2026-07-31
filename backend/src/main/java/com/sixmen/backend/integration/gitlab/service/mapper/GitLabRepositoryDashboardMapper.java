@@ -115,8 +115,7 @@ public class GitLabRepositoryDashboardMapper {
                         mergeRequest.createdAt(),
                         mergeRequest.updatedAt(),
                         mergeRequest.detailedMergeStatus(),
-                        Boolean.TRUE.equals(mergeRequest.hasConflicts()),
-                        !Boolean.FALSE.equals(mergeRequest.blockingDiscussionsResolved())
+                        Boolean.TRUE.equals(mergeRequest.hasConflicts())
                 ))
                 .toList();
     }

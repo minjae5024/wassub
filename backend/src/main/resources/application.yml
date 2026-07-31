@@ -29,7 +29,7 @@ spring:
             client-secret: ${GITLAB_CLIENT_SECRET:}
             client-authentication-method: client_secret_post
             authorization-grant-type: authorization_code
-            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+            redirect-uri: ${GITLAB_REDIRECT_URI:http://localhost:8080/login/oauth2/code/gitlab}
             scope: api,read_api
             client-settings:
               require-proof-key: true
@@ -58,6 +58,9 @@ app:
   integration:
     gitlab:
       base-url: https://lab.ssafy.com/
+      webhook:
+        public-base-url: ${GITLAB_WEBHOOK_PUBLIC_BASE_URL:}
+        secret: ${GITLAB_WEBHOOK_SECRET:}
     mattermost:
       base-url: https://meeting.ssafy.com/
       incoming-webhook-id: ${MATTERMOST_INCOMING_WEBHOOK_ID:}
@@ -85,10 +88,10 @@ app:
         read:issue-details:jira
         read:jql:jira
         read:project:jira
+        read:jira-user
         offline_access
       webhook:
         enabled: ${JIRA_WEBHOOK_ENABLED:false}
-        # Jira가 호출할 수 있어야 한다. localhost는 불가.
         public-base-url: ${JIRA_WEBHOOK_PUBLIC_BASE_URL:}
         events:
           - jira:issue_created

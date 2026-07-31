@@ -62,8 +62,7 @@ class GitLabMergeRequestDashboardServiceTest {
                         Instant.parse("2026-07-25T11:00:00Z"),
                         null,
                         "mergeable",
-                        false,
-                        true
+                        false
                 ));
 
         GitLabMergeRequestDetailResponse result = service.detail(20L, 10L, 15L);
@@ -123,7 +122,6 @@ class GitLabMergeRequestDashboardServiceTest {
                                 Instant.parse("2026-07-25T10:00:00Z"),
                                 Instant.parse("2026-07-25T11:00:00Z"),
                                 "conflict",
-                                true,
                                 true
                         )),
                         1,
@@ -153,7 +151,6 @@ class GitLabMergeRequestDashboardServiceTest {
         assertThat(mergeRequest.updatedAt()).isEqualTo(Instant.parse("2026-07-25T11:00:00Z"));
         assertThat(mergeRequest.detailedMergeStatus()).isEqualTo("conflict");
         assertThat(mergeRequest.hasConflicts()).isTrue();
-        assertThat(mergeRequest.blockingDiscussionsResolved()).isTrue();
     }
 
     @Test
@@ -165,7 +162,7 @@ class GitLabMergeRequestDashboardServiceTest {
                         List.of(new GitLabMergeRequestDashboardClient.GitLabMergeRequestRecord(
                                 102L, 15L, "Login", "opened", null, "https://lab.ssafy.com/mr/15",
                                 null, null, null, null, null, null, null, null, null,
-                                null, null, null
+                                null, null
                         )),
                         1,
                         20,
@@ -187,20 +184,18 @@ class GitLabMergeRequestDashboardServiceTest {
         assertThat(mergeRequest.draft()).isFalse();
         assertThat(mergeRequest.userNotesCount()).isZero();
         assertThat(mergeRequest.hasConflicts()).isFalse();
-        // 판단 근거가 없으면 막히지 않은 것으로 본다 — 없는 "응답 필요"를 만들지 않기 위해
-        assertThat(mergeRequest.blockingDiscussionsResolved()).isTrue();
     }
 
     @Test
-    @DisplayName("MR 대시보드 service_미해결 코멘트로 막힌 MR_blockingDiscussionsResolved=false로 전달한다")
-    void list_blockedByDiscussions_propagatesFalse() {
+    @DisplayName("MR 대시보드 service_리뷰 코멘트가 달린 MR_userNotesCount를 그대로 전달한다")
+    void list_withReviewComments_propagatesUserNotesCount() {
         when(contextService.resolve(20L, 10L)).thenReturn(new WorkspaceGitLabContext(502L, "gitlab-at"));
         when(client.list("gitlab-at", 502L, "opened", null, null, null, 1, 20))
                 .thenReturn(new GitLabPageResult<>(
                         List.of(new GitLabMergeRequestDashboardClient.GitLabMergeRequestRecord(
                                 102L, 15L, "Login", "opened", null, "https://lab.ssafy.com/mr/15",
-                                "cannot_be_merged", null, null, null, null, null, null, null, null,
-                                "discussions_not_resolved", false, false
+                                "can_be_merged", null, null, null, null, null, 1, null, null,
+                                "mergeable", false
                         )),
                         1,
                         20,
@@ -217,8 +212,8 @@ class GitLabMergeRequestDashboardServiceTest {
                 )
         ).content().get(0);
 
-        assertThat(mergeRequest.detailedMergeStatus()).isEqualTo("discussions_not_resolved");
+        assertThat(mergeRequest.userNotesCount()).isEqualTo(1);
+        assertThat(mergeRequest.detailedMergeStatus()).isEqualTo("mergeable");
         assertThat(mergeRequest.hasConflicts()).isFalse();
-        assertThat(mergeRequest.blockingDiscussionsResolved()).isFalse();
     }
 }

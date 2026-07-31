@@ -66,7 +66,7 @@ class GitLabMergeRequestDashboardControllerTest {
                                 "https://lab.ssafy.com/mr/15", "cannot_be_merged", "feature/login", "develop",
                                 List.of(), List.of(), false, 7,
                                 Instant.parse("2026-07-25T10:00:00Z"), Instant.parse("2026-07-25T11:00:00Z"),
-                                "conflict", true, true)),
+                                "conflict", true)),
                         1, 20, 1L, 1, false
                 ));
 
@@ -89,7 +89,7 @@ class GitLabMergeRequestDashboardControllerTest {
                 102L, 15L, "Login", "opened", null, "https://lab.ssafy.com/mr/15", "can_be_merged",
                 "feature/login", "main", List.of(), List.of(), false, 0,
                 Instant.parse("2026-07-25T10:00:00Z"), Instant.parse("2026-07-25T11:00:00Z"), null,
-                "mergeable", false, true
+                "mergeable", false
         ));
 
         mockMvc.perform(get("/api/workspaces/{workspaceId}/gitlab/merge-requests/{iid}", 10L, 15L)

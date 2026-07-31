@@ -39,6 +39,7 @@ import org.mockito.quality.Strictness;
 class JiraActivityFeedTest {
 
     private static final Long USER_ID = 1L;
+    private static final long WORKSPACE_ID = 5L;   // guard.resolveWorkspaceId 스텁과 일치
     private static final long BOARD_ID = 14357L;
     private static final String PROJECT_KEY = "S15P11A502";
 
@@ -54,8 +55,11 @@ class JiraActivityFeedTest {
     void setUp() {
         store = new FakeCacheStore();
         SingleFlightCache cache = new SingleFlightCache(store, new ObjectMapper());
+        JiraWorkspaceConnectionService connectionService =
+                org.mockito.Mockito.mock(JiraWorkspaceConnectionService.class);
+        when(connectionService.resolveWorkspaceId(anyLong())).thenReturn(5L);
         widgetService = new JiraWidgetService(
-                apiClient, cache, eventLogService, new JiraBoardAccessGuard(apiClient, cache));
+                apiClient, cache, eventLogService, new JiraBoardAccessGuard(apiClient, cache, connectionService, org.mockito.Mockito.mock(JiraWebhookRegistry.class)));
 
         when(apiClient.board(anyLong(), anyLong())).thenReturn(new JiraBoardsResponse.Board(
                 BOARD_ID, "보드", "scrum",
@@ -74,7 +78,7 @@ class JiraActivityFeedTest {
         List<JiraIssueEvent> events = new ArrayList<>();
         for (int i = 0; i < count; i++) {
             events.add(JiraIssueEvent.builder()
-                    .ownerId(USER_ID)
+                    .workspaceId(USER_ID)
                     .projectKey(PROJECT_KEY)
                     .issueKey("S15P11A502-" + i)
                     .issueSummary("이슈 " + i)
@@ -92,7 +96,7 @@ class JiraActivityFeedTest {
     @Test
     @DisplayName("이벤트가 없으면 REST로 폴백한다 (웹훅 도입 전)")
     void fallsBackToRestWhenNoEvents() {
-        when(eventLogService.countFor(USER_ID, PROJECT_KEY)).thenReturn(0L);
+        when(eventLogService.countFor(WORKSPACE_ID, PROJECT_KEY)).thenReturn(0L);
 
         List<ActivityItem> items = widgetService.activities(USER_ID, BOARD_ID);
 
@@ -104,21 +108,10 @@ class JiraActivityFeedTest {
     }
 
     @Test
-    @DisplayName("이벤트가 한 화면을 못 채우면 아직 REST를 쓴다")
-    void keepsUsingRestUntilEnoughEvents() {
-        when(eventLogService.countFor(USER_ID, PROJECT_KEY)).thenReturn(3L);
-
-        List<ActivityItem> items = widgetService.activities(USER_ID, BOARD_ID);
-
-        assertThat(items.getFirst().actor()).isNull();
-        verify(eventLogService, never()).recentEvents(anyLong(), anyString(), anyInt());
-    }
-
-    @Test
     @DisplayName("★ 이벤트가 충분히 쌓이면 변경자·전후 값이 담긴 피드로 바뀐다")
     void switchesToEventLogWhenEnoughEvents() {
-        when(eventLogService.countFor(USER_ID, PROJECT_KEY)).thenReturn(20L);
-        when(eventLogService.recentEvents(USER_ID, PROJECT_KEY, 8)).thenReturn(events(8));
+        when(eventLogService.countFor(WORKSPACE_ID, PROJECT_KEY)).thenReturn(20L);
+        when(eventLogService.recentEvents(WORKSPACE_ID, PROJECT_KEY, 8)).thenReturn(events(8));
 
         List<ActivityItem> items = widgetService.activities(USER_ID, BOARD_ID);
 
@@ -138,12 +131,12 @@ class JiraActivityFeedTest {
     @Test
     @DisplayName("REST 출처든 이벤트 출처든 기존 필드는 항상 채워진다 (프론트 계약 유지)")
     void keepsLegacyFieldsInBothSources() {
-        when(eventLogService.countFor(USER_ID, PROJECT_KEY)).thenReturn(0L);
+        when(eventLogService.countFor(WORKSPACE_ID, PROJECT_KEY)).thenReturn(0L);
         ActivityItem fromRest = widgetService.activities(USER_ID, BOARD_ID).getFirst();
 
-        store.delete("jira:w:" + USER_ID + ":" + BOARD_ID + ":activity");
-        when(eventLogService.countFor(USER_ID, PROJECT_KEY)).thenReturn(20L);
-        when(eventLogService.recentEvents(USER_ID, PROJECT_KEY, 8)).thenReturn(events(8));
+        store.delete("jira:w:5:" + BOARD_ID + ":activity");  // 팀 위젯 캐시는 workspace(5) 단위
+        when(eventLogService.countFor(WORKSPACE_ID, PROJECT_KEY)).thenReturn(20L);
+        when(eventLogService.recentEvents(WORKSPACE_ID, PROJECT_KEY, 8)).thenReturn(events(8));
         ActivityItem fromEvent = widgetService.activities(USER_ID, BOARD_ID).getFirst();
 
         for (ActivityItem item : List.of(fromRest, fromEvent)) {

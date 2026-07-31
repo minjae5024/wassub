@@ -10,6 +10,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
+/**
+ * 온보딩/워크스페이스 생성 과정에서 임시 세션 티켓(setupTicket)을 Redis에 보관·검증·소비하는 서비스.
+ */
 @Service
 @RequiredArgsConstructor
 public class GitLabSetupAuthorizationService {
@@ -20,6 +23,13 @@ public class GitLabSetupAuthorizationService {
     private final StringRedisTemplate redis;
     private final OAuthTokenCipher cipher;
 
+    /**
+     * 임시 티켓(ticket)을 키로 사용자 ID 및 암호화된 OAuth 토큰을 Redis에 5분간 보관한다.
+     *
+     * @param ticket               발급된 임시 티켓
+     * @param userId               소유 사용자 ID
+     * @param encryptedAccessToken 암호화된 OAuth Access Token
+     */
     public void store(String ticket, Long userId, String encryptedAccessToken) {
         redis.opsForValue().set(keyFor(ticket), userId + ":" + encryptedAccessToken, TTL);
     }
@@ -36,6 +46,11 @@ public class GitLabSetupAuthorizationService {
         return cipher.decrypt(encryptedAccessToken);
     }
 
+    /**
+     * 전달된 임시 티켓(ticket)을 즉시 만료(삭제) 처리한다.
+     *
+     * @param ticket 만료시킬 임시 티켓
+     */
     public void invalidate(String ticket) {
         redis.delete(keyFor(ticket));
     }

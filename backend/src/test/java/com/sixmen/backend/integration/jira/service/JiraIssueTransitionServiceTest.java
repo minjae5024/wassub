@@ -55,9 +55,13 @@ class JiraIssueTransitionServiceTest {
     void setUp() {
         store = new FakeCacheStore();
         SingleFlightCache cache = new SingleFlightCache(store, new ObjectMapper());
-        JiraBoardAccessGuard guard = new JiraBoardAccessGuard(apiClient, cache);
-        myWorkService = new JiraMyWorkService(apiClient, guard, cache);
-        detailService = new JiraIssueDetailService(apiClient, cache);
+        JiraWorkspaceConnectionService connectionService =
+                org.mockito.Mockito.mock(JiraWorkspaceConnectionService.class);
+        when(connectionService.resolveWorkspaceId(anyLong())).thenReturn(5L);
+        JiraBoardAccessGuard guard = new JiraBoardAccessGuard(apiClient, cache, connectionService, org.mockito.Mockito.mock(JiraWebhookRegistry.class));
+        myWorkService = new JiraMyWorkService(apiClient, guard, cache,
+                org.mockito.Mockito.mock(JiraMemberAccountResolver.class));
+        detailService = new JiraIssueDetailService(apiClient, cache, connectionService);
         transitionService = new JiraIssueTransitionService(apiClient, guard, myWorkService, detailService);
 
         when(apiClient.board(anyLong(), anyLong())).thenReturn(
@@ -139,8 +143,9 @@ class JiraIssueTransitionServiceTest {
     @Test
     @DisplayName("★ 성공하면 내 작업·이슈 상세 캐시를 비운다")
     void evictsCachesAfterTransition() {
+        // my-work는 개인화라 userId 키, 이슈 상세는 팀 공유라 workspace(5, setUp 스텁) 키.
         store.set(JiraMyWorkService.cacheKey(USER_ID, BOARD_ID), "{}", java.time.Duration.ofMinutes(1));
-        store.set(JiraIssueDetailService.cacheKey(USER_ID, ISSUE_KEY), "{}", java.time.Duration.ofMinutes(1));
+        store.set(JiraIssueDetailService.cacheKey(5L, ISSUE_KEY), "{}", java.time.Duration.ofMinutes(1));
 
         when(apiClient.issueDetail(anyLong(), anyString(), anyString()))
                 .thenReturn(issueWithCategory("new", "To Do"), issueWithCategory("done", "Done"));
@@ -150,7 +155,7 @@ class JiraIssueTransitionServiceTest {
         transitionService.moveToCategory(USER_ID, BOARD_ID, ISSUE_KEY, "done");
 
         assertThat(store.containsKey(JiraMyWorkService.cacheKey(USER_ID, BOARD_ID))).isFalse();
-        assertThat(store.containsKey(JiraIssueDetailService.cacheKey(USER_ID, ISSUE_KEY))).isFalse();
+        assertThat(store.containsKey(JiraIssueDetailService.cacheKey(5L, ISSUE_KEY))).isFalse();
     }
 
     @Test

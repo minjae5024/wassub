@@ -35,15 +35,16 @@ public class JiraMyWorkService {
     private static final Duration MY_WORK_TTL = Duration.ofSeconds(45);
 
     /**
-     * 내 이슈 조회 JQL.
+     * 내 이슈 조회 JQL. <b>팀 공유 토큰 모델</b>이라 {@code currentUser()}(=연결자)가 아니라 요청
+     * 멤버의 accountId로 질의한다. accountId는 Jira가 발급한 불투명 식별자라 JQL 주입 위험이 없다.
      *
      * <p><b>{@code statusCategory != Done}을 넣지 않는다.</b> 카드를 Done 열로 드래그한 직후
      * 목록에서 사라지면 칸반의 Done 열이 늘 비게 된다.
-     *
-     * <p>{@code currentUser()}는 OAuth 토큰 주체 기준이라 내부 userId와 무관하게 동작한다.
      */
-    private static final String MY_WORK_JQL =
-            "sprint in openSprints() AND assignee = currentUser() ORDER BY duedate ASC, updated DESC";
+    private static String myWorkJql(String accountId) {
+        return "sprint in openSprints() AND assignee = \"" + accountId
+                + "\" ORDER BY duedate ASC, updated DESC";
+    }
 
     /** 링크까지 함께 받아야 카드의 availability를 추가 호출 없이 계산할 수 있다. */
     private static final String MY_WORK_FIELDS =
@@ -54,6 +55,7 @@ public class JiraMyWorkService {
     private final JiraApiClient apiClient;
     private final JiraBoardAccessGuard accessGuard;
     private final SingleFlightCache cache;
+    private final JiraMemberAccountResolver accountResolver;
 
     public MyWorkResponse myWork(Long userId, long boardId) {
         accessGuard.assertAccessible(userId, boardId);
@@ -83,11 +85,16 @@ public class JiraMyWorkService {
 
         JiraSprintsResponse.Sprint sprint = sprints.getFirst();
         List<JiraIssuesResponse.Issue> allIssues = apiClient.allSprintIssues(userId, sprint.id());
-        List<MyWorkIssueResponse> myIssues = apiClient
-                .boardIssues(userId, boardId, MY_WORK_JQL, MY_WORK_FIELDS, MY_WORK_LIMIT)
-                .issuesOrEmpty().stream()
-                .map(MyWorkIssueResponse::from)
-                .toList();
+
+        // 팀 공유 토큰이라 요청 멤버의 accountId로 "내 이슈"를 좁힌다. 해석 실패(email 불일치·없음)면
+        // 스프린트 요약은 유지하되 내 카드는 빈 목록으로 둔다(수동 매핑 여지).
+        var accountId = accountResolver.resolveAccountId(userId);
+        List<MyWorkIssueResponse> myIssues = accountId.isPresent()
+                ? apiClient.boardIssues(userId, boardId, myWorkJql(accountId.get()), MY_WORK_FIELDS, MY_WORK_LIMIT)
+                        .issuesOrEmpty().stream()
+                        .map(MyWorkIssueResponse::from)
+                        .toList()
+                : List.of();
 
         return new MyWorkResponse(toSummary(sprint, allIssues), myIssues);
     }

@@ -31,6 +31,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * 최초 워크스페이스 생성 및 GitLab 프로젝트 연동, PAT 토큰 발급, 팀원 후보 등록을 담당하는 설정 서비스.
+ */
 @Service
 @RequiredArgsConstructor
 public class WorkspaceSetupService {
@@ -51,6 +54,13 @@ public class WorkspaceSetupService {
     private final WorkspaceToolConnectionRepository connectionRepository;
     private final UserRepository userRepository;
 
+    /**
+     * 선택한 GitLab 프로젝트로 새 워크스페이스를 생성하고, 대표 PAT를 발급받아 연동 정보 및 팀원 후보(Candidate)들을 보관한다.
+     *
+     * @param userId  생성자(OWNER가 될 사용자) ID
+     * @param request 워크스페이스 생성 요청 DTO (setupTicket, projectId 포함)
+     * @return 생성된 워크스페이스 응답 정보
+     */
     @Transactional
     public WorkspaceResponse create(Long userId, CreateWorkspaceRequest request) {
         String externalProjectId = String.valueOf(request.projectId());
