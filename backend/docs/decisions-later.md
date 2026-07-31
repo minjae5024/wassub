@@ -38,9 +38,14 @@
 | 이메일 매칭 실패 사용자의 수동 짝짓기 | GitLab 이메일과 Jira 이메일이 다르게 설정된 사용자(SSAFY 발급 계정 vs 개인 Atlassian 계정), 또는 Atlassian에서 이메일을 비공개로 둔 사용자는 자동 매칭이 실패한다. 보완 경로가 없다 — "내 Jira 계정은 이것" 선택 UI와 저장 위치가 필요 | P2 | [ADR-0008](adr/0008-cross-tool-user-matching-by-email.md) |
 | Jira 연동을 온보딩 필수로 둘지 | 도구 간 지표에는 본인 Jira 연동이 필요하지만 단일 도구 화면은 연동 없이 동작한다. 온보딩에서 필수로 요구할지, 도구 간 지표를 볼 때만 유도할지 미정 | P2 | [ADR-0008](adr/0008-cross-tool-user-matching-by-email.md) |
 | 도구 간 매칭 결과 저장 여부 | 조회 시점에 이메일로 매칭할지, 별도 테이블에 결과를 저장할지. 저장하면 이메일 변경 시 갱신 경로가 필요하고, 조회 시점 계산은 사람 수만큼 비교가 반복된다 | P3 | [ADR-0008](adr/0008-cross-tool-user-matching-by-email.md) |
+| **Jenkins Groovy 스크립트 내부 실행 실패 미검증** | 2026-07-31 실측으로 플러그인 설치 분기(`plugin=installed`)와 인증·연결 실패(502) 경로는 확인됐으나, 인증 통과 후 스크립트 내부(Credential upsert 등)에서 예외가 나는 경우는 재현하지 못했다. 재현하려면 읽기는 되지만 admin 권한은 없는 Jenkins 계정이 필요한데 지금 없다. `parseScriptResult`의 `SIXMEN_RESULT:` 누락 시 `scriptFailed()` 처리는 코드 검토로는 정상이나 라이브 실행 확인은 아니다 | P3 | [ADR-0010](adr/0010-jenkins-webhook-url-path-token.md) |
+| **Jenkins 연동 부분 실패 시 부작용 잔존** | `connect()`에서 플러그인 설치가 성공한 뒤 Credential 등록이나 DB 저장이 실패하면, Jenkins에는 플러그인이 남고 우리 DB에는 기록이 없다. 보상 트랜잭션이 없어 수동 정리가 필요하다. GitLab 고아 PAT와 같은 유형이다 | P2 | [ADR-0010](adr/0010-jenkins-webhook-url-path-token.md) |
+| **Jenkins API 토큰과 비밀번호 구분 없음** | 비밀번호를 입력하면 연결 검증(GET)은 통과하고 플러그인 설치·Credential 등록(POST)에서 CSRF crumb 때문에 403이 된다. 에러 메시지가 "Admin 권한 필요"로 나와 원인을 오인하게 한다 | P2 | [ADR-0010](adr/0010-jenkins-webhook-url-path-token.md) |
+| **Jenkins 빌드 결과 영속화 스키마** | ADR-0010은 수신·검증·주입 계약만 정했다. 대시보드가 무엇을 보여줄지 확정된 뒤 테이블을 설계한다. 알림 전송 자체는 저장 없이 가능하다 | P2 | [ADR-0010](adr/0010-jenkins-webhook-url-path-token.md) |
+| **Jenkins job 주입이 막힌 환경의 폴링 대비책** | 웹훅 경로는 실측으로 성립했으나 job 설정 주입이 불가능한 환경(권한 제한 등)이 나오면 폴링으로 되돌아가야 한다. `jenkins_poll.py`가 측정하려던 그 경로다 | P3 | [ADR-0010](adr/0010-jenkins-webhook-url-path-token.md) |
 | **SSE 이벤트 버스 → Redis Pub/Sub 전환** | 현재 `SpringDashboardEventBus`(`ApplicationEvent`)는 단일 JVM 안에서만 동작한다. 인스턴스가 2대 이상이 되면 다른 인스턴스로 이벤트가 가지 않아 그 인스턴스에 연결된 브라우저가 알림을 못 받는다. `DashboardEventBus` 인터페이스를 끼워뒀으므로 `RedisDashboardEventBus` 구현체만 추가하면 발행자·SSE 리스너 코드는 안 바꿔도 된다. 다중 인스턴스 전환 **전에 반드시 선행** | P1 | [ADR-0009](adr/0009-sse-notification-architecture.md) |
 | SSE 다중 탭 중복 메시지 처리 | 같은 워크스페이스를 여러 탭에서 열면 탭마다 emitter가 등록돼 같은 메시지가 중복 도달한다. SSE `id` 필드로 프론트가 중복을 잡거나, 한 탭만 연결을 유지하는 전략이 필요 | P2 | [ADR-0009](adr/0009-sse-notification-architecture.md) |
-| Jenkins 웹훅 payload 스키마 확정 | Notification Plugin / Generic Webhook Trigger / Pipeline post 직접 호출 중 어느 것을 표준으로 쓸지 정해지지 않았다. 표준이 정해지면 `JenkinsWebhookReceiver`의 payload 매핑을 고정한다 | P2 | [flows/jenkins-integration.md](flows/jenkins-integration.md) |
+| Jenkins 웹훅 payload 스키마 확정 | ~~Notification Plugin / Generic Webhook Trigger / Pipeline post 직접 호출 중 어느 것을 표준으로 쓸지 정해지지 않았다.~~ **[ADR-0010](adr/0010-jenkins-webhook-url-path-token.md)에서 Notification Plugin + URL 경로 토큰으로 실측·확정됨 — 이 항목은 병합 후 재검토 필요** | P2 | [flows/jenkins-integration.md](flows/jenkins-integration.md) |
 | Jenkins 웹훅 자동 등록 | 현재는 Jenkins 잡에 웹훅 URL·토큰을 수동 설정한다고 가정한다. 워크스페이스 설정 시점에 SSAGY가 Jenkins에 웹훅을 자동 등록하는 흐름이 필요 | P3 | [flows/jenkins-integration.md](flows/jenkins-integration.md) |
 | Jenkins 빌드 ↔ GitLab MR/커밋 매핑 | Jenkins payload에 GitLab projectId/SHA를 포함시키면 "이 빌드가 어느 MR에 대한 것인지" 연결할 수 있다. 현재는 workspaceId까지만 연결 | P3 | [flows/jenkins-integration.md](flows/jenkins-integration.md) |
 
@@ -65,6 +70,7 @@
 | `users.role` 타입 | `String`이라 값 집합 검증 지점이 없다. 권한이 늘면 오타가 런타임까지 통과 | A: enum 전환 / B: 현행 유지 | 미정 |
 | 연동 예외의 HTTP 매핑 | `GitLabIntegrationException`·`OAuthTokenException`에 `GlobalExceptionHandler` 전용 핸들러가 없어 500으로 나간다. Notion 예외는 502/503/409로 매핑돼 있어 일관되지 않다 | A: GitLab도 502 매핑 / B: 공통 연동 예외 도입 | 미정 |
 | GitLab 설정 경로 이원화 | `spring.security.oauth2.client`와 `integration.gitlab`이 client-id/secret을 각각 참조한다. 같은 환경변수지만 설정 지점이 둘이어서 한쪽만 바꾸면 어긋난다 | A: 통합 / B: 현행 유지 | 미정 |
+| **Jenkins 빌드 로그 정제 범위** | 실측 로그에 빌드 실행자의 **실명**, ANSI escape(`[8m`), Jenkins 콘솔 노트(`ha:////` base64 블롭)가 섞여 있다. 정제 없이 Mattermost로 보내면 깨진 문자가 노출되고, AI 에러 요약에 넘기면 실명이 외부로 나간다. `loglines=-1`은 상한도 없다 | A: 서버에서 정제 후 저장 / B: `loglines` 상한으로만 제어 / C: 둘 다 | **미정** |
 
 ## 📋 분류 필요
 

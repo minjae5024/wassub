@@ -32,6 +32,7 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Handles controller exceptions with fixed public messages while keeping internal provider details out of responses.
@@ -63,6 +64,7 @@ public class GlobalExceptionHandler {
     private static final String GITLAB_NOT_OWNER_MESSAGE = "워크스페이스 OWNER만 수행할 수 있습니다.";
     private static final String TOOL_WORKSPACE_NOT_FOUND_MESSAGE = "워크스페이스를 찾을 수 없습니다.";
     private static final String TOOL_NOT_MEMBER_MESSAGE = "워크스페이스 접근 권한이 없습니다.";
+    private static final String TOOL_NOT_OWNER_MESSAGE = "워크스페이스 OWNER만 수행할 수 있습니다.";
     private static final String TOOL_NOT_CONNECTED_MESSAGE = "워크스페이스에 해당 도구 연결이 필요합니다.";
     private static final String TOOL_REAUTH_REQUIRED_MESSAGE = "도구 연결을 다시 연결해 주세요.";
     private static final String TOOL_TOKEN_EXPIRED_MESSAGE =
@@ -89,6 +91,31 @@ public class GlobalExceptionHandler {
                     status.value(), request.getRequestURI(), ex.getMessage());
         }
         ErrorResponse body = ErrorResponse.of(status, ex.getMessage(), request.getRequestURI());
+        return ResponseEntity.status(status).body(body);
+    }
+
+    /**
+     * Spring 표준 {@link ResponseStatusException}. {@link BusinessException}과 같은 패턴이다 —
+     * 예외가 지정한 상태코드를 그대로 응답한다.
+     *
+     * <p>Why: 이 핸들러가 없으면 catch-all {@link #handleUnexpected}가 먼저 잡아 401 등의 의도된
+     * 상태코드를 500으로 덮어쓴다. {@code @ExceptionHandler}는 선언 순서가 아니라 <b>더 구체적인
+     * 타입</b>을 우선하므로 위치와 무관하게 이 핸들러가 이긴다.
+     */
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<ErrorResponse> handleResponseStatus(
+            ResponseStatusException ex,
+            HttpServletRequest request
+    ) {
+        HttpStatus status = HttpStatus.valueOf(ex.getStatusCode().value());
+        String message = ex.getReason() != null ? ex.getReason() : "요청을 처리하지 못했습니다.";
+        if (status.is5xxServerError()) {
+            log.error("ResponseStatusException: status={}, path={}", status.value(), request.getRequestURI(), ex);
+        } else {
+            log.warn("ResponseStatusException: status={}, path={}, message={}",
+                    status.value(), request.getRequestURI(), message);
+        }
+        ErrorResponse body = ErrorResponse.of(status, message, request.getRequestURI());
         return ResponseEntity.status(status).body(body);
     }
 
@@ -452,6 +479,8 @@ public class GlobalExceptionHandler {
                     gitLabError(HttpStatus.NOT_FOUND, TOOL_WORKSPACE_NOT_FOUND_MESSAGE, request);
             case NOT_MEMBER ->
                     gitLabError(HttpStatus.FORBIDDEN, TOOL_NOT_MEMBER_MESSAGE, request);
+            case NOT_OWNER ->
+                    gitLabError(HttpStatus.FORBIDDEN, TOOL_NOT_OWNER_MESSAGE, request);
             case TOOL_NOT_CONNECTED ->
                     gitLabError(HttpStatus.CONFLICT, TOOL_NOT_CONNECTED_MESSAGE, request);
             case TOKEN_MISSING, REAUTH_REQUIRED ->
