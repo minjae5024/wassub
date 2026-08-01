@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sixmen.backend.integration.jira.cache.FakeCacheStore;
+import com.sixmen.backend.integration.jira.cache.JiraCacheRevalidator;
 import com.sixmen.backend.integration.jira.cache.SingleFlightCache;
 import com.sixmen.backend.integration.jira.client.JiraApiClient;
 import com.sixmen.backend.integration.jira.client.dto.JiraBoardsResponse;
@@ -54,12 +55,14 @@ class JiraActivityFeedTest {
     @BeforeEach
     void setUp() {
         store = new FakeCacheStore();
-        SingleFlightCache cache = new SingleFlightCache(store, new ObjectMapper());
+        SingleFlightCache cache = new SingleFlightCache(store, new ObjectMapper(), new JiraCacheRevalidator());
         JiraWorkspaceConnectionService connectionService =
                 org.mockito.Mockito.mock(JiraWorkspaceConnectionService.class);
         when(connectionService.resolveWorkspaceId(anyLong())).thenReturn(5L);
         widgetService = new JiraWidgetService(
-                apiClient, cache, eventLogService, new JiraBoardAccessGuard(apiClient, cache, connectionService, org.mockito.Mockito.mock(JiraWebhookRegistry.class)));
+                apiClient, cache, eventLogService, new JiraBoardAccessGuard(apiClient, cache, connectionService, org.mockito.Mockito.mock(JiraWebhookRegistry.class)),
+                event -> {
+                });
 
         when(apiClient.board(anyLong(), anyLong())).thenReturn(new JiraBoardsResponse.Board(
                 BOARD_ID, "보드", "scrum",

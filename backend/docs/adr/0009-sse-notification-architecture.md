@@ -1,8 +1,8 @@
 # ADR-0009: 실시간 알림은 단일 SSE 채널 + 도구 무관 이벤트 버스로 구성한다
 
-- 상태: 제안
+- 상태: 수락 (Jira를 첫 소비자로 구현, 2026-07-31)
 - 결정일: 2026-07-30
-- 관련: [sse-notification](../flows/sse-notification.md), [jenkins-integration](../flows/jenkins-integration.md), [gitlab-integration](../flows/gitlab-integration.md), [CONTEXT](../CONTEXT.md) "GitLab Project Webhook", 이슈 S15P11A502-105
+- 관련: [sse-notification](../flows/sse-notification.md), [jenkins-integration](../flows/jenkins-integration.md), [gitlab-integration](../flows/gitlab-integration.md), [CONTEXT](../CONTEXT.md) "GitLab Project Webhook", 이슈 S15P11A502-105(설계)·S15P11A502-109(Jira 구현)
 
 ## 문맥
 
@@ -25,7 +25,9 @@ WebSocket 스타터 모두 없음).
    쓴다.
 2. **연결 단위**: **워크스페이스 단위로 연결 1개**, 장수명. 브라우저는 대시보드를 열 때
    `GET /api/workspaces/{workspaceId}/sse/events`(JWT 인증)로 연결을 열어두고 닫을 때까지
-   유지한다.
+   유지한다. 네이티브 `EventSource`는 커스텀 헤더를 못 실으므로, 프론트는 **fetch 기반 SSE
+   클라이언트**로 `Authorization: Bearer`를 보낸다 — 일반 REST와 같은 경로라 별도 SSE 티켓·
+   `SecurityConfig` 예외가 필요 없다(`JwtAuthenticationFilter`가 `Authorization` 헤더만 읽는다).
 3. **이벤트 발행/구독 분리**: 도구별 리시버(GitLab · Jenkins)가 SSE 인프라를 직접 모르게
    하기 위해 **이벤트 버스 인터페이스 `DashboardEventBus`** 하나를 둔다. 발행자는
    `eventBus.publish(WorkspaceEvent)`만 알고, 구독자(SSE 리스너)는 `workspaceId`로
@@ -95,8 +97,8 @@ WebSocket 스타터 모두 없음).
 ## 이유
 
 - **SSE는 단방향 알림에 가장 가볍다.** WebSocket/STOMP 의존성 없이 `SseEmitter` 하나로
-  끝나고, 브라우저 `EventSource` API로 프론트 구현도 단순하다. WebMVC 환경에서 리액티브
-  스택으로 바꿀 필요가 없다.
+  끝난다. 프론트는 네이티브 `EventSource`가 헤더 제약이 있어 **fetch 기반 SSE 클라이언트**로
+  Bearer를 실어 연결한다(결정 #2). WebMVC 환경에서 리액티브 스택으로 바꿀 필요가 없다.
 - **이벤트 버스 인터페이스가 발행자와 SSE 인프라를 분리한다.** GitLab 리시버가 SSE를 몰라도
   되고, 나중에 Jenkins 리시버·AI 서비스가 와도 `eventBus.publish(...)` 한 줄로 끼어든다.
   발행자 수와 무관하게 SSE 인프라는 한 번만 짠다.
@@ -120,12 +122,13 @@ WebSocket 스타터 모두 없음).
 - **새 패키지 `notification/`** 가 도구 무관 인프라를 갖는다 — `event/WorkspaceEvent`,
   `eventbus/DashboardEventBus` + `SpringDashboardEventBus`,
   `sse/SseController`·`SseEmitterRegistry`·`SseEventListener`·`SseHeartbeatScheduler`.
-  도구 패키지(`integration/gitlab`, `integration/jenkins`)는 `notification/`만 알고 서로는
-  모른다.
-- **`GitLabWebhookReceiver`의 `ACCEPTED` 분기가 `eventBus.publish(new GitLabMergeRequestEvent(...))`
-  를 호출**하도록 수정된다. 검증·중복제거 로직은 그대로다. Push는 알림 발행 대상에서 뺀다
-  (수신은 유지).
-- **`integration/jenkins/` 패키지가 새로 생긴다.** Jenkins 웹훅은
+  **현재 발행자는 `integration/jira`**(첫 구현)이고 `integration/gitlab`·`integration/jenkins`는
+  예정이다. 도구 패키지는 `notification/`만 알고 서로는 모른다.
+- **(예정 — 미구현) `GitLabWebhookReceiver`의 `ACCEPTED` 분기가
+  `eventBus.publish(new GitLabMergeRequestEvent(...))`를 호출**하도록 수정한다. 검증·중복제거
+  로직은 그대로 두고 Push는 알림 발행 대상에서 뺀다(수신은 유지). Jira와 동일하게 `publish`
+  한 줄로 합류한다.
+- **(예정 — 미구현) `integration/jenkins/` 패키지 신설.** Jenkins 웹훅은
   `POST /api/workspaces/{workspaceId}/jenkins/webhooks`(`permitAll` + 토큰 검증)로 받고,
   URL의 `workspaceId`가 라우팅 키 역할을 한다(GitLab처럼 매핑 테이블을 둘 필요 없이).
 - **다중 인스턴스 전환은 구현체 교체로 끝난다.** `SpringDashboardEventBus` 빈을
@@ -133,13 +136,24 @@ WebSocket 스타터 모두 없음).
 - **SSE 이벤트 명세가 계약이 된다.** [`flows/sse-notification.md`](../flows/sse-notification.md)가
   `type`/`data` 필드를 고정하고, 프론트는 그 명세만 보고 "이벤트 타입 → 갱신 액션" 매핑을
   짠다. 스키마 변경은 양쪽 협의 대상이다.
+- **첫 구현 소비자는 GitLab이 아니라 Jira다.** Jira가 이미 workspace-scoped로 리팩터링돼
+  (`JiraWorkspaceConnection.workspaceId` 1:1, `S15P11A502-153`) `JiraWebhookReceiver`가 이미
+  `workspaceId`를 쥐고 있으므로, user→workspace 멤버 매핑 없이 evict한 보드마다
+  `eventBus.publish(JiraBoardUpdated)` 한 줄로 끼어든다(`jira.board.updated`). GitLab/Jenkins
+  발행은 예정대로 같은 방식으로 추가한다.
+- **발행 경로가 두 갈래다 — 웹훅 + SWR 재적재.** 위 웹훅 기반에 더해, 위젯 캐시의 SWR 백그라운드
+  재적재(`SingleFlightCache.loadStaleWhileRevalidate`)가 값 변경을 감지하면 같은 이벤트를 발행한다.
+  이는 Jira 동적 웹훅이 off·30일 만료 등으로 누락돼도 화면이 최신으로 수렴하게 하는 **자가 치유**
+  경로다. 무한 루프는 (a) 재적재가 TTL 만료 시에만 돌고 (b) 값이 실제로 바뀌었을 때만 발행하는
+  change-detection으로 막는다. 캐시는 `notification/`에 의존하고 SSE 인프라는 여전히 모른다.
 - **제한 사항**:
   - 단일 인스턴스 전제. 2대 이상이 되면 이벤트 버스를 Redis Pub/Sub으로 교체해야
     ([decisions-later.md](../decisions-later.md) 참조). 같은 이유로 인메모리
     `SseEmitterRegistry`도 다중 인스턴스에선 깨진다.
   - SSE 연결은 브라우저당/워크스페이스당 1개. 같은 워크스페이스를 여러 탭에서 열면
-    각각 emitter가 등록되어 메시지가 중복 도달할 수 있는데, 프론트가 `id` 필드로
-    중복을 잡거나 한 탭만 연결을 유지하는 전략이 필요하다
-    ([decisions-later.md](../decisions-later.md) 참조).
+    각각 emitter가 등록되어 메시지가 중복 도달할 수 있다. **현재 구현은 SSE 메시지에 `id`를
+    싣지 않으므로**(`SseEventListener`가 `name`+`data`만 전송), 프론트는 `occurredAt`/내용으로
+    중복을 잡거나 한 탭만 연결을 유지해야 한다. (SSE `id` 기반 dedup이 필요하면 후속으로
+    `SseEventListener`에 `.id(...)`를 추가한다 — [decisions-later.md](../decisions-later.md) 참조.)
   - Jenkins 웹훅의 `workspaceId`는 URL에 박힌 값이므로, URL이 유출되면 누구나 그
     워크스페이스에 SSE 알림을 쏠 수 있다. 별도 토큰 검증이 필수다.

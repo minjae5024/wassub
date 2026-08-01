@@ -184,12 +184,35 @@ sequenceDiagram
 - 프론트 예시 매핑: `running` → 단계 스피너, `failed` → 실패 알림 + logUrl, `success` →
   GitLab API로 Commit Status 최종 확인.
 
+### `jira.board.updated` (구현됨 — Jira)
+
+```json
+{
+  "type": "jira.board.updated",
+  "workspaceId": 5,
+  "occurredAt": "...",
+  "data": {
+    "boardId": 14357,
+    "action": "jira:issue_updated"
+  }
+}
+```
+
+- 메인 대시보드의 board 단위 위젯(my-work·기한)이 낡았다는 신호. 프론트는 해당 보드 데이터를 재조회한다.
+- **발행 경로 두 가지**:
+  - **웹훅 기반** — `JiraWebhookReceiver`가 캐시를 evict한 보드마다 발행. `action`은 Jira `webhookEvent`
+    (예: `jira:issue_updated`).
+  - **revalidate 기반** — SWR 백그라운드 재적재(`SingleFlightCache.loadStaleWhileRevalidate`)가 값 변경을
+    감지하면 발행하며 `action`은 `"revalidated"`. Jira 동적 웹훅이 off·만료 등으로 누락돼도 TTL 만료마다
+    화면이 최신으로 수렴하게 하는 자가 치유 경로다.
+- 이슈 상세는 개인화/드릴인이라 이 이벤트로 다루지 않는다(아래 `jira.issue.updated`로 예약).
+
 ### 예약(미래) 타입 — 스키마만 수용
 
 | type | 출처 | 시점 |
 |---|---|---|
 | `gitlab.note` | GitLab Note Hook | 코멘트 알림 필요 시 |
-| `jira.issue.updated` | Jira 웹훅 | Jira 실시간 연동 시 |
+| `jira.issue.updated` | Jira 웹훅 | 이슈 상세(드릴인) 실시간 연동 시 |
 | `ai.review` | AI 서비스(내부 발행) | AI 코드 리뷰 도입 시 |
 
 새 타입은 `WorkspaceEvent` 레코드를 추가하고 이 문서에 스키마를 덧붙이면 된다. SSE 인프라는
@@ -222,9 +245,14 @@ backend/src/main/java/com/sixmen/backend/
 │       ├── SseEventListener.java          (@EventListener → emitter send)
 │       └── SseHeartbeatScheduler.java     (주기적 하트비트)
 ├── integration/
+│   ├── jira/                              (첫 구현 발행자)
+│   │   ├── service/JiraWebhookReceiver.java   (evict한 보드마다 publish)
+│   │   ├── service/JiraMyWorkService.java     (SWR 재적재 변경 시 publish)
+│   │   ├── service/JiraWidgetService.java     (SWR 재적재 변경 시 publish)
+│   │   └── cache/JiraCacheRevalidator.java    (@Async 재적재 + change-detection)
 │   ├── gitlab/webhook/
-│   │   └── GitLabWebhookReceiver.java     (수정: ACCEPTED 시 publish 추가)
-│   └── jenkins/webhook/                   (신규)
+│   │   └── GitLabWebhookReceiver.java     (예정: ACCEPTED 시 publish 추가)
+│   └── jenkins/webhook/                   (예정)
 │       ├── JenkinsWebhookController.java
 │       └── JenkinsWebhookReceiver.java
 ```

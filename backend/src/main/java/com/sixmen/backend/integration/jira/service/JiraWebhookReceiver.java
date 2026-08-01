@@ -7,8 +7,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sixmen.backend.integration.jira.client.dto.JiraWebhookPayload;
 import com.sixmen.backend.integration.jira.entity.JiraWorkspaceConnection;
 import com.sixmen.backend.integration.jira.repository.JiraWorkspaceConnectionRepository;
+import com.sixmen.backend.notification.event.JiraBoardUpdated;
+import com.sixmen.backend.notification.eventbus.DashboardEventBus;
 import com.sixmen.backend.workspace.repository.WorkspaceMemberRepository;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -39,6 +43,7 @@ public class JiraWebhookReceiver {
     private final SingleFlightCache cache;
     private final JiraEventLogService eventLogService;
     private final ObjectMapper objectMapper;
+    private final DashboardEventBus eventBus;
 
     public JiraWebhookReceiver(
             JiraWorkspaceConnectionRepository connectionRepository,
@@ -46,7 +51,8 @@ public class JiraWebhookReceiver {
             JiraApiClient apiClient,
             SingleFlightCache cache,
             JiraEventLogService eventLogService,
-            @Qualifier("cacheObjectMapper") ObjectMapper objectMapper
+            @Qualifier("cacheObjectMapper") ObjectMapper objectMapper,
+            DashboardEventBus eventBus
     ) {
         this.connectionRepository = connectionRepository;
         this.memberRepository = memberRepository;
@@ -54,6 +60,7 @@ public class JiraWebhookReceiver {
         this.cache = cache;
         this.eventLogService = eventLogService;
         this.objectMapper = objectMapper;
+        this.eventBus = eventBus;
     }
 
     /** 토큰이 유효한지 확인한다. 컨트롤러가 즉시 200을 돌려주기 전에 호출한다. */
@@ -77,25 +84,27 @@ public class JiraWebhookReceiver {
         // 파싱에 실패하면 null로 남는다 → 아래에서 전체 무효화(fail-open).
         String eventProjectKey = null;
         String eventIssueKey = null;
+        String webhookEvent = null;
         try {
             JiraWebhookPayload payload = objectMapper.readValue(rawPayload, JiraWebhookPayload.class);
             eventProjectKey = payload.projectKey();
             eventIssueKey = payload.issueKey();
+            webhookEvent = payload.webhookEvent();
             eventLogService.record(workspaceId, payload);
         } catch (Exception e) {
             log.warn("웹훅 페이로드를 이벤트 로그로 적재하지 못했습니다.", e);
         }
-        evictCaches(workspaceId, eventProjectKey, eventIssueKey);
+        evictCaches(workspaceId, eventProjectKey, eventIssueKey, webhookEvent);
     }
 
-    private void evictCaches(Long workspaceId, String eventProjectKey, String eventIssueKey) {
+    private void evictCaches(Long workspaceId, String eventProjectKey, String eventIssueKey, String webhookEvent) {
+        List<Long> affectedBoards = new ArrayList<>();
         try {
             // 이슈 상세는 이슈 키로 정확히 짚는다(팀 공유라 workspace 키).
             if (eventIssueKey != null) {
                 cache.evict(JiraIssueDetailService.cacheKey(workspaceId, eventIssueKey));
             }
 
-            int evicted = 0;
             for (TrackedBoard board : trackedBoards(workspaceId)) {
                 if (!affects(board, eventProjectKey)) {
                     continue;
@@ -104,13 +113,22 @@ public class JiraWebhookReceiver {
                     cache.evict("jira:w:" + workspaceId + ":" + board.boardId() + ":" + widget);
                 }
                 // my-work는 개인화라 여기서 비우지 않는다(TTL·전이 evict로 처리).
-                evicted++;
+                affectedBoards.add(board.boardId());
             }
-            if (evicted == 0) {
+            if (affectedBoards.isEmpty()) {
                 log.debug("추적 중인 보드와 무관한 이벤트라 무효화를 건너뜁니다: projectKey={}", eventProjectKey);
             }
         } catch (RuntimeException e) {
             log.warn("웹훅 캐시 무효화에 실패했습니다. TTL 만료로 갱신됩니다.", e);
+        }
+
+        // 발행은 evict와 분리한다 — evict 예외가 SSE 알림을 막지 않게. 무효화한 보드마다 "바뀌었다"를 알린다.
+        for (Long boardId : affectedBoards) {
+            try {
+                eventBus.publish(new JiraBoardUpdated(workspaceId, boardId, webhookEvent, Instant.now()));
+            } catch (RuntimeException e) {
+                log.warn("SSE 이벤트 발행에 실패했습니다: workspaceId={}, boardId={}", workspaceId, boardId, e);
+            }
         }
     }
 

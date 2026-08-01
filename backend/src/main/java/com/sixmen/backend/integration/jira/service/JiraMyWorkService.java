@@ -7,7 +7,10 @@ import com.sixmen.backend.integration.jira.client.dto.JiraIssuesResponse;
 import com.sixmen.backend.integration.jira.client.dto.JiraSprintsResponse;
 import com.sixmen.backend.integration.jira.dto.MyWorkIssueResponse;
 import com.sixmen.backend.integration.jira.dto.MyWorkResponse;
+import com.sixmen.backend.notification.event.JiraBoardUpdated;
+import com.sixmen.backend.notification.eventbus.DashboardEventBus;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -56,13 +59,17 @@ public class JiraMyWorkService {
     private final JiraBoardAccessGuard accessGuard;
     private final SingleFlightCache cache;
     private final JiraMemberAccountResolver accountResolver;
+    private final DashboardEventBus eventBus;
 
     public MyWorkResponse myWork(Long userId, long boardId) {
-        accessGuard.assertAccessible(userId, boardId);
-        return cache.loadWithStaleFallback(
+        long workspaceId = accessGuard.assertAccessible(userId, boardId).workspaceId();
+        // SWR: 만료돼도 옛 값을 즉시 주고 뒤에서 갱신한다(첫 페인트를 블로킹하지 않는다).
+        // 재적재 값이 실제로 바뀌었을 때만 SSE로 알린다 — 웹훅이 누락돼도 화면이 최신으로 수렴한다.
+        return cache.loadStaleWhileRevalidate(
                 cacheKey(userId, boardId), MY_WORK_TTL, new TypeReference<>() {
                 },
-                () -> loadMyWork(userId, boardId));
+                () -> loadMyWork(userId, boardId),
+                () -> eventBus.publish(new JiraBoardUpdated(workspaceId, boardId, "revalidated", Instant.now())));
     }
 
     /** 상태 변경 후 카드가 즉시 갱신되도록 캐시를 비운다. */
