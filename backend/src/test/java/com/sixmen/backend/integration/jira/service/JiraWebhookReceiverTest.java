@@ -10,11 +10,14 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sixmen.backend.integration.jira.cache.FakeCacheStore;
+import com.sixmen.backend.integration.jira.cache.JiraCacheRevalidator;
 import com.sixmen.backend.integration.jira.cache.SingleFlightCache;
 import com.sixmen.backend.integration.jira.client.JiraApiClient;
 import com.sixmen.backend.integration.jira.client.dto.JiraBoardsResponse;
 import com.sixmen.backend.integration.jira.entity.JiraWorkspaceConnection;
 import com.sixmen.backend.integration.jira.repository.JiraWorkspaceConnectionRepository;
+import com.sixmen.backend.notification.event.JiraBoardUpdated;
+import com.sixmen.backend.notification.eventbus.DashboardEventBus;
 import com.sixmen.backend.workspace.domain.WorkspaceMember;
 import com.sixmen.backend.workspace.repository.WorkspaceMemberRepository;
 import java.time.Duration;
@@ -44,12 +47,13 @@ class JiraWebhookReceiverTest {
     private SingleFlightCache cache;
     private JiraApiClient apiClient;
     private JiraEventLogService eventLogService;
+    private DashboardEventBus eventBus;
     private JiraWebhookReceiver receiver;
 
     @BeforeEach
     void setUp() {
         store = new FakeCacheStore();
-        cache = new SingleFlightCache(store, new ObjectMapper());
+        cache = new SingleFlightCache(store, new ObjectMapper(), new JiraCacheRevalidator());
 
         JiraWorkspaceConnectionRepository connectionRepository = mock(JiraWorkspaceConnectionRepository.class);
         JiraWorkspaceConnection connection = JiraWorkspaceConnection.create(
@@ -67,9 +71,10 @@ class JiraWebhookReceiverTest {
         when(apiClient.boards(anyLong())).thenReturn(boardsResponse());
 
         eventLogService = mock(JiraEventLogService.class);
+        eventBus = mock(DashboardEventBus.class);
 
         receiver = new JiraWebhookReceiver(
-                connectionRepository, memberRepository, apiClient, cache, eventLogService, new ObjectMapper());
+                connectionRepository, memberRepository, apiClient, cache, eventLogService, new ObjectMapper(), eventBus);
     }
 
     private static JiraBoardsResponse boardsResponse() {
@@ -236,5 +241,24 @@ class JiraWebhookReceiverTest {
         receiver.handle(TOKEN, payload("TEAM"));
 
         assertThat(store.containsKey(JiraIssueDetailService.cacheKey(99L, "TEAM-1"))).isTrue();
+    }
+
+    @Test
+    @DisplayName("★ 무효화한 보드마다 SSE 이벤트(jira.board.updated)를 발행한다")
+    void publishesBoardUpdatedForAffectedBoards() {
+        // payload("TEAM"): TEAM_BOARD(프로젝트 일치) + NO_PROJECT_BOARD(프로젝트 미상 → fail-open) 둘 다 무효화된다.
+        receiver.handle(TOKEN, payload("TEAM"));
+
+        org.mockito.ArgumentCaptor<JiraBoardUpdated> captor =
+                org.mockito.ArgumentCaptor.forClass(JiraBoardUpdated.class);
+        org.mockito.Mockito.verify(eventBus, org.mockito.Mockito.times(2)).publish(captor.capture());
+
+        assertThat(captor.getAllValues())
+                .extracting(JiraBoardUpdated::boardId)
+                .containsExactlyInAnyOrder(TEAM_BOARD, NO_PROJECT_BOARD);
+        assertThat(captor.getAllValues()).allSatisfy(event -> {
+            assertThat(event.workspaceId()).isEqualTo(WORKSPACE_ID);
+            assertThat(event.action()).isEqualTo("jira:issue_updated");
+        });
     }
 }

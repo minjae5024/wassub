@@ -9,11 +9,14 @@ import com.sixmen.backend.integration.jira.dto.*;
 import com.sixmen.backend.integration.jira.dto.SprintDashboardResponse.Kanban;
 import com.sixmen.backend.integration.jira.dto.SprintDashboardResponse.MemberWorkload;
 import com.sixmen.backend.integration.jira.dto.SprintDashboardResponse.SprintSummary;
+import com.sixmen.backend.notification.event.JiraBoardUpdated;
+import com.sixmen.backend.notification.eventbus.DashboardEventBus;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
@@ -70,6 +73,7 @@ public class JiraWidgetService {
     private final SingleFlightCache cache;
     private final JiraEventLogService eventLogService;
     private final JiraBoardAccessGuard accessGuard;
+    private final DashboardEventBus eventBus;
 
     /**
      * 연동 계정이 접근 가능한 보드 목록.
@@ -162,10 +166,12 @@ public class JiraWidgetService {
      */
     public List<DueItem> dueIssues(Long userId, long boardId) {
         long workspaceId = assertBoardAccessible(userId, boardId).workspaceId();
-        return cache.loadWithStaleFallback(
+        // SWR: 만료돼도 옛 값을 즉시 주고 뒤에서 갱신한다(첫 페인트를 블로킹하지 않는다).
+        return cache.loadStaleWhileRevalidate(
                 cacheKey(workspaceId, boardId, "due"), DUE_TTL, new TypeReference<>() {
                 },
-                () -> loadDueIssues(userId, boardId));
+                () -> loadDueIssues(userId, boardId),
+                () -> eventBus.publish(new JiraBoardUpdated(workspaceId, boardId, "revalidated", Instant.now())));
     }
 
     /**

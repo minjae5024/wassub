@@ -43,10 +43,16 @@ public class SingleFlightCache {
 
     private final CacheStore store;
     private final ObjectMapper objectMapper;
+    private final JiraCacheRevalidator revalidator;
 
-    public SingleFlightCache(CacheStore store, @Qualifier("cacheObjectMapper") ObjectMapper objectMapper) {
+    public SingleFlightCache(
+            CacheStore store,
+            @Qualifier("cacheObjectMapper") ObjectMapper objectMapper,
+            JiraCacheRevalidator revalidator
+    ) {
         this.store = store;
         this.objectMapper = objectMapper;
+        this.revalidator = revalidator;
     }
 
     /**
@@ -78,6 +84,60 @@ public class SingleFlightCache {
         }
 
         return awaitOrLoad(key, ttl, type, loader);
+    }
+
+    /**
+     * SWR(stale-while-revalidate) 조회 — 화면이 옛 값을 즉시 보고 최신으로 덮어쓰게 한다.
+     *
+     * <ol>
+     *   <li>본 캐시가 <b>fresh</b>(TTL 내)면 즉시 반환한다.</li>
+     *   <li>만료됐지만 <b>stale 백업(6h)</b>이 있으면, 그 옛 값을 <b>즉시 반환</b>하고
+     *       {@link JiraCacheRevalidator}로 <b>백그라운드 재적재</b>를 건다(요청당 1건, 아래 락으로 코얼레싱).
+     *       재적재 값이 직전 값과 다르면 {@code onChanged}가 실행된다.</li>
+     *   <li>백업도 없는 <b>콜드</b>면 {@link #getOrLoad}로 폴백해 블로킹 로드한다(첫 로드는 불가피).</li>
+     * </ol>
+     *
+     * <p>{@code getOrLoad}와 달리 만료 시 요청을 블로킹하지 않으므로 첫 페인트가 빨라진다. Jira 호출량은
+     * TTL이 방어한다 — 만료됐을 때만 재적재하고, "매 요청 무조건 재적재"는 하지 않는다.
+     */
+    public <T> T loadStaleWhileRevalidate(
+            String key, Duration ttl, TypeReference<T> type, Supplier<T> loader, Runnable onChanged) {
+        T fresh = read(key, type);
+        if (fresh != null) {
+            return fresh;
+        }
+        T stale = read(key + STALE_SUFFIX, type);
+        if (stale != null) {
+            revalidator.revalidate(this, key, ttl, loader, onChanged);
+            return stale;
+        }
+        // 콜드: 반환할 백업이 없어 블로킹 로드가 불가피하다.
+        return getOrLoad(key, ttl, type, loader);
+    }
+
+    /**
+     * SWR 백그라운드 재적재. {@link JiraCacheRevalidator}만 호출한다(비동기 경계 밖에서 직접 부르지 말 것).
+     *
+     * <p>락({@code setIfAbsent})으로 <b>single-flight</b>를 보장한다 — 만료+stale 요청이 몰려도 실제
+     * 재적재는 1건만 나간다. 갱신값이 직전 정상값(stale)과 <b>다르면 {@code true}</b>를 반환한다.
+     */
+    boolean refreshUnderLock(String key, Duration ttl, Supplier<?> loader) {
+        String lockKey = LOCK_PREFIX + key;
+        if (!store.setIfAbsent(lockKey, "1", LOCK_TTL)) {
+            return false; // 이미 다른 재적재가 진행 중이면 이번은 건너뛴다.
+        }
+        try {
+            String previous = store.get(key + STALE_SUFFIX);
+            String refreshed = objectMapper.writeValueAsString(loader.get());
+            store.set(key, refreshed, ttl);
+            store.set(key + STALE_SUFFIX, refreshed, STALE_TTL);
+            return !refreshed.equals(previous);
+        } catch (Exception e) {
+            log.warn("백그라운드 재적재에 실패했습니다. 기존 값을 유지합니다: key={}", key, e);
+            return false;
+        } finally {
+            store.delete(lockKey);
+        }
     }
 
     /**

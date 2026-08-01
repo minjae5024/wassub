@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sixmen.backend.integration.jira.cache.FakeCacheStore;
+import com.sixmen.backend.integration.jira.cache.JiraCacheRevalidator;
 import com.sixmen.backend.integration.jira.cache.SingleFlightCache;
 import com.sixmen.backend.integration.jira.client.JiraApiClient;
 import com.sixmen.backend.integration.jira.client.dto.JiraIssuesResponse;
@@ -51,7 +52,7 @@ class JiraIssueDetailServiceTest {
     void setUp() {
         store = new FakeCacheStore();
         detailService = new JiraIssueDetailService(
-                apiClient, new SingleFlightCache(store, new ObjectMapper()), connectionService);
+                apiClient, new SingleFlightCache(store, new ObjectMapper(), new JiraCacheRevalidator()), connectionService);
         when(connectionService.resolveWorkspaceId(anyLong())).thenReturn(WORKSPACE_ID);
     }
 

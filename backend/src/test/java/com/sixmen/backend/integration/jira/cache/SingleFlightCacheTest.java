@@ -34,7 +34,7 @@ class SingleFlightCacheTest {
     @BeforeEach
     void setUp() {
         store = new FakeCacheStore();
-        cache = new SingleFlightCache(store, new ObjectMapper());
+        cache = new SingleFlightCache(store, new ObjectMapper(), new JiraCacheRevalidator());
     }
 
     @Test
@@ -179,6 +179,74 @@ class SingleFlightCacheTest {
         store.set(KEY, "{ this is not valid json", TTL);
 
         assertThat(cache.getOrLoad(KEY, TTL, TYPE, () -> List.of("fresh"))).containsExactly("fresh");
+    }
+
+    private static final Runnable NOOP = () -> {
+    };
+
+    @Test
+    @DisplayName("SWR: 캐시가 fresh면 즉시 반환하고 재적재하지 않는다")
+    void swrReturnsFreshWithoutRevalidate() {
+        AtomicInteger calls = new AtomicInteger();
+        cache.loadStaleWhileRevalidate(KEY, TTL, TYPE, () -> {
+            calls.incrementAndGet();
+            return List.of("v1");
+        }, NOOP);
+
+        List<String> again = cache.loadStaleWhileRevalidate(KEY, TTL, TYPE, () -> {
+            calls.incrementAndGet();
+            return List.of("v2");
+        }, NOOP);
+
+        assertThat(again).containsExactly("v1");
+        assertThat(calls.get()).isEqualTo(1); // fresh라 loader를 다시 부르지 않는다
+    }
+
+    @Test
+    @DisplayName("SWR: 만료됐지만 stale이 있으면 옛 값을 즉시 주고 뒤에서 재적재한다")
+    void swrServesStaleThenRevalidates() {
+        cache.loadStaleWhileRevalidate(KEY, TTL, TYPE, () -> List.of("old"), NOOP);
+        store.advance(TTL.plusSeconds(1)); // 본 캐시 만료, stale(6h)은 살아 있다
+
+        AtomicInteger revalidateCalls = new AtomicInteger();
+        List<String> served = cache.loadStaleWhileRevalidate(KEY, TTL, TYPE, () -> {
+            revalidateCalls.incrementAndGet();
+            return List.of("new");
+        }, NOOP);
+
+        assertThat(served).containsExactly("old");        // 즉시 옛 값
+        assertThat(revalidateCalls.get()).isEqualTo(1);    // 백그라운드 재적재 1회(테스트에선 인라인)
+        // 재적재 뒤 캐시는 최신으로 갱신돼 있다
+        assertThat(cache.loadStaleWhileRevalidate(KEY, TTL, TYPE, () -> List.of("unused"), NOOP))
+                .containsExactly("new");
+    }
+
+    @Test
+    @DisplayName("SWR: 재적재 값이 바뀌었을 때만 onChanged가 실행된다 (무한루프 방지)")
+    void swrFiresOnChangedOnlyWhenValueChanges() {
+        cache.loadStaleWhileRevalidate(KEY, TTL, TYPE, () -> List.of("old"), NOOP);
+        AtomicInteger changed = new AtomicInteger();
+
+        store.advance(TTL.plusSeconds(1));
+        cache.loadStaleWhileRevalidate(KEY, TTL, TYPE, () -> List.of("new"), changed::incrementAndGet);
+        assertThat(changed.get()).isEqualTo(1); // old → new: 변경됨
+
+        store.advance(TTL.plusSeconds(1));
+        cache.loadStaleWhileRevalidate(KEY, TTL, TYPE, () -> List.of("new"), changed::incrementAndGet);
+        assertThat(changed.get()).isEqualTo(1); // new → new: 그대로라 알림 없음
+    }
+
+    @Test
+    @DisplayName("SWR: 콜드(stale도 없음)면 블로킹 로드로 폴백한다")
+    void swrBlocksWhenCold() {
+        AtomicInteger calls = new AtomicInteger();
+        List<String> result = cache.loadStaleWhileRevalidate(KEY, TTL, TYPE, () -> {
+            calls.incrementAndGet();
+            return List.of("cold");
+        }, NOOP);
+
+        assertThat(result).containsExactly("cold");
+        assertThat(calls.get()).isEqualTo(1);
     }
 
     private static void sleep(long millis) {

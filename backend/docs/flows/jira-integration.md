@@ -91,6 +91,12 @@ sequenceDiagram
    갱신 대상일 때만 refresh API를 호출한다. refresh 응답에 새 refresh token이 없으면 기존 값을 유지한다.
 3. **위젯 적재** — 스프린트·활동·기한 위젯은 `SingleFlightCache`를 통해 동일 키의 동시 외부 호출을
    합친다. 보드 목록은 연동 계정마다 결과가 달라 캐시하지 않는다.
+   - **SWR(stale-while-revalidate)** — 메인 대시보드가 쓰는 **my-work·기한(due)** 조회는
+     `loadStaleWhileRevalidate`를 탄다. 본 캐시가 만료돼도 마지막 정상값(stale 백업)을 **즉시 반환**하고,
+     `JiraCacheRevalidator`가 **백그라운드로 재적재**한다(락으로 single-flight 보장). 첫 페인트를
+     블로킹하지 않아 화면이 옛 값을 바로 보여준 뒤 최신으로 수렴한다. TTL이 Jira 호출량을 방어하므로
+     "매 요청 무조건 재적재"는 하지 않는다 — 만료됐을 때만 재적재한다. 콜드(백업도 없음)면 첫 로드는
+     블로킹이 불가피하다.
 4. **Jira 401 재시도** — 저장된 만료 시각과 실제 상태가 어긋난 경우를 위해 `JiraApiClient`는 401을
    받으면 강제 갱신 후 한 번만 재시도한다.
 5. **429 보류** — 429 응답의 `Retry-After` 동안 `JiraRateLimitGuard`가 사용자별 호출을 Jira에

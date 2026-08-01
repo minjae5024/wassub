@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sixmen.backend.integration.jira.cache.FakeCacheStore;
+import com.sixmen.backend.integration.jira.cache.JiraCacheRevalidator;
 import com.sixmen.backend.integration.jira.cache.SingleFlightCache;
 import com.sixmen.backend.integration.jira.client.JiraApiClient;
 import com.sixmen.backend.integration.jira.client.dto.JiraBoardsResponse;
@@ -55,12 +56,14 @@ class JiraMyWorkServiceTest {
     @BeforeEach
     void setUp() {
         store = new FakeCacheStore();
-        SingleFlightCache cache = new SingleFlightCache(store, new ObjectMapper());
+        SingleFlightCache cache = new SingleFlightCache(store, new ObjectMapper(), new JiraCacheRevalidator());
         JiraWorkspaceConnectionService connectionService =
                 org.mockito.Mockito.mock(JiraWorkspaceConnectionService.class);
         when(connectionService.resolveWorkspaceId(anyLong())).thenReturn(5L);
         myWorkService = new JiraMyWorkService(
-                apiClient, new JiraBoardAccessGuard(apiClient, cache, connectionService, org.mockito.Mockito.mock(JiraWebhookRegistry.class)), cache, accountResolver);
+                apiClient, new JiraBoardAccessGuard(apiClient, cache, connectionService, org.mockito.Mockito.mock(JiraWebhookRegistry.class)), cache, accountResolver,
+                event -> {
+                });
         when(accountResolver.resolveAccountId(anyLong())).thenReturn(java.util.Optional.of("acc-1"));
 
         when(apiClient.board(anyLong(), anyLong())).thenReturn(

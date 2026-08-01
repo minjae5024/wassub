@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sixmen.backend.integration.jira.cache.FakeCacheStore;
+import com.sixmen.backend.integration.jira.cache.JiraCacheRevalidator;
 import com.sixmen.backend.integration.jira.cache.SingleFlightCache;
 import com.sixmen.backend.integration.jira.client.JiraApiClient;
 import com.sixmen.backend.integration.jira.client.dto.JiraBoardsResponse;
@@ -59,9 +60,11 @@ class JiraWidgetServiceAccessTest {
     @BeforeEach
     void setUp() {
         store = new FakeCacheStore();
-        SingleFlightCache cache = new SingleFlightCache(store, new ObjectMapper());
+        SingleFlightCache cache = new SingleFlightCache(store, new ObjectMapper(), new JiraCacheRevalidator());
         widgetService = new JiraWidgetService(
-                apiClient, cache, eventLogService, new JiraBoardAccessGuard(apiClient, cache, connectionService, org.mockito.Mockito.mock(JiraWebhookRegistry.class)));
+                apiClient, cache, eventLogService, new JiraBoardAccessGuard(apiClient, cache, connectionService, org.mockito.Mockito.mock(JiraWebhookRegistry.class)),
+                event -> {
+                });
 
         // 각 사용자는 자기 workspace로 해석된다(사용자 ∈ 1 workspace).
         when(connectionService.resolveWorkspaceId(ALLOWED_USER)).thenReturn(WS_ALLOWED);
