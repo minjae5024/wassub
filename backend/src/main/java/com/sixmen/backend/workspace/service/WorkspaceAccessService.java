@@ -67,6 +67,19 @@ public class WorkspaceAccessService {
         return new WorkspaceAccessResponse(STATUS_JOIN_AVAILABLE, candidateSummaries(candidates));
     }
 
+    /**
+     * 사용자가 참여 중인 워크스페이스 목록을 반환한다.
+     *
+     * <p>{@link #getAccess(Long)}는 온보딩 단계 판별이 목적이라 참여 중이 아닐 때 후보 목록을
+     * 함께 반환한다. 이 메서드는 실제 멤버십만 다루므로 워크스페이스 전환 화면에 쓴다.
+     *
+     * @param userId 사용자 ID
+     * @return 참여 중인 워크스페이스 요약 목록 (역할 및 종료 여부 포함)
+     */
+    public List<WorkspaceSummary> getJoinedWorkspaces(Long userId) {
+        return joinedSummaries(memberRepository.findAllByUserId(userId));
+    }
+
     private List<WorkspaceSummary> joinedSummaries(List<WorkspaceMember> memberships) {
         Map<Long, Workspace> workspaces = workspacesById(
                 memberships.stream().map(WorkspaceMember::getWorkspaceId).toList());

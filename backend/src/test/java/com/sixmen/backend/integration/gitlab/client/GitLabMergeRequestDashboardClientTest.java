@@ -82,7 +82,8 @@ class GitLabMergeRequestDashboardClientTest {
                           "draft":false,"user_notes_count":7,
                           "created_at":"2026-07-25T10:00:00Z","updated_at":"2026-07-25T11:00:00Z",
                           "detailed_merge_status":"conflict",
-                          "has_conflicts":true}]
+                          "has_conflicts":true,
+                          "sha":"8271b6322db4bda9c7268a779ca7a1451d7274bf"}]
                         """, MediaType.APPLICATION_JSON));
 
         GitLabMergeRequestDashboardClient.GitLabMergeRequestRecord record = client.list(
@@ -100,6 +101,51 @@ class GitLabMergeRequestDashboardClientTest {
         assertThat(record.updatedAt()).isEqualTo(Instant.parse("2026-07-25T11:00:00Z"));
         assertThat(record.detailedMergeStatus()).isEqualTo("conflict");
         assertThat(record.hasConflicts()).isTrue();
+        assertThat(record.sha()).isEqualTo("8271b6322db4bda9c7268a779ca7a1451d7274bf");
+    }
+
+    @Test
+    @DisplayName("MR 대시보드 client_discussions_iid 경로와 per_page를 붙여 호출한다")
+    void discussions_requestContract_deserializesNotes() {
+        server.expect(requestTo(URI.create(
+                        "https://lab.ssafy.com/api/v4/projects/502/merge_requests/53/discussions"
+                                + "?page=1&per_page=100")))
+                .andRespond(withSuccess("""
+                        [{"id":"e32bffab","individual_note":true,"resolvable":false,
+                          "notes":[{"id":2683474,"body":"requested review from @minjae5024",
+                            "system":true,
+                            "author":{"id":29958,"username":"dutjddnr0916","name":"여성욱",
+                              "avatar_url":"https://lab.ssafy.com/avatar/29958.png"},
+                            "created_at":"2026-07-27T16:55:51.031+09:00",
+                            "updated_at":"2026-07-27T16:55:51.035+09:00"}]},
+                         {"id":"49ab6498","individual_note":true,"resolvable":false,
+                          "notes":[{"id":2686001,"body":"현재 로직은 DB 트랜잭션 안에서...",
+                            "system":false,
+                            "author":{"id":30145,"username":"minjae5024","name":"이민재",
+                              "avatar_url":"https://secure.gravatar.com/avatar/5e83c0"},
+                            "created_at":"2026-07-28T14:08:52.611+09:00",
+                            "updated_at":"2026-07-28T14:08:52.611+09:00"}]}]
+                        """, MediaType.APPLICATION_JSON));
+
+        GitLabPageResult<GitLabMergeRequestDashboardClient.GitLabDiscussionRecord> result =
+                client.discussions("gitlab-at", 502L, 53L, 1, 100);
+
+        assertThat(result.content()).hasSize(2);
+
+        GitLabMergeRequestDashboardClient.GitLabNoteRecord systemNote =
+                result.content().get(0).notes().get(0);
+        assertThat(systemNote.noteId()).isEqualTo(2683474L);
+        assertThat(systemNote.system()).isTrue();
+
+        GitLabMergeRequestDashboardClient.GitLabNoteRecord humanNote =
+                result.content().get(1).notes().get(0);
+        assertThat(humanNote.noteId()).isEqualTo(2686001L);
+        assertThat(humanNote.system()).isFalse();
+        assertThat(humanNote.body()).startsWith("현재 로직은");
+        assertThat(humanNote.author().name()).isEqualTo("이민재");
+        assertThat(humanNote.author().avatarUrl()).isEqualTo("https://secure.gravatar.com/avatar/5e83c0");
+        assertThat(humanNote.createdAt()).isEqualTo(Instant.parse("2026-07-28T05:08:52.611Z"));
+        assertThat(humanNote.updatedAt()).isEqualTo(Instant.parse("2026-07-28T05:08:52.611Z"));
     }
 
     @ParameterizedTest

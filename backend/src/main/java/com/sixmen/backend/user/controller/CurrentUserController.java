@@ -4,8 +4,10 @@ import com.sixmen.backend.global.response.ApiResponse;
 import com.sixmen.backend.user.controller.api.CurrentUserApi;
 import com.sixmen.backend.user.dto.CurrentUserResponse;
 import com.sixmen.backend.user.service.CurrentUserService;
+import com.sixmen.backend.user.service.UserWithdrawalService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -16,10 +18,18 @@ import org.springframework.web.bind.annotation.RestController;
 public class CurrentUserController implements CurrentUserApi {
 
     private final CurrentUserService service;
+    private final UserWithdrawalService withdrawalService;
 
     @Override
     @GetMapping
     public ApiResponse<CurrentUserResponse> getCurrentUser(@AuthenticationPrincipal Long userId) {
         return ApiResponse.success(service.getCurrentUser(userId));
+    }
+
+    @Override
+    @DeleteMapping
+    public ApiResponse<Void> withdraw(@AuthenticationPrincipal Long userId) {
+        withdrawalService.withdraw(userId);
+        return ApiResponse.empty();
     }
 }

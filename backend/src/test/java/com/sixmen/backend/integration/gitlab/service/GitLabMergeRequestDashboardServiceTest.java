@@ -122,7 +122,8 @@ class GitLabMergeRequestDashboardServiceTest {
                                 Instant.parse("2026-07-25T10:00:00Z"),
                                 Instant.parse("2026-07-25T11:00:00Z"),
                                 "conflict",
-                                true
+                                true,
+                                "8271b6322db4bda9c7268a779ca7a1451d7274bf"
                         )),
                         1,
                         20,
@@ -162,7 +163,7 @@ class GitLabMergeRequestDashboardServiceTest {
                         List.of(new GitLabMergeRequestDashboardClient.GitLabMergeRequestRecord(
                                 102L, 15L, "Login", "opened", null, "https://lab.ssafy.com/mr/15",
                                 null, null, null, null, null, null, null, null, null,
-                                null, null
+                                null, null, null
                         )),
                         1,
                         20,
@@ -195,7 +196,7 @@ class GitLabMergeRequestDashboardServiceTest {
                         List.of(new GitLabMergeRequestDashboardClient.GitLabMergeRequestRecord(
                                 102L, 15L, "Login", "opened", null, "https://lab.ssafy.com/mr/15",
                                 "can_be_merged", null, null, null, null, null, 1, null, null,
-                                "mergeable", false
+                                "mergeable", false, null
                         )),
                         1,
                         20,

@@ -59,11 +59,16 @@ public record GitLabTeamFlowResponse(
         int mergeReadyPercentage,
 
         @Schema(description = """
-                가장 오래 멈춰 있는 활성 MR 최대 5건. `updatedAt` 오래된 순으로 **정렬 완료**이며
-                draft는 제외한다. 열린 MR이 5건 이하면 전부 담긴다 — "정체"라는 판정이 아니라
-                "오래된 순"이라는 뜻이다.
+                열린 활성 MR **전체**. `createdAt` 오래된 순으로 **정렬 완료**이며 draft는 제외한다
+                (건수는 `draftCount`로 확인한다). 건수 제한이 없다.
+
+                **`updatedAt`이 아니라 `createdAt`으로 정렬한다.** `updatedAt`은 라벨 변경·리베이스·승인
+                같은 시스템 이벤트로도 갱신되므로 오래 머지되지 않은 MR이 방금 갱신된 것처럼 보인다.
+                `createdAt`은 불변이라 재조회해도 순서가 튀지 않는다.
+
+                "정체"라는 판정이 아니라 "오래된 순"이라는 뜻이다 — 며칠부터 정체인지는 표시 정책이다.
                 """)
-        List<GitLabTeamFlowBottleneckResponse> bottlenecks,
+        List<GitLabTeamFlowItemResponse> items,
 
         @Schema(description = """
                 프로젝트의 열린 MR 총 건수. GitLab이 `X-Total` 헤더를 주지 않으면 null이다.

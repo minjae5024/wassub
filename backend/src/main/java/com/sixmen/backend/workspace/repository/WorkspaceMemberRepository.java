@@ -11,8 +11,16 @@ public interface WorkspaceMemberRepository extends JpaRepository<WorkspaceMember
 
     List<WorkspaceMember> findAllByUserId(Long userId);
 
+    Optional<WorkspaceMember> findByWorkspaceIdAndUserId(Long workspaceId, Long userId);
+
+    List<WorkspaceMember> findAllByWorkspaceId(Long workspaceId);
+
+    long countByWorkspaceId(Long workspaceId);
+
+    void deleteAllByWorkspaceId(Long workspaceId);
+
+    void deleteAllByUserId(Long userId);
     /** workspace의 대표 멤버 1명. Jira 팀 토큰으로 API를 호출할 때 principal(userId)이 필요하다. */
     Optional<WorkspaceMember> findFirstByWorkspaceId(Long workspaceId);
 
-    Optional<WorkspaceMember> findByWorkspaceIdAndUserId(Long workspaceId, Long userId);
 }

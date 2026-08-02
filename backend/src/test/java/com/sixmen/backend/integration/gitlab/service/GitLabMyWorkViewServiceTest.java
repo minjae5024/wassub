@@ -233,7 +233,8 @@ class GitLabMyWorkViewServiceTest {
                 Instant.parse("2026-07-27T00:00:00Z"),
                 Instant.parse(updatedAt),
                 detailedMergeStatus,
-                hasConflicts
+                hasConflicts,
+                "sha" + iid
         );
     }
 
@@ -249,7 +250,8 @@ class GitLabMyWorkViewServiceTest {
                 base.mergeRequestId(), base.iid(), base.title(), base.state(), base.author(),
                 base.webUrl(), base.mergeStatus(), base.sourceBranch(), base.targetBranch(),
                 base.assignees(), List.of(user(VIEWER)), base.draft(), base.userNotesCount(),
-                base.createdAt(), base.updatedAt(), base.detailedMergeStatus(), base.hasConflicts()
+                base.createdAt(), base.updatedAt(), base.detailedMergeStatus(), base.hasConflicts(),
+                base.sha()
         );
     }
 
@@ -258,7 +260,8 @@ class GitLabMyWorkViewServiceTest {
                 base.mergeRequestId(), base.iid(), base.title(), base.state(), base.author(),
                 base.webUrl(), base.mergeStatus(), base.sourceBranch(), base.targetBranch(),
                 base.assignees(), base.reviewers(), true, base.userNotesCount(),
-                base.createdAt(), base.updatedAt(), base.detailedMergeStatus(), base.hasConflicts()
+                base.createdAt(), base.updatedAt(), base.detailedMergeStatus(), base.hasConflicts(),
+                base.sha()
         );
     }
 

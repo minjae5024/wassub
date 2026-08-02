@@ -12,4 +12,8 @@ public interface WorkspaceMemberCandidateRepository extends JpaRepository<Worksp
 
     List<WorkspaceMemberCandidate> findAllByProviderAndInstanceIdAndProviderUserId(
             ToolProvider provider, String instanceId, String providerUserId);
+
+    void deleteAllByWorkspaceId(Long workspaceId);
+
+    void deleteAllByProviderAndProviderUserId(ToolProvider provider, String providerUserId);
 }

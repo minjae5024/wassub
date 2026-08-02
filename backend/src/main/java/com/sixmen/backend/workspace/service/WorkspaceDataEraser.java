@@ -1,0 +1,40 @@
+package com.sixmen.backend.workspace.service;
+
+import com.sixmen.backend.workspace.repository.WorkspaceMemberCandidateRepository;
+import com.sixmen.backend.workspace.repository.WorkspaceMemberRepository;
+import com.sixmen.backend.workspace.repository.WorkspaceRepository;
+import com.sixmen.backend.workspace.repository.WorkspaceToolConnectionRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 워크스페이스에 종속된 행을 하나의 트랜잭션으로 삭제한다.
+ *
+ * <p>Why: 삭제 서비스가 자기 메서드를 호출하면 Spring 프록시를 우회해 트랜잭션이 적용되지 않는다.
+ * 또한 GitLab 호출을 트랜잭션 안에 두면 외부 응답을 기다리는 동안 DB 커넥션을 점유한다.
+ * 그래서 DB 삭제만 별도 컴포넌트로 분리한다.
+ */
+@Component
+@RequiredArgsConstructor
+public class WorkspaceDataEraser {
+
+    private final WorkspaceRepository workspaceRepository;
+    private final WorkspaceMemberRepository memberRepository;
+    private final WorkspaceMemberCandidateRepository candidateRepository;
+    private final WorkspaceToolConnectionRepository connectionRepository;
+
+    /**
+     * 워크스페이스와 종속 데이터를 삭제한다. 연결 정보에는 암호화된 PAT와 웹훅 시크릿이 있어
+     * 행을 남기지 않고 제거한다.
+     *
+     * @param workspaceId 삭제할 워크스페이스 ID
+     */
+    @Transactional
+    public void erase(Long workspaceId) {
+        candidateRepository.deleteAllByWorkspaceId(workspaceId);
+        connectionRepository.deleteAllByWorkspaceId(workspaceId);
+        memberRepository.deleteAllByWorkspaceId(workspaceId);
+        workspaceRepository.deleteById(workspaceId);
+    }
+}
