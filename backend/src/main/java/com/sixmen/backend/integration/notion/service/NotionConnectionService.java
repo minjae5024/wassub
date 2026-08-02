@@ -10,7 +10,7 @@ import java.time.Instant;
 import java.util.Objects;
 import org.springframework.transaction.annotation.Transactional;
 
-/** token 교환 결과를 즉시 암호화하고 사용자별 Notion 연결을 생성하거나 갱신한다. */
+/** token 교환 결과를 즉시 암호화하고 팀별 Notion 연결을 생성하거나 갱신한다. */
 public class NotionConnectionService {
 
     private final NotionConnectionRepository repository;

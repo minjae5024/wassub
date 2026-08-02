@@ -8,7 +8,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-/** 서비스 사용자별 단일 Notion 연결을 조회하고 저장한다. */
+/** Notion 팀별 단일 연결을 조회하고 저장한다. */
 public interface NotionConnectionRepository extends JpaRepository<NotionConnection, Long> {
 
     /** 재연결 시 새 행 대신 기존 사용자 연결을 갱신하기 위해 조회한다. */

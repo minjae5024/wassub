@@ -14,7 +14,7 @@ import java.time.Clock;
 import java.util.Objects;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 사용자별 잠금 안에서 refresh token 복호화, 갱신, 재암호화를 조율한다. */
+/** 팀별 연결 잠금 안에서 refresh token 복호화, 갱신, 재암호화를 조율한다. */
 public class NotionTokenRefreshService {
 
     private final NotionConnectionRepository repository;

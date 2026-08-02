@@ -43,7 +43,7 @@ pipeline {
                 script {
                     // MR 빌드인 경우에만 타겟 브랜치와 비교하고, 일반 Push 빌드는 최근 커밋의 변경사항만 감지하도록 개선
                     def isMergeRequest = env.gitlabMergeRequestIid ? true : false
-                    
+
                     if (isMergeRequest && env.gitlabTargetBranch) {
                         sh "git fetch origin ${env.gitlabTargetBranch} --prune || true"
                     }
@@ -87,7 +87,7 @@ pipeline {
                         echo "🚀 [PROD] main 브랜치 프론트엔드 배포"
                         envType = "prod"
                         project = "project-prod"
-                    } 
+                    }
                     else if (branch.contains('develop') || branch.contains('dev') || branch.contains('jenkins') || branch.contains('config')) {
                         echo "🛠️ [DEV] 개발/테스트 브랜치 프론트엔드 배포"
                         envType = "dev"

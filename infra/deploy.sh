@@ -40,7 +40,7 @@ if [ "$ENV_TYPE" = "prod" ]; then
     PORT_B=${PROD_BE_PORT_B:-8083}
     PORT_ENV_VAR="PROD_BACKEND_PORT"
     CONTAINER_PORT=8080
-    
+
     if [ "$SERVICE_TYPE" = "frontend" ]; then
         PORT_A=${PROD_FE_PORT_A:-3001}
         PORT_B=${PROD_FE_PORT_B:-3002}
@@ -53,7 +53,7 @@ else
     PORT_B=${DEV_BE_PORT_B:-8084}
     PORT_ENV_VAR="DEV_BACKEND_PORT"
     CONTAINER_PORT=8080
-    
+
     if [ "$SERVICE_TYPE" = "frontend" ]; then
         PORT_A=${DEV_FE_PORT_A:-3000}
         PORT_B=${DEV_FE_PORT_B:-3003}
@@ -171,11 +171,11 @@ else
     echo "🚨 [ROLLBACK] Nginx configuration test failed! Restoring previous config..."
     # 1. Nginx 설정 원복 (Nginx 컨테이너 내부)
     docker exec my-nginx sh -c "[ -f ${UPSTREAM_CONF}.bak ] && mv ${UPSTREAM_CONF}.bak $UPSTREAM_CONF || rm -f $UPSTREAM_CONF"
-    
+
     # 2. 이번 단계에서 기동한 신규 컨테이너 회수
     $DOCKER_COMPOSE --env-file $ENV_FILE -p $PROJECT_NAME -f $COMPOSE_FILE stop $SERVICE_TYPE || true
     $DOCKER_COMPOSE --env-file $ENV_FILE -p $PROJECT_NAME -f $COMPOSE_FILE rm -f $SERVICE_TYPE || true
-    
+
     echo "❌ Deployment aborted due to invalid Nginx configuration."
     exit 1
 fi

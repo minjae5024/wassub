@@ -82,7 +82,7 @@ integration:
       client-id: test-notion-client-id
       client-secret: test-notion-client-secret
       cookie-encryption-key-base64: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
-      redirect-uri: http://localhost:8080/api/v1/notion/oauth/callback
+      redirect-uri: http://localhost:8080/api/notion/oauth/callback
       authorization-uri: https://api.notion.com/v1/oauth/authorize
       token-uri: https://api.notion.com/v1/oauth/token
       api-version: 2026-03-11
