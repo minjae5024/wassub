@@ -2,10 +2,13 @@ package com.sixmen.backend.integration.notion.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.client.ExpectedCount.once;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
@@ -33,6 +36,8 @@ import org.springframework.web.client.RestClient;
 class RestClientNotionApiClientTest {
 
     private static final URI USERS_ME_URI = URI.create("https://api.notion.com/v1/users/me");
+    private static final URI SEARCH_URI = URI.create("https://api.notion.com/v1/search");
+    private static final URI PAGE_URI = URI.create("https://api.notion.com/v1/pages/page-id");
     private static final String ACCESS_TOKEN = "secret-access-token";
 
     private MockRestServiceServer server;
@@ -74,6 +79,77 @@ class RestClientNotionApiClientTest {
         assertThat(result.avatarUrl()).isEqualTo("https://example.com/avatar.png");
         assertThat(result.workspaceId()).isEqualTo("workspace-id");
         assertThat(result.workspaceName()).isEqualTo("Workspace");
+    }
+
+    /** Search API는 인증·버전 헤더와 페이지 전용 cursor 요청을 전달하고 표시용 페이지 목록을 변환해야 한다. */
+    @Test
+    void searchPages_sendsPageSearchRequestAndMapsResult() {
+        server.expect(once(), requestTo(SEARCH_URI))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer " + ACCESS_TOKEN))
+                .andExpect(header("Notion-Version", "2026-03-11"))
+                .andExpect(content().json("""
+                        {"query":"roadmap","filter":{"property":"object","value":"page"},
+                         "start_cursor":"cursor-1","page_size":20}
+                        """))
+                .andRespond(withSuccess(pageSearchResponse(), MediaType.APPLICATION_JSON));
+
+        NotionPageSearchResult result = client.searchPages(ACCESS_TOKEN, "roadmap", "cursor-1", 20);
+
+        assertThat(result.nextCursor()).isEqualTo("cursor-2");
+        assertThat(result.pages()).singleElement().satisfies(page -> {
+            assertThat(page.id()).isEqualTo("page-id");
+            assertThat(page.title()).isEqualTo("Roadmap 2026");
+            assertThat(page.url()).isEqualTo("https://www.notion.so/page-id");
+            assertThat(page.icon()).isEqualTo("\uD83D\uDE80");
+            assertThat(page.lastEditedTime()).isEqualTo("2026-07-28T01:02:03.000Z");
+        });
+        server.verify();
+    }
+
+    /** 최초 검색은 provider가 cursor를 받지 않았다고 구분할 수 있도록 null JSON 필드를 전송하지 않아야 한다. */
+    @Test
+    void searchPages_omitsStartCursorFromInitialRequest() {
+        server.expect(once(), requestTo(SEARCH_URI))
+                .andExpect(content().json("""
+                        {"query":"roadmap","filter":{"property":"object","value":"page"},"page_size":20}
+                        """))
+                .andExpect(content().string(not(containsString("\"start_cursor\""))))
+                .andRespond(withSuccess(pageSearchResponse(), MediaType.APPLICATION_JSON));
+
+        client.searchPages(ACCESS_TOKEN, "roadmap", null, 20);
+
+        server.verify();
+    }
+
+    /** Notion이 지원하는 각 icon 변형은 사용자가 볼 수 있는 emoji 또는 URL 문자열로 평탄화해야 한다. */
+    @ParameterizedTest
+    @MethodSource("pageIconMappings")
+    void retrievePage_mapsSupportedIconVariants(String iconJson, String expectedIcon) {
+        server.expect(once(), requestTo(PAGE_URI))
+                .andRespond(withSuccess(pageResponse(iconJson), MediaType.APPLICATION_JSON));
+
+        NotionPageSummary result = client.retrievePage(ACCESS_TOKEN, "page-id");
+
+        assertThat(result.icon()).isEqualTo(expectedIcon);
+        server.verify();
+    }
+
+    /** 페이지 조회는 외부 ID를 문자열 결합하지 않고 단일 path segment로 조립해 표시 정보를 반환해야 한다. */
+    @Test
+    void retrievePage_usesPageIdPathSegmentAndMapsSummary() {
+        server.expect(once(), requestTo(PAGE_URI))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess(pageResponse(), MediaType.APPLICATION_JSON));
+
+        NotionPageSummary result = client.retrievePage(ACCESS_TOKEN, "page-id");
+
+        assertThat(result.id()).isEqualTo("page-id");
+        assertThat(result.title()).isEqualTo("Roadmap 2026");
+        assertThat(result.url()).isEqualTo("https://www.notion.so/page-id");
+        assertThat(result.icon()).isEqualTo("\uD83D\uDE80");
+        assertThat(result.lastEditedTime()).isEqualTo("2026-07-28T01:02:03.000Z");
+        server.verify();
     }
 
     /** Notion이 선택 항목으로 제공하는 표시 정보는 null인 상태로 보존해야 한다. */
@@ -187,6 +263,22 @@ class RestClientNotionApiClientTest {
         );
     }
 
+    /** Page icon 공식 변형과 무버전 응답 모델에 담을 표시 문자열의 대응을 제공한다. */
+    private static Stream<Arguments> pageIconMappings() {
+        return Stream.of(
+                Arguments.of("{\"type\":\"emoji\",\"emoji\":\"🎯\"}", "🎯"),
+                Arguments.of(
+                        "{\"type\":\"file\",\"file\":{\"url\":\"https://cdn.example.com/icon.png\"}}",
+                        "https://cdn.example.com/icon.png"),
+                Arguments.of(
+                        "{\"type\":\"external\",\"external\":{\"url\":\"https://example.com/icon.png\"}}",
+                        "https://example.com/icon.png"),
+                Arguments.of(
+                        "{\"type\":\"custom_emoji\",\"custom_emoji\":{\"url\":\"https://cdn.example.com/custom.png\"}}",
+                        "https://cdn.example.com/custom.png")
+        );
+    }
+
     /** Notion 공식 users/me 응답 구조 중 Client가 소비하는 전체 필드를 제공한다. */
     private String successResponse() {
         return """
@@ -203,6 +295,30 @@ class RestClientNotionApiClientTest {
                   "request_id": "request-id"
                 }
                 """;
+    }
+
+    /** Search 응답의 results 배열과 next_cursor를 검증할 수 있는 Notion 페이지 응답을 제공한다. */
+    private String pageSearchResponse() {
+        return """
+                {"object":"list","results":[%s],"next_cursor":"cursor-2","has_more":true}
+                """.formatted(pageResponse());
+    }
+
+    /** title 속성, URL, emoji icon, 마지막 수정 시각을 포함한 최소 Page 응답을 제공한다. */
+    private String pageResponse() {
+        return pageResponse("{\"type\":\"emoji\",\"emoji\":\"🚀\"}");
+    }
+
+    /** icon 변형별 Client 평탄화 계약을 검증할 수 있는 최소 Page 응답을 제공한다. */
+    private String pageResponse(String iconJson) {
+        return """
+                {"object":"page","id":"page-id","url":"https://www.notion.so/page-id",
+                 "last_edited_time":"2026-07-28T01:02:03.000Z",
+                 "icon":%s,
+                 "properties":{"title":{"id":"title","type":"title",
+                 "title":[{"type":"text","plain_text":"Roadmap ","text":{"content":"Roadmap "}},
+                 {"type":"text","plain_text":"2026","text":{"content":"2026"}}]}}}
+                """.formatted(iconJson);
     }
 
     /** 테스트 전용의 유효한 API 설정을 제공한다. */

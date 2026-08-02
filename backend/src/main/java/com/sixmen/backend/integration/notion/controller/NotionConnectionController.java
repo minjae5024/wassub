@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.PathVariable;
 
 /** 인증된 Workspace 멤버가 공유 Notion 연결을 조회·진단하고 OWNER가 해제하는 HTTP 경계다. */
 @RestController

@@ -12,6 +12,8 @@ import com.sixmen.backend.integration.notion.client.NotionApiClient;
 import com.sixmen.backend.integration.notion.client.NotionApiException;
 import com.sixmen.backend.integration.notion.client.NotionApiFailure;
 import com.sixmen.backend.integration.notion.client.NotionBotUser;
+import com.sixmen.backend.integration.notion.client.NotionPageSearchResult;
+import com.sixmen.backend.integration.notion.client.NotionPageSummary;
 import com.sixmen.backend.integration.notion.client.NotionTokenRefreshException;
 import com.sixmen.backend.integration.notion.client.NotionTokenRefreshFailure;
 import org.junit.jupiter.api.BeforeEach;
@@ -86,6 +88,45 @@ class NotionApiServiceTest {
         verify(tokenRefreshService).refreshIfUnchanged(SERVICE_USER_ID, "first-access-ciphertext");
         verify(apiClient).retrieveCurrentBot("first-access-token");
         verify(apiClient).retrieveCurrentBot("latest-access-token");
+    }
+
+    /** 페이지 검색도 bot 조회와 같은 401 단 한 번 갱신 경계를 통해 최신 token으로 재시도해야 한다. */
+    @Test
+    void searchPages_retriesOnceWithLatestSnapshotAfterRefresh() {
+        NotionPageSearchResult expected = new NotionPageSearchResult(java.util.List.of(), "next-cursor");
+        when(accessTokenService.load(SERVICE_USER_ID)).thenReturn(FIRST_SNAPSHOT, LATEST_SNAPSHOT);
+        when(apiClient.searchPages("first-access-token", "roadmap", "cursor-1", 20))
+                .thenThrow(new NotionApiException(NotionApiFailure.UNAUTHORIZED));
+        when(tokenRefreshService.refreshIfUnchanged(SERVICE_USER_ID, "first-access-ciphertext"))
+                .thenReturn(NotionTokenRefreshOutcome.REFRESHED);
+        when(apiClient.searchPages("latest-access-token", "roadmap", "cursor-1", 20)).thenReturn(expected);
+
+        assertThat(service.searchPages(SERVICE_USER_ID, "roadmap", "cursor-1", 20)).isSameAs(expected);
+
+        verify(accessTokenService, times(2)).load(SERVICE_USER_ID);
+        verify(tokenRefreshService).refreshIfUnchanged(SERVICE_USER_ID, "first-access-ciphertext");
+        verify(apiClient).searchPages("first-access-token", "roadmap", "cursor-1", 20);
+        verify(apiClient).searchPages("latest-access-token", "roadmap", "cursor-1", 20);
+    }
+
+    /** 페이지 조회도 갱신 후 재시도 결과를 반환해 리소스 종류에 따른 401 정책 차이를 만들지 않아야 한다. */
+    @Test
+    void retrievePage_retriesOnceWithLatestSnapshotAfterRefresh() {
+        NotionPageSummary expected = new NotionPageSummary(
+                "page-id", "Roadmap", "https://www.notion.so/page-id", null, "2026-07-28T01:02:03.000Z");
+        when(accessTokenService.load(SERVICE_USER_ID)).thenReturn(FIRST_SNAPSHOT, LATEST_SNAPSHOT);
+        when(apiClient.retrievePage("first-access-token", "page-id"))
+                .thenThrow(new NotionApiException(NotionApiFailure.UNAUTHORIZED));
+        when(tokenRefreshService.refreshIfUnchanged(SERVICE_USER_ID, "first-access-ciphertext"))
+                .thenReturn(NotionTokenRefreshOutcome.ALREADY_REFRESHED);
+        when(apiClient.retrievePage("latest-access-token", "page-id")).thenReturn(expected);
+
+        assertThat(service.retrievePage(SERVICE_USER_ID, "page-id")).isSameAs(expected);
+
+        verify(accessTokenService, times(2)).load(SERVICE_USER_ID);
+        verify(tokenRefreshService).refreshIfUnchanged(SERVICE_USER_ID, "first-access-ciphertext");
+        verify(apiClient).retrievePage("first-access-token", "page-id");
+        verify(apiClient).retrievePage("latest-access-token", "page-id");
     }
 
     /** 다른 요청이 갱신한 경우에도 최신 snapshot을 읽어 한 번만 재시도해야 한다. */
