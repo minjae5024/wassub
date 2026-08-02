@@ -3,6 +3,7 @@ package com.sixmen.backend.global.exception;
 import com.sixmen.backend.global.response.ErrorResponse;
 import com.sixmen.backend.global.response.ErrorResponse.FieldError;
 import com.sixmen.backend.integration.gitlab.exception.GitLabDashboardAccessException;
+import com.sixmen.backend.integration.gitlab.exception.SetupTicketInvalidException;
 import com.sixmen.backend.workspace.exception.ToolContextException;
 import com.sixmen.backend.integration.gitlab.exception.GitLabDashboardApiException;
 import com.sixmen.backend.integration.notion.client.NotionApiException;
@@ -18,6 +19,7 @@ import com.sixmen.backend.integration.notion.service.InvalidNotionOAuthCallbackE
 import com.sixmen.backend.integration.notion.service.NotionConnectionDisconnectException;
 import com.sixmen.backend.integration.notion.service.NotionConnectionUnavailableException;
 import com.sixmen.backend.workspace.exception.WorkspaceAlreadyConnectedException;
+import com.sixmen.backend.workspace.exception.WorkspaceDeletionException;
 import com.sixmen.backend.workspace.exception.WorkspaceMembershipException;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
@@ -55,7 +57,14 @@ public class GlobalExceptionHandler {
     private static final String WORKSPACE_NOT_CANDIDATE_MESSAGE = "워크스페이스 참여 후보가 아닙니다.";
     private static final String WORKSPACE_ALREADY_MEMBER_MESSAGE = "이미 참여한 워크스페이스입니다.";
     private static final String WORKSPACE_ENDED_MESSAGE = "종료된 워크스페이스입니다.";
+    private static final String WORKSPACE_DELETE_NOT_FOUND_MESSAGE = "워크스페이스를 찾을 수 없습니다.";
+    private static final String WORKSPACE_DELETE_NOT_OWNER_MESSAGE = "워크스페이스 OWNER만 삭제할 수 있습니다.";
+    private static final String WORKSPACE_GITLAB_CLEANUP_FAILED_MESSAGE =
+            "GitLab 연동 정리에 실패해 삭제를 중단했습니다. 잠시 후 다시 시도해 주세요.";
+    private static final String WORKSPACE_OWNED_EXISTS_MESSAGE =
+            "OWNER인 워크스페이스가 남아 있어 탈퇴할 수 없습니다. 워크스페이스를 먼저 삭제해 주세요.";
     private static final String GITLAB_WORKSPACE_NOT_FOUND_MESSAGE = "워크스페이스를 찾을 수 없습니다.";
+    private static final String SETUP_TICKET_INVALID_MESSAGE = "GitLab 인증이 만료되었습니다. 다시 시도해 주세요.";
     private static final String GITLAB_NOT_MEMBER_MESSAGE = "워크스페이스 접근 권한이 없습니다.";
     private static final String GITLAB_NOT_CONNECTED_MESSAGE = "GitLab 프로젝트 연결이 필요합니다.";
     private static final String GITLAB_REAUTH_REQUIRED_MESSAGE = "GitLab 연결을 다시 연결해 주세요.";
@@ -303,6 +312,21 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * setup ticket 만료는 로그인 만료와 구분한다.
+     *
+     * <p>Why: 401로 내려보내면 클라이언트가 refresh를 시도하고 실패 시 AT/RT를 지운다.
+     * 티켓은 로그인 상태와 무관하므로 410으로 "이 자원이 만료됨"만 알린다.
+     */
+    @ExceptionHandler(SetupTicketInvalidException.class)
+    public ResponseEntity<ErrorResponse> handleSetupTicketInvalid(
+            SetupTicketInvalidException exception,
+            HttpServletRequest request
+    ) {
+        log.warn("Setup ticket rejected: path={}", request.getRequestURI());
+        return gitLabError(HttpStatus.GONE, SETUP_TICKET_INVALID_MESSAGE, request);
+    }
+
+    /**
      * Treats illegal arguments from application code as bad requests.
      */
     @ExceptionHandler(IllegalArgumentException.class)
@@ -342,6 +366,29 @@ public class GlobalExceptionHandler {
             case NOT_CANDIDATE -> workspaceError(HttpStatus.FORBIDDEN, WORKSPACE_NOT_CANDIDATE_MESSAGE, request);
             case ALREADY_MEMBER -> workspaceError(HttpStatus.CONFLICT, WORKSPACE_ALREADY_MEMBER_MESSAGE, request);
             case WORKSPACE_ENDED -> workspaceError(HttpStatus.CONFLICT, WORKSPACE_ENDED_MESSAGE, request);
+        };
+    }
+
+    /**
+     * Maps workspace deletion and withdrawal failures to public-safe responses.
+     *
+     * <p>Why: 사유별 상태 코드가 없으면 모두 500으로 나가 클라이언트가 "OWNER 워크스페이스를 먼저
+     * 삭제하라" 같은 복구 안내를 할 수 없다.
+     */
+    @ExceptionHandler(WorkspaceDeletionException.class)
+    public ResponseEntity<ErrorResponse> handleWorkspaceDeletion(
+            WorkspaceDeletionException exception,
+            HttpServletRequest request
+    ) {
+        log.warn("Workspace deletion refused: reason={}, path={}", exception.reason(), request.getRequestURI());
+        return switch (exception.reason()) {
+            case WORKSPACE_NOT_FOUND ->
+                    workspaceError(HttpStatus.NOT_FOUND, WORKSPACE_DELETE_NOT_FOUND_MESSAGE, request);
+            case NOT_OWNER -> workspaceError(HttpStatus.FORBIDDEN, WORKSPACE_DELETE_NOT_OWNER_MESSAGE, request);
+            case GITLAB_CLEANUP_FAILED ->
+                    workspaceError(HttpStatus.BAD_GATEWAY, WORKSPACE_GITLAB_CLEANUP_FAILED_MESSAGE, request);
+            case OWNED_WORKSPACE_EXISTS ->
+                    workspaceError(HttpStatus.CONFLICT, WORKSPACE_OWNED_EXISTS_MESSAGE, request);
         };
     }
 

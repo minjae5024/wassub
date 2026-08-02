@@ -13,6 +13,7 @@ import com.sixmen.backend.integration.gitlab.client.GitLabMergeRequestDashboardC
 import com.sixmen.backend.integration.gitlab.client.GitLabMergeRequestDashboardClient.GitLabMergeRequestRecord;
 import com.sixmen.backend.integration.gitlab.client.GitLabMergeRequestDashboardClient.GitLabUserRecord;
 import com.sixmen.backend.integration.gitlab.client.GitLabPageResult;
+import com.sixmen.backend.integration.gitlab.service.dto.dashboard.views.GitLabTeamFlowItemResponse;
 import com.sixmen.backend.integration.gitlab.service.dto.dashboard.views.GitLabTeamFlowResponse;
 import java.time.Instant;
 import java.util.List;
@@ -127,38 +128,65 @@ class GitLabTeamFlowViewServiceTest {
     }
 
     @Test
-    @DisplayName("팀 흐름 view_병목 목록_updatedAt 오래된 순으로 최대 5건만 담는다")
-    void teamFlow_bottlenecks_areOldestFirstAndCapped() {
+    @DisplayName("팀 흐름 view_items_createdAt 오래된 순으로 전체를 담는다")
+    void teamFlow_items_areOldestCreatedFirstAndNotCapped() {
+        // Why: 5건 제한이 없다. 병목 판정을 서버가 하지 않고 오래 열린 MR을 위에 둔다.
         givenOpenMergeRequests(
-                mergeRequest(79L, "mergeable", false, 0, "2026-07-29T09:00:00Z"),
-                mergeRequest(78L, "conflict", true, 0, "2026-07-28T09:00:00Z"),
-                mergeRequest(73L, "conflict", false, 0, "2026-07-27T09:00:00Z"),
-                mergeRequest(68L, "conflict", true, 0, "2026-07-26T09:00:00Z"),
-                mergeRequest(67L, "unchecked", false, 0, "2026-07-25T09:00:00Z"),
-                mergeRequest(66L, "unchecked", false, 0, "2026-07-24T09:00:00Z")
+                createdAt(mergeRequest(79L, "mergeable", false, 0, "2026-07-29T09:00:00Z"), "2026-07-26T00:00:00Z"),
+                createdAt(mergeRequest(78L, "conflict", true, 0, "2026-07-28T09:00:00Z"), "2026-07-25T00:00:00Z"),
+                createdAt(mergeRequest(73L, "conflict", false, 0, "2026-07-27T09:00:00Z"), "2026-07-24T00:00:00Z"),
+                createdAt(mergeRequest(68L, "conflict", true, 0, "2026-07-26T09:00:00Z"), "2026-07-23T00:00:00Z"),
+                createdAt(mergeRequest(67L, "unchecked", false, 0, "2026-07-25T09:00:00Z"), "2026-07-22T00:00:00Z"),
+                createdAt(mergeRequest(66L, "unchecked", false, 0, "2026-07-24T09:00:00Z"), "2026-07-21T00:00:00Z")
         );
 
         GitLabTeamFlowResponse result = service.teamFlow(USER_ID, WORKSPACE_ID);
 
-        assertThat(result.bottlenecks()).hasSize(5);
-        assertThat(result.bottlenecks())
-                .extracting(bottleneck -> bottleneck.iid())
-                .containsExactly(66L, 67L, 68L, 73L, 78L);
+        assertThat(result.items()).hasSize(6);
+        assertThat(result.items())
+                .extracting(GitLabTeamFlowItemResponse::iid)
+                .containsExactly(66L, 67L, 68L, 73L, 78L, 79L);
     }
 
     @Test
-    @DisplayName("팀 흐름 view_병목 목록_draft를 제외한다")
-    void teamFlow_bottlenecks_excludeDrafts() {
+    @DisplayName("팀 흐름 view_items_draft를 제외한다")
+    void teamFlow_items_excludeDrafts() {
         givenOpenMergeRequests(
-                draftOf(mergeRequest(66L, "mergeable", false, 0, "2026-07-24T09:00:00Z")),
-                mergeRequest(79L, "mergeable", false, 0, "2026-07-29T09:00:00Z")
+                draftOf(createdAt(mergeRequest(66L, "mergeable", false, 0, "2026-07-24T09:00:00Z"),
+                        "2026-07-21T00:00:00Z")),
+                createdAt(mergeRequest(79L, "mergeable", false, 0, "2026-07-29T09:00:00Z"), "2026-07-26T00:00:00Z")
         );
 
         GitLabTeamFlowResponse result = service.teamFlow(USER_ID, WORKSPACE_ID);
 
-        assertThat(result.bottlenecks())
-                .extracting(bottleneck -> bottleneck.iid())
+        assertThat(result.items())
+                .extracting(GitLabTeamFlowItemResponse::iid)
                 .containsExactly(79L);
+        assertThat(result.draftCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("팀 흐름 view_items_MR 상세 필드와 sha를 담는다")
+    void teamFlow_items_carryDetailFieldsAndSha() {
+        givenOpenMergeRequests(
+                reviewedBy(createdAt(mergeRequest(53L, "mergeable", false, 1, "2026-07-28T14:08:00Z"),
+                        "2026-07-25T08:00:00Z")));
+
+        GitLabTeamFlowResponse result = service.teamFlow(USER_ID, WORKSPACE_ID);
+
+        GitLabTeamFlowItemResponse item = result.items().get(0);
+        assertThat(item.iid()).isEqualTo(53L);
+        assertThat(item.title()).isEqualTo("MR 53");
+        assertThat(item.webUrl()).isEqualTo("https://lab.ssafy.com/mr/53");
+        assertThat(item.sourceBranch()).isEqualTo("feature/53");
+        assertThat(item.targetBranch()).isEqualTo("develop");
+        assertThat(item.author().userId()).isEqualTo(AUTHOR);
+        assertThat(item.reviewers()).extracting(user -> user.userId()).containsExactly(REVIEWER);
+        assertThat(item.userNotesCount()).isEqualTo(1);
+        assertThat(item.detailedMergeStatus()).isEqualTo("mergeable");
+        assertThat(item.sha()).isEqualTo("sha53");
+        assertThat(item.createdAt()).isEqualTo(Instant.parse("2026-07-25T08:00:00Z"));
+        assertThat(item.updatedAt()).isEqualTo(Instant.parse("2026-07-28T14:08:00Z"));
     }
 
     @Test
@@ -188,21 +216,21 @@ class GitLabTeamFlowViewServiceTest {
         assertThat(result.mergeableCount()).isZero();
         assertThat(result.reviewerAssignedCount()).isZero();
         assertThat(result.mergeReadyPercentage()).isZero();
-        assertThat(result.bottlenecks()).isEmpty();
+        assertThat(result.items()).isEmpty();
     }
 
     @Test
-    @DisplayName("팀 흐름 view_updatedAt이 없는 MR_병목 목록 뒤로 밀린다")
-    void teamFlow_missingUpdatedAt_sortsLast() {
+    @DisplayName("팀 흐름 view_createdAt이 없는 MR_items 뒤로 밀린다")
+    void teamFlow_missingCreatedAt_sortsLast() {
         givenOpenMergeRequests(
-                withoutUpdatedAt(mergeRequest(80L, "mergeable", false, 0, "2026-07-29T10:00:00Z")),
-                mergeRequest(79L, "mergeable", false, 0, "2026-07-29T09:00:00Z")
+                createdAt(mergeRequest(80L, "mergeable", false, 0, "2026-07-29T10:00:00Z"), null),
+                createdAt(mergeRequest(79L, "mergeable", false, 0, "2026-07-29T09:00:00Z"), "2026-07-26T00:00:00Z")
         );
 
         GitLabTeamFlowResponse result = service.teamFlow(USER_ID, WORKSPACE_ID);
 
-        assertThat(result.bottlenecks())
-                .extracting(bottleneck -> bottleneck.iid())
+        assertThat(result.items())
+                .extracting(GitLabTeamFlowItemResponse::iid)
                 .containsExactly(79L, 80L);
     }
 
@@ -248,7 +276,8 @@ class GitLabTeamFlowViewServiceTest {
                 Instant.parse("2026-07-20T00:00:00Z"),
                 Instant.parse(updatedAt),
                 detailedMergeStatus,
-                hasConflicts
+                hasConflicts,
+                "sha" + iid
         );
     }
 
@@ -260,8 +289,14 @@ class GitLabTeamFlowViewServiceTest {
         return copyOf(base, true, base.reviewers(), base.updatedAt());
     }
 
-    private GitLabMergeRequestRecord withoutUpdatedAt(GitLabMergeRequestRecord base) {
-        return copyOf(base, base.draft(), base.reviewers(), null);
+    private GitLabMergeRequestRecord createdAt(GitLabMergeRequestRecord base, String createdAt) {
+        return new GitLabMergeRequestRecord(
+                base.mergeRequestId(), base.iid(), base.title(), base.state(), base.author(),
+                base.webUrl(), base.mergeStatus(), base.sourceBranch(), base.targetBranch(),
+                base.assignees(), base.reviewers(), base.draft(), base.userNotesCount(),
+                createdAt == null ? null : Instant.parse(createdAt), base.updatedAt(),
+                base.detailedMergeStatus(), base.hasConflicts(), base.sha()
+        );
     }
 
     private GitLabMergeRequestRecord copyOf(
@@ -274,7 +309,8 @@ class GitLabTeamFlowViewServiceTest {
                 base.mergeRequestId(), base.iid(), base.title(), base.state(), base.author(),
                 base.webUrl(), base.mergeStatus(), base.sourceBranch(), base.targetBranch(),
                 base.assignees(), reviewers, draft, base.userNotesCount(),
-                base.createdAt(), updatedAt, base.detailedMergeStatus(), base.hasConflicts()
+                base.createdAt(), updatedAt, base.detailedMergeStatus(), base.hasConflicts(),
+                base.sha()
         );
     }
 

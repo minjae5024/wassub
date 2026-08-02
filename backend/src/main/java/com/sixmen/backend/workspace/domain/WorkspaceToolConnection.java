@@ -8,6 +8,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
@@ -19,6 +20,11 @@ import lombok.NoArgsConstructor;
 @Table(name = "workspace_tool_connections", uniqueConstraints = {
         @UniqueConstraint(name = "uk_workspace_tool_connection_project",
                 columnNames = {"provider", "instance_id", "external_project_id"})
+}, indexes = {
+        // Why: findByWorkspaceIdAndProvider 는 모든 GitLab 대시보드 API 가 매 요청 실행한다.
+        // 유니크 제약은 provider 로 시작해 workspace_id 조회에 쓰이지 못하고 전체 스캔이 된다.
+        @Index(name = "idx_workspace_tool_connection_workspace_provider",
+                columnList = "workspace_id, provider")
 })
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)

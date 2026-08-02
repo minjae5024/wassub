@@ -11,6 +11,7 @@ import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
 @Component
@@ -124,6 +125,35 @@ public class GitLabApiClient {
             return token;
         } catch (GitLabIntegrationException e) { throw e; }
         catch (RuntimeException e) { throw new GitLabIntegrationException("GitLab project access token rotate failed", e); }
+    }
+
+    // Why: 워크스페이스 삭제 시 GitLab 에 살아있는 PAT 를 남기면 유효기간까지 프로젝트 접근이 가능한
+    // 토큰이 방치된다. 이미 없는 토큰(404)은 정리 목표가 달성된 상태이므로 성공으로 취급한다.
+    public void revokeProjectAccessToken(String accessToken, long projectId, long tokenId) {
+        try {
+            apiClient.delete()
+                    .uri("/projects/{projectId}/access_tokens/{tokenId}", projectId, tokenId)
+                    .header("Authorization", "Bearer " + accessToken)
+                    .retrieve().toBodilessEntity();
+        } catch (HttpClientErrorException.NotFound e) {
+            // 이미 회수된 토큰. 추가 조치 없음.
+        } catch (RuntimeException e) {
+            throw new GitLabIntegrationException("GitLab project access token revoke failed", e);
+        }
+    }
+
+    // Why: 웹훅을 남기면 연동이 끊긴 뒤에도 GitLab 이 우리 서버로 이벤트를 계속 전송한다.
+    public void deleteProjectHook(String accessToken, long projectId, long hookId) {
+        try {
+            apiClient.delete()
+                    .uri("/projects/{projectId}/hooks/{hookId}", projectId, hookId)
+                    .header("Authorization", "Bearer " + accessToken)
+                    .retrieve().toBodilessEntity();
+        } catch (HttpClientErrorException.NotFound e) {
+            // 이미 삭제된 웹훅. 추가 조치 없음.
+        } catch (RuntimeException e) {
+            throw new GitLabIntegrationException("GitLab project hook delete failed", e);
+        }
     }
 
     public GitLabTokenResponse exchangeRefreshToken(String refreshToken) {

@@ -1,6 +1,6 @@
 package com.sixmen.backend.integration.gitlab.service;
 
-import com.sixmen.backend.global.exception.InvalidTokenException;
+import com.sixmen.backend.integration.gitlab.exception.SetupTicketInvalidException;
 import com.sixmen.backend.integration.oauth.OAuthTokenCipher;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -58,15 +58,15 @@ public class GitLabSetupAuthorizationService {
     private String validatedEncryptedAccessToken(Long userId, String ticket) {
         String stored = redis.opsForValue().get(keyFor(ticket));
         if (stored == null) {
-            throw new InvalidTokenException();
+            throw new SetupTicketInvalidException();
         }
         int separatorIndex = stored.indexOf(':');
         if (separatorIndex < 0) {
-            throw new InvalidTokenException();
+            throw new SetupTicketInvalidException();
         }
         String ownerId = stored.substring(0, separatorIndex);
         if (!ownerId.equals(String.valueOf(userId))) {
-            throw new InvalidTokenException();
+            throw new SetupTicketInvalidException();
         }
         return stored.substring(separatorIndex + 1);
     }

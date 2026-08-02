@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.sixmen.backend.global.exception.InvalidTokenException;
+import com.sixmen.backend.integration.gitlab.exception.SetupTicketInvalidException;
 import com.sixmen.backend.integration.oauth.OAuthTokenCipher;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -57,23 +57,23 @@ class GitLabSetupAuthorizationServiceTest {
     }
 
     @Test
-    @DisplayName("다른 사용자가 ticket으로 조회하면 InvalidTokenException을 던진다")
+    @DisplayName("다른 사용자가 ticket으로 조회하면 SetupTicketInvalidException을 던진다")
     void ticket_forAnotherUserIsRejected() {
         when(redis.opsForValue()).thenReturn(valueOperations);
         when(valueOperations.get(GitLabSetupAuthorizationService.keyFor("ticket"))).thenReturn("10:encrypted-value");
 
         assertThatThrownBy(() -> service.accessTokenFor(11L, "ticket"))
-                .isInstanceOf(InvalidTokenException.class);
+                .isInstanceOf(SetupTicketInvalidException.class);
     }
 
     @Test
-    @DisplayName("존재하지 않거나 만료된 ticket은 InvalidTokenException을 던진다")
+    @DisplayName("존재하지 않거나 만료된 ticket은 SetupTicketInvalidException을 던진다")
     void accessTokenFor_missingOrExpiredTicket_throwsInvalidToken() {
         when(redis.opsForValue()).thenReturn(valueOperations);
         when(valueOperations.get(GitLabSetupAuthorizationService.keyFor("ticket"))).thenReturn(null);
 
         assertThatThrownBy(() -> service.accessTokenFor(10L, "ticket"))
-                .isInstanceOf(InvalidTokenException.class);
+                .isInstanceOf(SetupTicketInvalidException.class);
     }
 
     @Test
@@ -98,13 +98,13 @@ class GitLabSetupAuthorizationServiceTest {
     }
 
     @Test
-    @DisplayName("consumeAccessToken은 다른 사용자의 ticket이면 InvalidTokenException을 던지고 삭제하지 않는다")
+    @DisplayName("consumeAccessToken은 다른 사용자의 ticket이면 SetupTicketInvalidException을 던지고 삭제하지 않는다")
     void consumeAccessToken_forAnotherUser_throwsWithoutDeleting() {
         when(redis.opsForValue()).thenReturn(valueOperations);
         when(valueOperations.get(GitLabSetupAuthorizationService.keyFor("ticket"))).thenReturn("10:encrypted-value");
 
         assertThatThrownBy(() -> service.consumeAccessToken(11L, "ticket"))
-                .isInstanceOf(InvalidTokenException.class);
+                .isInstanceOf(SetupTicketInvalidException.class);
 
         verify(redis, org.mockito.Mockito.never()).delete(org.mockito.ArgumentMatchers.anyString());
     }

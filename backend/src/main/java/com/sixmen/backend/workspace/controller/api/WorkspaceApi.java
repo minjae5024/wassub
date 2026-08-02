@@ -5,6 +5,7 @@ import com.sixmen.backend.global.response.ErrorResponse;
 import com.sixmen.backend.workspace.dto.CreateWorkspaceRequest;
 import com.sixmen.backend.workspace.dto.JoinWorkspaceResponse;
 import com.sixmen.backend.workspace.dto.WorkspaceAccessResponse;
+import com.sixmen.backend.workspace.dto.WorkspaceAccessResponse.WorkspaceSummary;
 import com.sixmen.backend.workspace.dto.WorkspaceResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -13,6 +14,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PathVariable;
 
@@ -48,4 +50,24 @@ public interface WorkspaceApi {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "Authorization Bearer AT가 없거나 유효하지 않은 요청", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))})
     @SecurityRequirement(name = "bearerAuth")
     ApiResponse<WorkspaceAccessResponse> access(@AuthenticationPrincipal Long userId);
+
+    @Operation(summary = "참여 중인 워크스페이스 목록 조회", description = "요청자가 실제로 참여 중인 워크스페이스만 역할 및 종료 여부와 함께 반환한다. "
+            + "참여 후보는 포함하지 않으므로 워크스페이스 전환 화면에 사용한다.")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공", content = @Content(mediaType = "application/json", schema = @Schema(implementation = WorkspaceSummary.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "Authorization Bearer AT가 없거나 유효하지 않은 요청", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))})
+    @SecurityRequirement(name = "bearerAuth")
+    ApiResponse<List<WorkspaceSummary>> list(@AuthenticationPrincipal Long userId);
+
+    @Operation(summary = "워크스페이스 삭제", description = "OWNER만 호출할 수 있다. GitLab 웹훅과 Project Access Token을 먼저 회수한 뒤 "
+            + "워크스페이스·멤버십·참여 후보·연동 정보(암호화된 PAT 포함)를 모두 삭제한다. "
+            + "GitLab 자원 정리가 실패하면 삭제를 중단하고 502를 반환한다.")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "삭제 성공"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "Authorization Bearer AT가 없거나 유효하지 않은 요청", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "OWNER가 아님", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "워크스페이스를 찾을 수 없음", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "502", description = "GitLab 자원 정리 실패 — 재시도 필요", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))})
+    @SecurityRequirement(name = "bearerAuth")
+    ApiResponse<Void> delete(@AuthenticationPrincipal Long userId, @PathVariable Long workspaceId);
 }

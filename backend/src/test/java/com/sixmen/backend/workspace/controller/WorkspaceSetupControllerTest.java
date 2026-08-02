@@ -7,7 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.sixmen.backend.global.exception.InvalidTokenException;
+import com.sixmen.backend.integration.gitlab.exception.SetupTicketInvalidException;
 import com.sixmen.backend.global.security.JwtTokenProvider;
 import com.sixmen.backend.integration.gitlab.handler.GitLabOAuthSuccessHandler;
 import com.sixmen.backend.integration.gitlab.service.GitLabProjectDiscoveryService;
@@ -74,13 +74,16 @@ class WorkspaceSetupControllerTest {
                 .andExpect(jsonPath("$.data[0].selected").value(false));
     }
 
+    // Why: 401로 내려보내면 클라이언트가 로그인 만료로 오인해 refresh 를 시도하고, 실패 시
+    // 저장된 AT/RT 까지 지운다. ticket 만료는 로그인 상태와 무관하므로 410 으로 구분한다.
     @Test
-    @DisplayName("무효한 ticket으로 조회하면 401을 반환한다")
-    void projects_invalidTicket_returnsUnauthorized() throws Exception {
-        when(setupAuthorizationService.accessTokenFor(userId, "bad-ticket")).thenThrow(new InvalidTokenException());
+    @DisplayName("무효한 ticket으로 조회하면 410을 반환한다")
+    void projects_invalidTicket_returnsGone() throws Exception {
+        when(setupAuthorizationService.accessTokenFor(userId, "bad-ticket"))
+                .thenThrow(new SetupTicketInvalidException());
 
         mockMvc.perform(get("/api/workspaces/setup/projects").param("ticket", "bad-ticket")
                         .header("Authorization", "Bearer " + accessToken))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isGone());
     }
 }

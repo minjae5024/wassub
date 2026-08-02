@@ -32,6 +32,8 @@ public class GitLabOAuthSuccessHandler implements AuthenticationSuccessHandler {
     public static final String SESSION_STARTED_AT = "gitlab.oauth.started-at";
     public static final String SESSION_PURPOSE = "gitlab.oauth.purpose";
     public static final String PURPOSE_LOGIN = "LOGIN";
+    /** 이미 로그인한 사용자가 워크스페이스를 추가로 만들기 위해 setupTicket 만 재발급받는 흐름. */
+    public static final String PURPOSE_WORKSPACE_SETUP = "WORKSPACE_SETUP";
     private final OAuth2AuthorizedClientService authorizedClientService;
     private final GitLabApiClient apiClient;
     private final OAuthTokenCipher cipher;
@@ -65,6 +67,8 @@ public class GitLabOAuthSuccessHandler implements AuthenticationSuccessHandler {
         try {
             if (PURPOSE_LOGIN.equals(purpose)) {
                 handleLogin(response, authentication, session);
+            } else if (PURPOSE_WORKSPACE_SETUP.equals(purpose)) {
+                handleWorkspaceSetup(response, authentication, session);
             } else {
                 rejectUnsupportedPurpose(authentication, session, purpose);
             }
@@ -99,6 +103,43 @@ public class GitLabOAuthSuccessHandler implements AuthenticationSuccessHandler {
                 redirect.queryParam("setupTicket", ticket);
             }
             response.sendRedirect(redirect.toUriString());
+        } finally {
+            authorizedClientService.removeAuthorizedClient(oauth.getAuthorizedClientRegistrationId(), oauth.getName());
+            clear(session);
+        }
+    }
+
+    /**
+     * 이미 로그인한 사용자가 워크스페이스를 추가하려는 흐름. 로그인 code 는 발급하지 않고
+     * setupTicket 만 재발급한다.
+     *
+     * <p>Why: 로그인 핸들러는 멤버십이 없을 때만 티켓을 발급하므로 워크스페이스를 이미 가진
+     * 사용자는 두 번째 워크스페이스를 만들 수 없다. 이 경로는 멤버십 수와 무관하게 발급한다.
+     */
+    private void handleWorkspaceSetup(HttpServletResponse response, Authentication authentication,
+                                      HttpSession session) throws IOException {
+        if (!(authentication instanceof OAuth2AuthenticationToken oauth)) throw new GitLabIntegrationException("Invalid OAuth authentication");
+        try {
+            OAuth2AuthorizedClient client = authorizedClientService.loadAuthorizedClient(
+                    oauth.getAuthorizedClientRegistrationId(), oauth.getName());
+            if (client == null || client.getAccessToken() == null) {
+                throw new GitLabIntegrationException("OAuth token response is incomplete");
+            }
+            GitLabApiClient.GitLabUser gitLabUser = apiClient.findCurrentUser(client.getAccessToken().getTokenValue());
+            User user = accountService.findOrCreate(gitLabUser);
+            // Why: 콜백은 시작 요청과 다른 인증 문맥으로 돌아온다. 시작한 사용자와 GitLab 으로 인증한
+            // 사용자가 다르면 남의 계정에 워크스페이스를 연결할 수 있으므로 거부한다.
+            Object startedBy = session == null ? null : session.getAttribute(SESSION_USER_ID);
+            if (!user.getId().equals(startedBy)) {
+                throw new GitLabIntegrationException("GitLab account does not match the requesting user");
+            }
+            String ticket = generateTicket();
+            setupAuthorizationService.store(ticket, user.getId(),
+                    cipher.encrypt(client.getAccessToken().getTokenValue()));
+            String redirect = UriComponentsBuilder.fromUriString(frontendBaseUrl)
+                    .path("/workspaces/new").queryParam("setupTicket", ticket)
+                    .toUriString();
+            response.sendRedirect(redirect);
         } finally {
             authorizedClientService.removeAuthorizedClient(oauth.getAuthorizedClientRegistrationId(), oauth.getName());
             clear(session);

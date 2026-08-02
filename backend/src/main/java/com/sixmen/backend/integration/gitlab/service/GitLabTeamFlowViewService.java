@@ -2,8 +2,10 @@ package com.sixmen.backend.integration.gitlab.service;
 
 import com.sixmen.backend.integration.gitlab.client.GitLabMergeRequestDashboardClient;
 import com.sixmen.backend.integration.gitlab.client.GitLabMergeRequestDashboardClient.GitLabMergeRequestRecord;
+import com.sixmen.backend.integration.gitlab.client.GitLabMergeRequestDashboardClient.GitLabUserRecord;
 import com.sixmen.backend.integration.gitlab.client.GitLabPageResult;
-import com.sixmen.backend.integration.gitlab.service.dto.dashboard.views.GitLabTeamFlowBottleneckResponse;
+import com.sixmen.backend.integration.gitlab.service.dto.dashboard.common.GitLabUserResponse;
+import com.sixmen.backend.integration.gitlab.service.dto.dashboard.views.GitLabTeamFlowItemResponse;
 import com.sixmen.backend.integration.gitlab.service.dto.dashboard.views.GitLabTeamFlowResponse;
 import java.util.Comparator;
 import java.util.List;
@@ -31,9 +33,6 @@ public class GitLabTeamFlowViewService {
 
     /** 열린 MR은 실측 최대 5건이라 한 페이지로 전부 받는다. */
     private static final int MERGE_REQUEST_PAGE_SIZE = 100;
-
-    /** 정체 목록의 길이. 화면이 요약이므로 전부 나열하지 않는다. */
-    private static final int BOTTLENECK_LIMIT = 5;
 
     private static final String STATE_OPENED = "opened";
     private static final String STATUS_CONFLICT = "conflict";
@@ -74,7 +73,7 @@ public class GitLabTeamFlowViewService {
                 mergeableCount,
                 (int) active.stream().filter(this::hasReviewer).count(),
                 mergeReadyPercentage(mergeableCount, active.size()),
-                bottlenecks(active),
+                items(active),
                 page.totalElements(),
                 page.hasNext()
         );
@@ -92,24 +91,49 @@ public class GitLabTeamFlowViewService {
     }
 
     /**
-     * 오래 갱신되지 않은 활성 MR을 앞에 둔다. {@code updatedAt}이 없으면 정렬 기준이 없어 뒤로 밀린다.
+     * 오래 열려 있는 활성 MR을 앞에 둔다. {@code createdAt}이 없으면 정렬 기준이 없어 뒤로 밀린다.
+     *
+     * <p>Why: {@code updatedAt}이 아니라 {@code createdAt}으로 정렬한다. {@code updatedAt}은 라벨
+     * 변경·리베이스·승인 같은 시스템 이벤트로도 갱신되므로 3주째 머지되지 않은 MR이 방금 갱신된 것처럼
+     * 보인다. {@code createdAt}은 불변이라 재조회해도 순서가 튀지 않는다.
      *
      * <p>"정체"를 서버가 판정하지 않는다 — 며칠부터 정체인지는 표시 정책이고, 경과 시간을 굳혀 보내면
      * 화면을 열어둔 채로 시간이 지나도 값이 갱신되지 않는다.
      */
-    private List<GitLabTeamFlowBottleneckResponse> bottlenecks(List<GitLabMergeRequestRecord> active) {
+    private List<GitLabTeamFlowItemResponse> items(List<GitLabMergeRequestRecord> active) {
         return active.stream()
                 .sorted(Comparator.comparing(
-                        GitLabMergeRequestRecord::updatedAt,
+                        GitLabMergeRequestRecord::createdAt,
                         Comparator.nullsLast(Comparator.naturalOrder())))
-                .limit(BOTTLENECK_LIMIT)
-                .map(mergeRequest -> new GitLabTeamFlowBottleneckResponse(
+                .map(mergeRequest -> new GitLabTeamFlowItemResponse(
                         mergeRequest.iid(),
                         mergeRequest.title(),
                         mergeRequest.webUrl(),
+                        mergeRequest.sourceBranch(),
+                        mergeRequest.targetBranch(),
+                        user(mergeRequest.author()),
+                        users(mergeRequest.reviewers()),
+                        mergeRequest.userNotesCount() == null ? 0 : mergeRequest.userNotesCount(),
+                        mergeRequest.detailedMergeStatus(),
+                        mergeRequest.sha(),
+                        mergeRequest.createdAt(),
                         mergeRequest.updatedAt()
                 ))
                 .toList();
+    }
+
+    private List<GitLabUserResponse> users(List<GitLabUserRecord> records) {
+        if (records == null) {
+            return List.of();
+        }
+        return records.stream().map(this::user).toList();
+    }
+
+    private GitLabUserResponse user(GitLabUserRecord record) {
+        if (record == null) {
+            return null;
+        }
+        return new GitLabUserResponse(record.userId(), record.username(), record.name(), record.avatarUrl());
     }
 
     private boolean isDraft(GitLabMergeRequestRecord mergeRequest) {

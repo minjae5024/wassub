@@ -17,6 +17,8 @@ public class GitLabMergeRequestDashboardClient extends AbstractGitLabDashboardCl
 
     private static final ParameterizedTypeReference<List<GitLabMergeRequestRecord>> MERGE_REQUEST_LIST_TYPE =
             new ParameterizedTypeReference<>() { };
+    private static final ParameterizedTypeReference<List<GitLabDiscussionRecord>> DISCUSSION_LIST_TYPE =
+            new ParameterizedTypeReference<>() { };
 
     public GitLabMergeRequestDashboardClient(
             RestClient.Builder builder,
@@ -67,6 +69,28 @@ public class GitLabMergeRequestDashboardClient extends AbstractGitLabDashboardCl
                 uriBuilder -> uriBuilder.path("/projects/{projectId}/merge_requests/{iid}/changes")
                         .build(projectId, iid),
                 GitLabMergeRequestChangesRecord.class
+        );
+    }
+
+    /**
+     * Retrieves merge request discussions by project-local iid.
+     */
+    public GitLabPageResult<GitLabDiscussionRecord> discussions(
+            String accessToken,
+            long projectId,
+            long iid,
+            int page,
+            int size
+    ) {
+        return getPage(
+                accessToken,
+                uriBuilder -> uriBuilder.path("/projects/{projectId}/merge_requests/{iid}/discussions")
+                        .queryParam("page", page)
+                        .queryParam("per_page", size)
+                        .build(projectId, iid),
+                DISCUSSION_LIST_TYPE,
+                page,
+                size
         );
     }
 
@@ -140,7 +164,10 @@ public class GitLabMergeRequestDashboardClient extends AbstractGitLabDashboardCl
             // 않아 resolvable 스레드가 없고, 실측(2026-07-29) MR 73건 전부 true인 상수였다.
             // 미해결 리뷰 코멘트 유무는 user_notes_count로 판단한다.
             @JsonProperty("detailed_merge_status") String detailedMergeStatus,
-            @JsonProperty("has_conflicts") Boolean hasConflicts
+            @JsonProperty("has_conflicts") Boolean hasConflicts,
+            // Why: MR 최신 커밋의 SHA. views/merge-requests/{iid}가 이 값으로 commit statuses
+            // (Jenkins CI 결과)를 조회한다. 목록 응답에 이미 오므로 추가 호출이 필요 없다.
+            String sha
     ) {
     }
 
@@ -170,6 +197,25 @@ public class GitLabMergeRequestDashboardClient extends AbstractGitLabDashboardCl
             @JsonProperty("id") Long mergeRequestId,
             Long iid,
             List<GitLabFileChangeRecord> changes
+    ) {
+    }
+
+    public record GitLabDiscussionRecord(
+            String id,
+            List<GitLabNoteRecord> notes
+    ) {
+    }
+
+    // Why: individual_note·resolvable은 읽지 않는다 — 이 프로젝트는 인라인 diff 코멘트를 쓰지 않아
+    // 실측(2026-07-31, MR 53) 전부 individual_note=true, resolvable=false인 상수였다.
+    // system은 반드시 읽는다 — 같은 실측에서 9건 중 8건이 시스템 노트였다.
+    public record GitLabNoteRecord(
+            @JsonProperty("id") Long noteId,
+            String body,
+            Boolean system,
+            GitLabUserRecord author,
+            @JsonProperty("created_at") Instant createdAt,
+            @JsonProperty("updated_at") Instant updatedAt
     ) {
     }
 }
