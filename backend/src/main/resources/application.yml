@@ -129,7 +129,7 @@ integration:
       attempt-ttl: ${NOTION_OAUTH_ATTEMPT_TTL:5m}
       frontend-base-uri: ${FRONTEND_BASE_URI:http://localhost:3000}
       cookie-secure: ${NOTION_COOKIE_SECURE:true}
-      allowed-return-paths: ${NOTION_ALLOWED_RETURN_PATHS:/notion/complete}
+      allowed-return-paths: ${NOTION_ALLOWED_RETURN_PATHS:/settings/integrations}
 
   gitlab:
     base-url: https://lab.ssafy.com

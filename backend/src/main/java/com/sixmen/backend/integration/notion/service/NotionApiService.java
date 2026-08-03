@@ -4,6 +4,7 @@ import com.sixmen.backend.integration.notion.client.NotionApiClient;
 import com.sixmen.backend.integration.notion.client.NotionApiException;
 import com.sixmen.backend.integration.notion.client.NotionApiFailure;
 import com.sixmen.backend.integration.notion.client.NotionBotUser;
+import com.sixmen.backend.integration.notion.client.NotionCreatedPage;
 import com.sixmen.backend.integration.notion.client.NotionDatabaseResource;
 import com.sixmen.backend.integration.notion.client.NotionPageSearchResult;
 import com.sixmen.backend.integration.notion.client.NotionPageSummary;
@@ -63,6 +64,20 @@ public final class NotionApiService {
         return executeWithRecovery(
                 serviceWorkspaceId,
                 accessToken -> apiClient.createDatabase(accessToken, parentPageId, purpose)
+        );
+    }
+
+    /** Page 생성도 token refresh와 rate-limit recovery를 공통 provider 경계에서 적용한다. */
+    public NotionCreatedPage createPage(
+            Long serviceWorkspaceId,
+            String dataSourceId,
+            String titlePropertyName,
+            String title,
+            String markdown
+    ) {
+        return executeWithRecovery(
+                serviceWorkspaceId,
+                accessToken -> apiClient.createPage(accessToken, dataSourceId, titlePropertyName, title, markdown)
         );
     }
 

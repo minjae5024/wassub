@@ -19,4 +19,12 @@ public interface NotionApiClient {
 
     /** Notion Database 식별자로 URL과 생성된 Data Source 식별자를 조회한다. */
     NotionDatabaseResource retrieveDatabase(String accessToken, String databaseId);
+
+    /** 활성 Data Source에 새 문서 Page를 생성한다. */
+    NotionCreatedPage createPage(
+            String accessToken,
+            String dataSourceId,
+            String titlePropertyName,
+            String title,
+            String markdown);
 }

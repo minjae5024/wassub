@@ -13,6 +13,7 @@ import com.sixmen.backend.integration.notion.client.NotionApiException;
 import com.sixmen.backend.integration.notion.client.NotionApiFailure;
 import com.sixmen.backend.integration.notion.client.NotionBotUser;
 import com.sixmen.backend.integration.notion.client.NotionDatabaseResource;
+import com.sixmen.backend.integration.notion.client.NotionCreatedPage;
 import com.sixmen.backend.integration.notion.client.NotionPageSearchResult;
 import com.sixmen.backend.integration.notion.client.NotionPageSummary;
 import com.sixmen.backend.integration.notion.client.NotionTokenRefreshException;
@@ -263,6 +264,20 @@ class NotionApiServiceTest {
         verify(retrySleeper).sleep(Duration.ofSeconds(2));
         verify(apiClient, times(2)).createDatabase("first-access-token", "parent-page-id", NotionDatabasePurpose.MEETING);
         verifyNoInteractions(tokenRefreshService);
+    }
+
+    /** Page 생성도 공통 recovery 경계에서 workspace token을 읽고 Markdown 원문을 위임한다. */
+    @Test
+    void createPage_usesWorkspaceTokenAndPreservesMarkdown() {
+        NotionCreatedPage expected = new NotionCreatedPage("page-1", "https://www.notion.so/page-1");
+        when(accessTokenService.load(SERVICE_USER_ID)).thenReturn(FIRST_SNAPSHOT);
+        when(apiClient.createPage("first-access-token", "ds-1", "회의명", "회의록", "# 본문"))
+                .thenReturn(expected);
+
+        assertThat(service.createPage(SERVICE_USER_ID, "ds-1", "회의명", "회의록", "# 본문")).isSameAs(expected);
+
+        verify(accessTokenService).load(SERVICE_USER_ID);
+        verify(apiClient).createPage("first-access-token", "ds-1", "회의명", "회의록", "# 본문");
     }
 
     /** 테스트가 token을 보유하지 않는 안전한 bot 응답만 만들도록 provider 불변식을 채운다. */
