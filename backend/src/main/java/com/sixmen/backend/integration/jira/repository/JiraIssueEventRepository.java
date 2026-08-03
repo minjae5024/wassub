@@ -7,6 +7,7 @@ import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface JiraIssueEventRepository extends JpaRepository<JiraIssueEvent, Long> {
 
@@ -20,4 +21,9 @@ public interface JiraIssueEventRepository extends JpaRepository<JiraIssueEvent, 
     @Modifying
     @Query("delete from JiraIssueEvent e where e.occurredAt < :threshold")
     int deleteOlderThan(Instant threshold);
+
+    /** 워크스페이스 삭제 시 그 팀의 활동 이벤트를 일괄 제거한다(workspace 단위). */
+    @Modifying
+    @Query("delete from JiraIssueEvent e where e.workspaceId = :workspaceId")
+    int deleteAllByWorkspaceId(@Param("workspaceId") Long workspaceId);
 }

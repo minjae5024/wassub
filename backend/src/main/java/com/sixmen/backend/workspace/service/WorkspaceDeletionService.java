@@ -35,6 +35,7 @@ public class WorkspaceDeletionService {
     private final WorkspaceDataEraser dataEraser;
     private final GitLabApiClient gitLabApiClient;
     private final OAuthTokenCipher cipher;
+    private final List<WorkspaceResourceCleaner> cleaners;
 
     /**
      * 워크스페이스를 삭제한다. OWNER만 호출할 수 있다.
@@ -45,7 +46,24 @@ public class WorkspaceDeletionService {
     public void delete(Long userId, Long workspaceId) {
         requireOwner(userId, workspaceId);
         releaseGitLabResources(workspaceId);
+        releaseToolResources(workspaceId);
         dataEraser.erase(workspaceId);
+    }
+
+    /**
+     * 도구 연동(Jira 웹훅·Notion 토큰 등)의 외부 자원을 회수한다. GitLab PAT와 달리 <b>best-effort</b>다
+     * — 하나가 실패해도 로그만 남기고 삭제를 계속한다. 사용자가 삭제하려는데 외부 API 장애로 막히면
+     * 안 되고, 남은 웹훅/토큰은 수명이 짧거나 우리가 더는 보관하지 않기 때문이다.
+     */
+    private void releaseToolResources(Long workspaceId) {
+        for (WorkspaceResourceCleaner cleaner : cleaners) {
+            try {
+                cleaner.releaseExternal(workspaceId);
+            } catch (RuntimeException exception) {
+                log.warn("Tool resource release failed (continuing deletion): cleaner={}, workspaceId={}",
+                        cleaner.getClass().getSimpleName(), workspaceId, exception);
+            }
+        }
     }
 
     private void requireOwner(Long userId, Long workspaceId) {

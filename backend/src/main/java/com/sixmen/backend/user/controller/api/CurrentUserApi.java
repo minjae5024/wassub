@@ -20,7 +20,7 @@ public interface CurrentUserApi {
     @Operation(
             summary = "회원 탈퇴",
             description = "사용자에 연결된 멤버십·참여 후보·도구 계정·OAuth 토큰과 Refresh Token을 모두 삭제합니다. "
-                    + "OWNER인 워크스페이스가 남아 있으면 409를 반환하므로, 워크스페이스를 먼저 삭제해야 합니다."
+                    + "OWNER인 워크스페이스가 있으면 해당 워크스페이스(연동 외부 자원 포함)까지 함께 삭제합니다."
     )
     ApiResponse<Void> withdraw(@AuthenticationPrincipal Long userId);
 }

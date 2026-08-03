@@ -64,8 +64,6 @@ public class GlobalExceptionHandler {
     private static final String WORKSPACE_DELETE_NOT_OWNER_MESSAGE = "워크스페이스 OWNER만 삭제할 수 있습니다.";
     private static final String WORKSPACE_GITLAB_CLEANUP_FAILED_MESSAGE =
             "GitLab 연동 정리에 실패해 삭제를 중단했습니다. 잠시 후 다시 시도해 주세요.";
-    private static final String WORKSPACE_OWNED_EXISTS_MESSAGE =
-            "OWNER인 워크스페이스가 남아 있어 탈퇴할 수 없습니다. 워크스페이스를 먼저 삭제해 주세요.";
     private static final String GITLAB_WORKSPACE_NOT_FOUND_MESSAGE = "워크스페이스를 찾을 수 없습니다.";
     private static final String SETUP_TICKET_INVALID_MESSAGE = "GitLab 인증이 만료되었습니다. 다시 시도해 주세요.";
     private static final String GITLAB_NOT_MEMBER_MESSAGE = "워크스페이스 접근 권한이 없습니다.";
@@ -404,8 +402,6 @@ public class GlobalExceptionHandler {
             case NOT_OWNER -> workspaceError(HttpStatus.FORBIDDEN, WORKSPACE_DELETE_NOT_OWNER_MESSAGE, request);
             case GITLAB_CLEANUP_FAILED ->
                     workspaceError(HttpStatus.BAD_GATEWAY, WORKSPACE_GITLAB_CLEANUP_FAILED_MESSAGE, request);
-            case OWNED_WORKSPACE_EXISTS ->
-                    workspaceError(HttpStatus.CONFLICT, WORKSPACE_OWNED_EXISTS_MESSAGE, request);
         };
     }
 

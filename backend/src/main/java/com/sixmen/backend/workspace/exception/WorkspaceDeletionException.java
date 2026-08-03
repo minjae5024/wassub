@@ -34,8 +34,6 @@ public final class WorkspaceDeletionException extends RuntimeException {
          * GitLab 자원(PAT/웹훅) 정리에 실패했다.
          * Why: DB만 지우면 GitLab에 유효한 PAT가 방치되므로 삭제를 중단하고 재시도를 요구한다.
          */
-        GITLAB_CLEANUP_FAILED,
-        /** OWNER인 워크스페이스가 남아 있어 탈퇴할 수 없다. */
-        OWNED_WORKSPACE_EXISTS
+        GITLAB_CLEANUP_FAILED
     }
 }

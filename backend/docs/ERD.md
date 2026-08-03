@@ -11,7 +11,7 @@ erDiagram
     USERS ||--o{ USER_TOOL_ACCOUNTS : "외부 도구 계정 연결"
     USERS ||--o{ EXTERNAL_OAUTH_TOKENS : "외부 도구 연동"
     USERS ||--o| JIRA_CONNECTION_DETAILS : "Jira 상세"
-    USERS ||--o{ JIRA_ISSUE_EVENTS : "Jira 이슈 이벤트 로그"
+    WORKSPACES ||--o{ JIRA_ISSUE_EVENTS : "Jira 이슈 이벤트 로그"
     USERS ||--o{ WORKSPACE_MEMBERS : "워크스페이스 참여"
     WORKSPACES ||--o{ WORKSPACE_MEMBERS : "실제 참여자"
     WORKSPACES ||--o{ WORKSPACE_MEMBER_CANDIDATES : "GitLab 발견 후보"
@@ -76,7 +76,7 @@ erDiagram
 
     JIRA_ISSUE_EVENTS {
         BIGSERIAL id PK "고유 ID"
-        BIGINT owner_id "서비스 사용자 ID (Jira 연동 소유자, FK 아님)"
+        BIGINT workspace_id "팀(workspace) 단위 그룹 키 (FK 아님)"
         VARCHAR project_key "Jira 프로젝트 키"
         VARCHAR issue_key "Jira 이슈 키"
         VARCHAR issue_summary "이슈 제목 스냅샷 (nullable)"
@@ -330,11 +330,11 @@ Jira 웹훅으로 받은 이슈 변경 이벤트 1건을 그대로 적재한다.
 
 | 컬럼 | 비즈니스 의미 | 제약 |
 |---|---|---|
-| `owner_id` | Jira 연동 소유자(서비스 사용자) ID. FK 아님 | `NOT NULL` |
+| `workspace_id` | 팀(workspace) 단위 그룹 키. 웹훅도 workspaceId로 기록하고 활동 위젯도 workspaceId로 조회한다. FK 아님 | `NOT NULL` |
 | `event_type` | 원본 웹훅 이벤트명 (`jira:issue_updated` 등) | `NOT NULL`, `VARCHAR(64)` |
 | `change_field` / `from_value` / `to_value` | 웹훅 `changelog`에서 뽑은 변경 필드·전/후 값. 코멘트 등 changelog가 없는 이벤트는 모두 null | nullable |
 | `actor_name` | 변경을 일으킨 사람 표시 이름. 시스템 변경이면 null 가능 | nullable |
-| `(owner_id, project_key, occurred_at)` | 활동 피드 조회용 복합 인덱스 | `idx_jira_issue_events_owner_project_occurred` |
+| `(workspace_id, project_key, occurred_at)` | 활동 피드 조회용 복합 인덱스 | `idx_jira_issue_events_workspace_project_occurred` |
 
 - 보드가 아니라 `project_key`로 묶는다 — 웹훅 페이로드에 boardId가 없고 프로젝트 정보만 있어서다.
   조회 시점에 boardId → projectKey로 바꿔 찾는다.
