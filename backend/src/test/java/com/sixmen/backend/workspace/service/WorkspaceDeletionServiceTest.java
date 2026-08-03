@@ -23,6 +23,7 @@ import com.sixmen.backend.workspace.repository.WorkspaceMemberRepository;
 import com.sixmen.backend.workspace.repository.WorkspaceRepository;
 import com.sixmen.backend.workspace.repository.WorkspaceToolConnectionRepository;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
@@ -32,6 +33,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -56,6 +58,8 @@ class WorkspaceDeletionServiceTest {
     private GitLabApiClient gitLabApiClient;
     @Mock
     private OAuthTokenCipher cipher;
+    @Spy
+    private List<WorkspaceResourceCleaner> cleaners = new ArrayList<>();
 
     @InjectMocks
     private WorkspaceDeletionService service;

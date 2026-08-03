@@ -5,6 +5,7 @@ import jakarta.persistence.LockModeType;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -29,4 +30,9 @@ public interface NotionDocumentCreationRepository extends JpaRepository<NotionDo
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select creation from NotionDocumentCreation creation where creation.id = :id")
     Optional<NotionDocumentCreation> findByIdForUpdate(@Param("id") Long id);
+
+    /** 워크스페이스 삭제 시 그 팀의 문서 생성 이력을 Entity 적재 없이 일괄 제거한다. */
+    @Modifying(flushAutomatically = true)
+    @Query("delete from NotionDocumentCreation creation where creation.workspaceId = :workspaceId")
+    int deleteAllByWorkspaceIdInBulk(@Param("workspaceId") Long workspaceId);
 }

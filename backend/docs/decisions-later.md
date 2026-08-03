@@ -48,6 +48,7 @@
 | Jenkins 웹훅 payload 스키마 확정 | ~~Notification Plugin / Generic Webhook Trigger / Pipeline post 직접 호출 중 어느 것을 표준으로 쓸지 정해지지 않았다.~~ **[ADR-0010](adr/0010-jenkins-webhook-url-path-token.md)에서 Notification Plugin + URL 경로 토큰으로 실측·확정됨 — 이 항목은 병합 후 재검토 필요** | P2 | [flows/jenkins-integration.md](flows/jenkins-integration.md) |
 | Jenkins 웹훅 자동 등록 | 현재는 Jenkins 잡에 웹훅 URL·토큰을 수동 설정한다고 가정한다. 워크스페이스 설정 시점에 SSAGY가 Jenkins에 웹훅을 자동 등록하는 흐름이 필요 | P3 | [flows/jenkins-integration.md](flows/jenkins-integration.md) |
 | Jenkins 빌드 ↔ GitLab MR/커밋 매핑 | Jenkins payload에 GitLab projectId/SHA를 포함시키면 "이 빌드가 어느 MR에 대한 것인지" 연결할 수 있다. 현재는 workspaceId까지만 연결 | P3 | [flows/jenkins-integration.md](flows/jenkins-integration.md) |
+| Jenkins Credential 원격 삭제(연동 해제·워크스페이스 삭제 시) | 연동 해제·워크스페이스 삭제는 우리 DB의 `jenkins_connections`만 지우고 Jenkins에 등록된 Credential은 남긴다. 추가 API 호출·실패 처리 비용을 피한 MVP 방침(`JenkinsConnectionService.disconnect`·`JenkinsWorkspaceCleaner`) | P3 | [flows/account-deletion.md](flows/account-deletion.md) |
 
 ## ⚠️ 보류/조율 (지금 갈등이거나 미정인 것)
 

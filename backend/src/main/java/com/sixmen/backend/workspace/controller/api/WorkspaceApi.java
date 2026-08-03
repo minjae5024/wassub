@@ -60,8 +60,9 @@ public interface WorkspaceApi {
     ApiResponse<List<WorkspaceSummary>> list(@AuthenticationPrincipal Long userId);
 
     @Operation(summary = "워크스페이스 삭제", description = "OWNER만 호출할 수 있다. GitLab 웹훅과 Project Access Token을 먼저 회수한 뒤 "
-            + "워크스페이스·멤버십·참여 후보·연동 정보(암호화된 PAT 포함)를 모두 삭제한다. "
-            + "GitLab 자원 정리가 실패하면 삭제를 중단하고 502를 반환한다.")
+            + "워크스페이스·멤버십·참여 후보·연동 정보(암호화된 PAT 포함)와 도구 연동 데이터(Jira·Jenkins·Notion의 "
+            + "암호화 토큰·시크릿·스냅샷)를 모두 삭제한다. Jira 웹훅 해지·Notion 토큰 revoke 등 도구 외부 자원 회수는 "
+            + "best-effort이며 실패해도 삭제를 진행한다. GitLab 자원 정리가 실패하면 삭제를 중단하고 502를 반환한다.")
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "삭제 성공"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "Authorization Bearer AT가 없거나 유효하지 않은 요청", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class))),
