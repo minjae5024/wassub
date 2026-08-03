@@ -14,6 +14,7 @@ import com.sixmen.backend.integration.notion.service.NotionAccessTokenService;
 import com.sixmen.backend.integration.notion.service.NotionApiService;
 import com.sixmen.backend.integration.notion.service.NotionConnectionDisconnectService;
 import com.sixmen.backend.integration.notion.service.NotionConnectionDisconnectTransactionService;
+import com.sixmen.backend.integration.notion.service.NotionRetrySleeper;
 import com.sixmen.backend.workspace.service.WorkspaceAuthorizationService;
 import java.net.URI;
 import java.time.Clock;
@@ -58,6 +59,7 @@ class NotionOAuthCallbackConfigurationTest {
         contextRunner.run(context -> {
             assertThat(context.getStartupFailure()).isNull();
             assertThat(context).hasSingleBean(NotionApiService.class);
+            assertThat(context).hasSingleBean(NotionRetrySleeper.class);
         });
     }
 

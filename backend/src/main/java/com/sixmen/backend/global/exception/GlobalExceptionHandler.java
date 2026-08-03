@@ -243,7 +243,7 @@ public class GlobalExceptionHandler {
             case RATE_LIMITED -> notionError(HttpStatus.TOO_MANY_REQUESTS, NOTION_RATE_LIMIT_MESSAGE, request);
             case PROVIDER_UNAVAILABLE, NETWORK_ERROR ->
                     notionError(HttpStatus.SERVICE_UNAVAILABLE, NOTION_UNAVAILABLE_MESSAGE, request);
-            case INVALID_RESPONSE, UNKNOWN_PROVIDER_ERROR, CONFLICT ->
+            case BAD_REQUEST, INVALID_RESPONSE, UNKNOWN_PROVIDER_ERROR, CONFLICT ->
                     notionError(HttpStatus.BAD_GATEWAY, NOTION_BAD_RESPONSE_MESSAGE, request);
         };
     }

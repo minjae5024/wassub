@@ -4,9 +4,13 @@ import com.sixmen.backend.integration.notion.client.NotionApiClient;
 import com.sixmen.backend.integration.notion.client.NotionApiException;
 import com.sixmen.backend.integration.notion.client.NotionApiFailure;
 import com.sixmen.backend.integration.notion.client.NotionBotUser;
+import com.sixmen.backend.integration.notion.client.NotionDatabaseResource;
 import com.sixmen.backend.integration.notion.client.NotionPageSearchResult;
 import com.sixmen.backend.integration.notion.client.NotionPageSummary;
+import com.sixmen.backend.integration.notion.database.domain.NotionDatabasePurpose;
+import java.time.Duration;
 import java.util.Objects;
+import java.util.function.Function;
 
 /** Notion API 401을 token refresh와 정확히 한 번의 재시도로 조율한다. */
 public final class NotionApiService {
@@ -14,16 +18,19 @@ public final class NotionApiService {
     private final NotionAccessTokenService accessTokenService;
     private final NotionApiClient apiClient;
     private final NotionTokenRefreshService tokenRefreshService;
+    private final NotionRetrySleeper retrySleeper;
 
     /** token snapshot 조회, provider Client 호출, stale 401 refresh 경계를 주입받는다. */
     public NotionApiService(
             NotionAccessTokenService accessTokenService,
             NotionApiClient apiClient,
-            NotionTokenRefreshService tokenRefreshService
+            NotionTokenRefreshService tokenRefreshService,
+            NotionRetrySleeper retrySleeper
     ) {
         this.accessTokenService = Objects.requireNonNull(accessTokenService, "accessTokenService");
         this.apiClient = Objects.requireNonNull(apiClient, "apiClient");
         this.tokenRefreshService = Objects.requireNonNull(tokenRefreshService, "tokenRefreshService");
+        this.retrySleeper = Objects.requireNonNull(retrySleeper, "retrySleeper");
     }
 
     /**
@@ -31,79 +38,80 @@ public final class NotionApiService {
      * 두 번째 401은 추가 refresh를 막기 위해 재인증 필요 상태로만 변환한다.
      */
     public NotionBotUser retrieveCurrentBot(Long serviceWorkspaceId) {
-        NotionAccessTokenSnapshot firstSnapshot = accessTokenService.load(serviceWorkspaceId);
-        try {
-            return apiClient.retrieveCurrentBot(firstSnapshot.accessToken());
-        } catch (NotionApiException exception) {
-            if (exception.failure() != NotionApiFailure.UNAUTHORIZED) {
-                throw exception;
-            }
-        }
-
-        NotionTokenRefreshOutcome refreshOutcome = tokenRefreshService.refreshIfUnchanged(
-                serviceWorkspaceId,
-                firstSnapshot.accessTokenCiphertext()
-        );
-        if (refreshOutcome == NotionTokenRefreshOutcome.REAUTH_REQUIRED) {
-            throw new NotionConnectionUnavailableException();
-        }
-        if (refreshOutcome != NotionTokenRefreshOutcome.REFRESHED
-                && refreshOutcome != NotionTokenRefreshOutcome.ALREADY_REFRESHED) {
-            throw new NotionConnectionUnavailableException();
-        }
-
-        NotionAccessTokenSnapshot latestSnapshot = accessTokenService.load(serviceWorkspaceId);
-        try {
-            return apiClient.retrieveCurrentBot(latestSnapshot.accessToken());
-        } catch (NotionApiException exception) {
-            if (exception.failure() == NotionApiFailure.UNAUTHORIZED) {
-                throw new NotionConnectionUnavailableException();
-            }
-            throw exception;
-        }
+        return executeWithRecovery(serviceWorkspaceId, apiClient::retrieveCurrentBot);
     }
-    /** 페이지 검색도 최초 401에만 token을 갱신하고 최신 snapshot으로 한 번만 재시도한다. */
+
+    /** page 검색에도 다른 Notion 호출과 동일한 복구 정책을 적용한다. */
     public NotionPageSearchResult searchPages(Long serviceWorkspaceId, String query, String cursor, int pageSize) {
-        return executeWithSingleRefresh(
+        return executeWithRecovery(
                 serviceWorkspaceId,
                 accessToken -> apiClient.searchPages(accessToken, query, cursor, pageSize)
         );
     }
 
-
-    /** 페이지 조회도 bot 조회와 같은 401 갱신 경계를 사용해 연결 복구 정책을 일관되게 유지한다. */
+    /** page 단건 조회에도 다른 Notion 호출과 동일한 복구 정책을 적용한다. */
     public NotionPageSummary retrievePage(Long serviceWorkspaceId, String pageId) {
-        return executeWithSingleRefresh(serviceWorkspaceId, accessToken -> apiClient.retrievePage(accessToken, pageId));
+        return executeWithRecovery(serviceWorkspaceId, accessToken -> apiClient.retrievePage(accessToken, pageId));
     }
 
-    /** 첫 401에서만 refresh하고 재시도 401은 재인증 필요 상태로 바꾸는 공통 실행 경계다. */
-    private <T> T executeWithSingleRefresh(Long serviceWorkspaceId, java.util.function.Function<String, T> request) {
-        NotionAccessTokenSnapshot firstSnapshot = accessTokenService.load(serviceWorkspaceId);
-        try {
-            return request.apply(firstSnapshot.accessToken());
-        } catch (NotionApiException exception) {
-            if (exception.failure() != NotionApiFailure.UNAUTHORIZED) {
+    /** 새 Database를 만들며 401 갱신과 429 대기를 각각 한 번만 허용한다. */
+    public NotionDatabaseResource createDatabase(
+            Long serviceWorkspaceId,
+            String parentPageId,
+            NotionDatabasePurpose purpose
+    ) {
+        return executeWithRecovery(
+                serviceWorkspaceId,
+                accessToken -> apiClient.createDatabase(accessToken, parentPageId, purpose)
+        );
+    }
+
+    /** 기존 Database를 조회하며 다른 Notion 호출과 동일한 제한 복구 정책을 적용한다. */
+    public NotionDatabaseResource retrieveDatabase(Long serviceWorkspaceId, String databaseId) {
+        return executeWithRecovery(serviceWorkspaceId, accessToken -> apiClient.retrieveDatabase(accessToken, databaseId));
+    }
+
+    /**
+     * 401 token 갱신과 429 rate-limit 대기를 서로 독립적으로 한 번씩만 허용한다.
+     * 같은 실패가 반복되면 추가 provider 호출 없이 인증 실패를 변환하거나 원래 예외를 전파한다.
+     */
+    private <T> T executeWithRecovery(Long serviceWorkspaceId, Function<String, T> request) {
+        NotionAccessTokenSnapshot snapshot = accessTokenService.load(serviceWorkspaceId);
+        boolean tokenRefreshed = false;
+        boolean rateLimitRetried = false;
+
+        while (true) {
+            try {
+                return request.apply(snapshot.accessToken());
+            } catch (NotionApiException exception) {
+                if (exception.failure() == NotionApiFailure.UNAUTHORIZED) {
+                    if (tokenRefreshed) {
+                        throw new NotionConnectionUnavailableException();
+                    }
+                    refreshToken(serviceWorkspaceId, snapshot);
+                    snapshot = accessTokenService.load(serviceWorkspaceId);
+                    tokenRefreshed = true;
+                    continue;
+                }
+                if (exception.failure() == NotionApiFailure.RATE_LIMITED && !rateLimitRetried) {
+                    retrySleeper.sleep(exception.retryAfter().orElse(Duration.ofSeconds(1)));
+                    rateLimitRetried = true;
+                    continue;
+                }
                 throw exception;
             }
         }
+    }
 
+    /** 최초 실패에 사용한 암호문과 저장소 값이 같을 때만 token을 교체한다. */
+    private void refreshToken(Long serviceWorkspaceId, NotionAccessTokenSnapshot snapshot) {
         NotionTokenRefreshOutcome refreshOutcome = tokenRefreshService.refreshIfUnchanged(
                 serviceWorkspaceId,
-                firstSnapshot.accessTokenCiphertext()
+                snapshot.accessTokenCiphertext()
         );
         if (refreshOutcome != NotionTokenRefreshOutcome.REFRESHED
                 && refreshOutcome != NotionTokenRefreshOutcome.ALREADY_REFRESHED) {
             throw new NotionConnectionUnavailableException();
-        }
-
-        NotionAccessTokenSnapshot latestSnapshot = accessTokenService.load(serviceWorkspaceId);
-        try {
-            return request.apply(latestSnapshot.accessToken());
-        } catch (NotionApiException exception) {
-            if (exception.failure() == NotionApiFailure.UNAUTHORIZED) {
-                throw new NotionConnectionUnavailableException();
-            }
-            throw exception;
         }
     }
 }
