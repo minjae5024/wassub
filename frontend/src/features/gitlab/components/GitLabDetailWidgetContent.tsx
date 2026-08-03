@@ -1,20 +1,29 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type {
+  GitLabCiStatus,
   GitLabMergeRequestFlow,
   GitLabMyWork,
 } from "@/features/gitlab/api/gitlab-views-api";
 import type { CurrentUser } from "@/features/auth/api/auth-api";
 import {
+  GitLabPipelineStatusBadge,
+  getGitLabPipelineStatusLabel,
+  getGitLabPipelineSummary,
+  normalizeGitLabPipelineStatus,
+} from "@/features/gitlab/components/GitLabPipelineStatusBadge";
+import {
   gitLabRequests,
   type GitLabResourceError,
   type GitLabResourceState,
+  useGitLabMergeRequestReview,
   useGitLabResource,
 } from "@/features/gitlab/hooks/use-gitlab-resource";
 import {
   formatGitLabDateTime,
   toGitLabMergeRequestView,
+  toGitLabTeamMergeRequestView,
   type GitLabMergeRequestStatus,
   type GitLabMergeRequestView,
 } from "@/features/gitlab/model/gitlab-view-model";
@@ -23,10 +32,12 @@ import { useActiveWorkspace } from "@/features/workspace/components/ActiveWorksp
 type MergeRequestFilter = "all" | "authored" | "reviewer";
 
 const FILTERS = [
-  ["all", "내 차례 전체"],
+  ["all", "전체"],
   ["authored", "내가 등록"],
   ["reviewer", "내 리뷰"],
 ] as const satisfies ReadonlyArray<readonly [MergeRequestFilter, string]>;
+
+type Resource<T> = GitLabResourceState<T> & { retry: () => void };
 
 export function GitLabDetailWidgetContent() {
   const activeWorkspace = useActiveWorkspace();
@@ -35,15 +46,12 @@ export function GitLabDetailWidgetContent() {
       ? activeWorkspace.workspace.workspaceId
       : null;
   const myWork = useGitLabResource(workspaceId, gitLabRequests.myWork);
-  const currentUser = useGitLabResource(
-    workspaceId,
-    gitLabRequests.currentUser,
-  );
-  const flow = useGitLabResource(
-    workspaceId,
-    gitLabRequests.mergeRequestFlow,
-  );
+  const currentUser = useGitLabResource(workspaceId, gitLabRequests.currentUser);
+  const flow = useGitLabResource(workspaceId, gitLabRequests.mergeRequestFlow);
 
+  if (activeWorkspace.status === "loading") {
+    return <PageMessage message="워크스페이스를 불러오는 중입니다." />;
+  }
   if (activeWorkspace.status === "empty") {
     return <PageMessage message="연결된 워크스페이스가 없습니다." />;
   }
@@ -53,71 +61,89 @@ export function GitLabDetailWidgetContent() {
 
   return (
     <div className="space-y-10 py-6">
-      <MyWorkSection myWork={myWork} currentUser={currentUser} />
       <TeamFlowSection resource={flow} />
+      <MergeRequestsSection
+        workspaceId={workspaceId}
+        myWork={myWork}
+        currentUser={currentUser}
+        flow={flow}
+      />
     </div>
   );
 }
 
-function MyWorkSection({
+function MergeRequestsSection({
+  workspaceId,
   myWork,
   currentUser,
+  flow,
 }: {
-  myWork: GitLabResourceState<GitLabMyWork> & { retry: () => void };
-  currentUser: GitLabResourceState<CurrentUser> & { retry: () => void };
+  workspaceId: number | null;
+  myWork: Resource<GitLabMyWork>;
+  currentUser: Resource<CurrentUser>;
+  flow: Resource<GitLabMergeRequestFlow>;
 }) {
   const [filter, setFilter] = useState<MergeRequestFilter>("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  if (myWork.status === "loading" || currentUser.status === "loading") {
-    return <SectionLoading title="내 차례" />;
-  }
-  if (myWork.status === "error") {
-    return (
-      <SectionError title="내 차례" error={myWork.error} retry={myWork.retry} />
-    );
-  }
-  if (currentUser.status === "error") {
-    return (
-      <SectionError
-        title="내 차례"
-        error={currentUser.error}
-        retry={currentUser.retry}
-      />
-    );
-  }
-  if (myWork.status !== "ready" || currentUser.status !== "ready") {
-    return <SectionLoading title="내 차례" />;
-  }
-  if (currentUser.data.gitlabUserId === null) {
-    return (
-      <PageMessage message="GitLab 사용자 정보를 확인할 수 없어 MR 관계를 구분할 수 없습니다." />
-    );
-  }
-
-  const currentGitLabUserId = currentUser.data.gitlabUserId;
-  const all = myWork.data.items.map((item) =>
-    toGitLabMergeRequestView(item),
+  const teamMergeRequests = useMemo(
+    () =>
+      flow.status === "ready"
+        ? flow.data.items.map((item) => toGitLabTeamMergeRequestView(item))
+        : [],
+    [flow],
   );
-  const authored = all.filter((item) => item.authorId === currentGitLabUserId);
-  const reviewer = all.filter((item) => item.authorId !== currentGitLabUserId);
-  const byFilter = { all, authored, reviewer };
+  const personalMergeRequests = useMemo(() => {
+    if (myWork.status !== "ready") return [];
+    const shaByIid = new Map(teamMergeRequests.map((item) => [item.iid, item.sha]));
+    return myWork.data.items.map((item) => ({
+      ...toGitLabMergeRequestView(item),
+      sha: shaByIid.get(item.iid) ?? null,
+    }));
+  }, [myWork, teamMergeRequests]);
+
+  const currentGitLabUserId =
+    currentUser.status === "ready" ? currentUser.data.gitlabUserId : null;
+  const authored = personalMergeRequests.filter(
+    (item) => currentGitLabUserId !== null && item.authorId === currentGitLabUserId,
+  );
+  const reviewer = personalMergeRequests.filter(
+    (item) =>
+      currentGitLabUserId !== null &&
+      item.authorId !== null &&
+      item.authorId !== currentGitLabUserId,
+  );
+  const byFilter = { all: teamMergeRequests, authored, reviewer };
   const visible = byFilter[filter];
   const selected =
     visible.find((item) => item.id === selectedId) ?? visible[0] ?? null;
+  const filterResourceError =
+    filter === "all"
+      ? flow.status === "error"
+        ? flow.error
+        : null
+      : myWork.status === "error"
+        ? myWork.error
+        : currentUser.status === "error"
+          ? currentUser.error
+          : null;
+  const filterLoading =
+    filter === "all"
+      ? flow.status === "loading" || flow.status === "idle"
+      : myWork.status === "loading" ||
+        myWork.status === "idle" ||
+        currentUser.status === "loading" ||
+        currentUser.status === "idle";
 
   return (
-    <section aria-labelledby="gitlab-my-work-title">
+    <section aria-labelledby="gitlab-merge-requests-title">
       <SectionHeading
-        id="gitlab-my-work-title"
-        eyebrow="MY WORK"
-        title="내 차례"
-        description={`지금 행동이 필요한 MR ${myWork.data.actionableCount}건 · 확인 중 제외`}
+        id="gitlab-merge-requests-title"
+        eyebrow="MERGE REQUESTS"
+        title="Merge Request"
+        description="전체 활성 MR과 내가 작성하거나 리뷰할 MR을 확인합니다."
       />
-      <div
-        className="mt-4 flex flex-wrap gap-2"
-        aria-label="Merge Request 관계 필터"
-      >
+      <div className="mt-4 flex flex-wrap gap-2" aria-label="Merge Request 필터">
         {FILTERS.map(([value, label]) => (
           <button
             key={value}
@@ -130,20 +156,39 @@ function MyWorkSection({
                 : "bg-surface hover:bg-surface-subtle"
             }`}
           >
-            {label} {byFilter[value].length}
+            {label} {countLabel(value, flow, myWork, currentUser, byFilter[value].length)}
           </button>
         ))}
       </div>
 
-      {myWork.data.truncated ? (
+      {flow.status === "ready" && flow.data.draftCount > 0 ? (
+        <p className="mt-3 border border-line-subtle bg-surface-subtle p-2 text-xs font-bold text-content-muted">
+          Draft {flow.data.draftCount}건은 전체 목록에서 제외되었습니다.
+        </p>
+      ) : null}
+      {flow.status === "ready" && flow.data.truncated ? (
         <p className="mt-3 border border-danger bg-danger-surface p-2 text-xs font-bold text-danger-content">
-          GitLab 조회 제한으로 일부 MR만 표시됩니다.
+          GitLab 조회 제한으로 일부 MR만 표시합니다.
+        </p>
+      ) : null}
+      {myWork.status === "ready" && myWork.data.truncated && filter !== "all" ? (
+        <p className="mt-3 border border-danger bg-danger-surface p-2 text-xs font-bold text-danger-content">
+          개인 MR 조회 제한으로 일부 결과만 표시합니다.
         </p>
       ) : null}
 
       <div className="mt-3 grid gap-7 xl:grid-cols-[minmax(0,1.35fr)_minmax(20rem,0.8fr)]">
         <div className="border-y-2 border-line">
-          {visible.length > 0 ? (
+          {filterLoading ? (
+            <InlineMessage message="Merge Request를 불러오는 중입니다." />
+          ) : filterResourceError ? (
+            <InlineError
+              error={filterResourceError}
+              retry={filter === "all" ? flow.retry : myWork.retry}
+            />
+          ) : filter !== "all" && currentGitLabUserId === null ? (
+            <InlineMessage message="GitLab 사용자 정보가 없어 개인 MR을 구분할 수 없습니다." />
+          ) : visible.length > 0 ? (
             visible.map((mergeRequest) => (
               <MergeRequestButton
                 key={mergeRequest.id}
@@ -153,15 +198,29 @@ function MyWorkSection({
               />
             ))
           ) : (
-            <p className="bg-surface-subtle p-6 text-center text-xs font-bold text-content-muted">
-              이 조건에 해당하는 열린 Merge Request가 없습니다.
-            </p>
+            <InlineMessage message="이 조건에 해당하는 열린 Merge Request가 없습니다." />
           )}
         </div>
-        {selected ? <SelectedMergeRequest mergeRequest={selected} /> : null}
+        {selected ? (
+          <SelectedMergeRequest workspaceId={workspaceId} mergeRequest={selected} />
+        ) : null}
       </div>
     </section>
   );
+}
+
+function countLabel(
+  filter: MergeRequestFilter,
+  flow: Resource<GitLabMergeRequestFlow>,
+  myWork: Resource<GitLabMyWork>,
+  currentUser: Resource<CurrentUser>,
+  count: number,
+) {
+  const ready =
+    filter === "all"
+      ? flow.status === "ready"
+      : myWork.status === "ready" && currentUser.status === "ready";
+  return ready ? count : "-";
 }
 
 function MergeRequestButton({
@@ -191,10 +250,7 @@ function MergeRequestButton({
           <strong className="font-mono text-xs text-[#e24329]">
             {mergeRequest.id}
           </strong>
-          <StatusBadge
-            status={mergeRequest.status}
-            label={mergeRequest.statusLabel}
-          />
+          <StatusBadge status={mergeRequest.status} label={mergeRequest.statusLabel} />
           {mergeRequest.staleFor24Hours ? (
             <span className="border border-danger px-1.5 py-0.5 font-mono text-[9px] font-black text-danger-content">
               24H+
@@ -205,8 +261,8 @@ function MergeRequestButton({
           {mergeRequest.title}
         </strong>
         <span className="mt-1 block text-[10px] font-bold text-content-muted">
-          {mergeRequest.author} · 코멘트 {mergeRequest.userNotesCount} ·{" "}
-          {formatGitLabDateTime(mergeRequest.updatedAt)} · 파이프라인 API 연결 예정
+          {mergeRequest.author} · 코멘트 {mergeRequest.userNotesCount} · 생성{" "}
+          {formatGitLabDateTime(mergeRequest.createdAt)}
         </span>
       </span>
       <JiraKey summary={mergeRequest} />
@@ -215,42 +271,33 @@ function MergeRequestButton({
 }
 
 function SelectedMergeRequest({
+  workspaceId,
   mergeRequest,
 }: {
+  workspaceId: number | null;
   mergeRequest: GitLabMergeRequestView;
 }) {
+  const review = useGitLabMergeRequestReview(workspaceId, mergeRequest);
+
   return (
     <aside aria-labelledby="gitlab-selected-mr-title">
       <div className="border-2 border-line bg-surface p-4 shadow-[4px_4px_0_var(--theme-line)]">
         <p className="font-mono text-[10px] font-black tracking-[0.12em] text-content-muted">
           SELECTED MR
         </p>
-        <h3
-          id="gitlab-selected-mr-title"
-          className="mt-2 text-base font-black text-content"
-        >
+        <h3 id="gitlab-selected-mr-title" className="mt-2 text-base font-black text-content">
           <span className="font-mono text-[#e24329]">{mergeRequest.id}</span>{" "}
           {mergeRequest.title}
         </h3>
         <dl className="mt-4 divide-y divide-line-subtle border-y border-line-subtle text-xs">
           <DetailRow label="상태" value={mergeRequest.statusLabel} />
           <DetailRow label="작성자" value={mergeRequest.author} />
-          <DetailRow
-            label="리뷰어"
-            value={mergeRequest.reviewers.join(", ") || "미지정"}
-          />
+          <DetailRow label="리뷰어" value={mergeRequest.reviewers.join(", ") || "미지정"} />
           <DetailRow
             label="브랜치"
             value={`${mergeRequest.sourceBranch} → ${mergeRequest.targetBranch}`}
           />
-          <DetailRow
-            label="생성"
-            value={formatGitLabDateTime(mergeRequest.createdAt)}
-          />
-          <DetailRow
-            label="파이프라인"
-            value="API 연결 예정"
-          />
+          <DetailRow label="생성" value={formatGitLabDateTime(mergeRequest.createdAt)} />
           <DetailRow
             label="Jira 이슈"
             value={
@@ -267,6 +314,7 @@ function SelectedMergeRequest({
         <p className="mt-3 text-xs font-bold text-content-muted">
           {mergeRequest.statusDescription}
         </p>
+        <ReviewDetails resource={review} hasSha={mergeRequest.sha !== null} />
         <a
           href={mergeRequest.webUrl}
           target="_blank"
@@ -280,22 +328,143 @@ function SelectedMergeRequest({
   );
 }
 
-function TeamFlowSection({
+function ReviewDetails({
   resource,
+  hasSha,
 }: {
-  resource: GitLabResourceState<GitLabMergeRequestFlow> & { retry: () => void };
+  resource: ReturnType<typeof useGitLabMergeRequestReview>;
+  hasSha: boolean;
 }) {
+  if (!hasSha) {
+    return <InlineMessage message="전체 MR 정보를 불러와야 리뷰와 CI를 확인할 수 있습니다." />;
+  }
+  if (resource.status === "loading") {
+    return <InlineMessage message="리뷰와 CI 정보를 불러오는 중입니다." />;
+  }
+  if (resource.status === "error") {
+    return <InlineError error={resource.error} retry={resource.retry} />;
+  }
+  if (resource.status !== "ready") return null;
+
+  const summary = getGitLabPipelineSummary(resource.data.ciStatuses);
+  return (
+    <div className="mt-5 space-y-5">
+      <section aria-labelledby="gitlab-ci-title">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h4 id="gitlab-ci-title" className="font-mono text-xs font-black">
+            CI 상태
+          </h4>
+          <GitLabPipelineStatusBadge status={summary} />
+        </div>
+        {resource.data.ciStatuses.length > 0 ? (
+          <ul className="mt-2 space-y-2">
+            {resource.data.ciStatuses.map((status) => (
+              <CiStatusItem key={status.name} status={status} />
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-2 bg-surface-subtle p-3 text-xs text-content-muted">
+            빌드 대기 중이거나 아직 CI 정보가 없습니다.
+          </p>
+        )}
+      </section>
+
+      <section aria-labelledby="gitlab-discussions-title">
+        <h4 id="gitlab-discussions-title" className="font-mono text-xs font-black">
+          리뷰 코멘트 {resource.data.discussions.length}
+        </h4>
+        {resource.data.discussionsTruncated ? (
+          <p className="mt-2 text-xs font-bold text-danger-content">
+            코멘트가 100건을 넘어 일부만 표시합니다.
+          </p>
+        ) : null}
+        {resource.data.discussions.length > 0 ? (
+          <ul className="mt-2 space-y-2">
+            {resource.data.discussions.map((discussion) => (
+              <li key={discussion.noteId} className="border border-line-subtle p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                  <strong>
+                    {discussion.author
+                      ? discussion.author.displayName || discussion.author.username
+                      : "작성자 확인 불가"}
+                  </strong>
+                  <span className="text-content-muted">
+                    {formatGitLabDateTime(discussion.createdAt)}
+                    {discussion.createdAt !== null &&
+                    discussion.updatedAt !== null &&
+                    discussion.createdAt !== discussion.updatedAt
+                      ? " · 수정됨"
+                      : ""}
+                  </span>
+                </div>
+                <p className="mt-2 whitespace-pre-wrap break-words text-xs text-content">
+                  {discussion.body}
+                </p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-2 bg-surface-subtle p-3 text-xs text-content-muted">
+            리뷰 코멘트가 없습니다.
+          </p>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function CiStatusItem({ status }: { status: GitLabCiStatus }) {
+  const normalized = normalizeGitLabPipelineStatus(status.status);
+  const failureReason = getPipelineFailureReason(status);
+  return (
+    <li className="border border-line-subtle p-3 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <strong>{status.name}</strong>
+        <GitLabPipelineStatusBadge status={normalized} prefix="" />
+      </div>
+      {status.allowFailure ? (
+        <p className="mt-1 text-[10px] font-bold text-content-muted">실패 허용 작업</p>
+      ) : null}
+      {normalized === "failed" ? (
+        <p className="mt-2 font-bold text-danger-content">{failureReason}</p>
+      ) : null}
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10px] text-content-muted">
+        <span>
+          {status.finishedAt
+            ? `종료 ${formatGitLabDateTime(status.finishedAt)}`
+            : getGitLabPipelineStatusLabel(normalized)}
+        </span>
+        {status.targetUrl ? (
+          <a
+            href={status.targetUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-black text-accent underline"
+          >
+            Jenkins에서 확인
+          </a>
+        ) : (
+          <span>Jenkins 링크 없음</span>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function getPipelineFailureReason(status: GitLabCiStatus) {
+  const description = status.description?.trim() ?? "";
+  if (!description || description.toLowerCase() === "failed") {
+    return "빌드가 실패했습니다.";
+  }
+  return description;
+}
+
+function TeamFlowSection({ resource }: { resource: Resource<GitLabMergeRequestFlow> }) {
   if (resource.status === "loading" || resource.status === "idle") {
     return <SectionLoading title="팀 리뷰 흐름" />;
   }
   if (resource.status === "error") {
-    return (
-      <SectionError
-        title="팀 리뷰 흐름"
-        error={resource.error}
-        retry={resource.retry}
-      />
-    );
+    return <SectionError title="팀 리뷰 흐름" error={resource.error} retry={resource.retry} />;
   }
   if (resource.status !== "ready") {
     return <SectionLoading title="팀 리뷰 흐름" />;
@@ -320,47 +489,11 @@ function TeamFlowSection({
         title="팀 리뷰 흐름"
         description={`열린 MR ${data.openCount}건 · Merge Ready ${data.mergeReadyPercentage}%`}
       />
-      {data.truncated ? (
-        <p className="mt-3 text-xs font-bold text-danger-content">
-          조회 제한으로 팀 지표가 실제보다 작을 수 있습니다.
-        </p>
-      ) : null}
       <div className="mt-4 grid gap-3 sm:grid-cols-3 xl:grid-cols-6">
         {metrics.map(([label, value]) => (
           <MetricCard key={label} label={label} value={value} />
         ))}
       </div>
-      <h4 className="mt-5 font-mono text-xs font-black text-content-muted">
-        최근 갱신이 오래된 MR
-      </h4>
-      <ul className="mt-2 divide-y-2 divide-line border-2 border-line bg-surface">
-        {data.bottlenecks.length > 0 ? (
-          data.bottlenecks.map((item) => (
-            <li key={item.iid}>
-              <a
-                href={item.webUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center justify-between gap-3 p-3 hover:bg-surface-subtle"
-              >
-                <span className="min-w-0 truncate text-sm font-black">
-                  <span className="mr-2 font-mono text-[#e24329]">
-                    !{item.iid}
-                  </span>
-                  {item.title}
-                </span>
-                <span className="shrink-0 text-[10px] font-bold text-content-muted">
-                  {formatGitLabDateTime(item.updatedAt)}
-                </span>
-              </a>
-            </li>
-          ))
-        ) : (
-          <li className="p-4 text-center text-xs text-content-muted">
-            표시할 열린 MR이 없습니다.
-          </li>
-        )}
-      </ul>
     </section>
   );
 }
@@ -376,20 +509,12 @@ function JiraKey({ summary }: { summary: GitLabMergeRequestView }) {
   return (
     <span className="self-center font-mono text-[10px] font-black text-[#0052cc]">
       {summary.jiraKey}
-      {summary.additionalJiraKeyCount > 0
-        ? ` +${summary.additionalJiraKeyCount}`
-        : ""}
+      {summary.additionalJiraKeyCount > 0 ? ` +${summary.additionalJiraKeyCount}` : ""}
     </span>
   );
 }
 
-function StatusBadge({
-  status,
-  label,
-}: {
-  status: GitLabMergeRequestStatus;
-  label: string;
-}) {
+function StatusBadge({ status, label }: { status: GitLabMergeRequestStatus; label: string }) {
   const styles: Record<GitLabMergeRequestStatus, string> = {
     review: "bg-surface-subtle text-content",
     merge: "bg-success text-white",
@@ -397,9 +522,7 @@ function StatusBadge({
     inProgress: "bg-highlight text-content",
   };
   return (
-    <span
-      className={`border border-line px-1.5 py-0.5 font-mono text-[9px] font-black ${styles[status]}`}
-    >
+    <span className={`border border-line px-1.5 py-0.5 font-mono text-[9px] font-black ${styles[status]}`}>
       {label}
     </span>
   );
@@ -424,9 +547,7 @@ function SectionHeading({
       <h3 id={id} className="mt-1 text-xl font-black text-content">
         {title}
       </h3>
-      {description ? (
-        <p className="mt-1 text-xs text-content-muted">{description}</p>
-      ) : null}
+      {description ? <p className="mt-1 text-xs text-content-muted">{description}</p> : null}
     </div>
   );
 }
@@ -435,9 +556,7 @@ function MetricCard({ label, value }: { label: string; value: number }) {
   return (
     <div className="border-2 border-line bg-surface p-3">
       <p className="text-[10px] font-bold text-content-muted">{label}</p>
-      <strong className="mt-1 block font-mono text-2xl font-black">
-        {value}
-      </strong>
+      <strong className="mt-1 block font-mono text-2xl font-black">{value}</strong>
     </div>
   );
 }
@@ -446,22 +565,34 @@ function DetailRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-center justify-between gap-3 py-2">
       <dt className="font-bold text-content-muted">{label}</dt>
-      <dd className="max-w-[70%] break-words text-right font-black text-content">
-        {value}
-      </dd>
+      <dd className="max-w-[70%] break-words text-right font-black text-content">{value}</dd>
+    </div>
+  );
+}
+
+function InlineMessage({ message }: { message: string }) {
+  return <p className="bg-surface-subtle p-6 text-center text-xs font-bold text-content-muted">{message}</p>;
+}
+
+function InlineError({ error, retry }: { error: GitLabResourceError; retry: () => void }) {
+  return (
+    <div className="bg-danger-surface p-5 text-center">
+      <p className="text-xs font-bold text-danger-content">{error.message}</p>
+      <button
+        type="button"
+        onClick={() => (error.requiresLogin ? window.location.assign("/login") : retry())}
+        className="mt-3 border-2 border-line bg-surface px-3 py-1.5 font-mono text-[10px] font-black"
+      >
+        {error.requiresLogin ? "다시 로그인" : "다시 시도"}
+      </button>
     </div>
   );
 }
 
 function SectionLoading({ title }: { title: string }) {
   return (
-    <section
-      aria-busy="true"
-      className="border-2 border-dashed border-line-subtle bg-surface-subtle p-6"
-    >
-      <p className="text-sm font-bold text-content-muted">
-        {title} 정보를 불러오는 중입니다.
-      </p>
+    <section aria-busy="true" className="border-2 border-dashed border-line-subtle bg-surface-subtle p-6">
+      <p className="text-sm font-bold text-content-muted">{title} 정보를 불러오는 중입니다.</p>
     </section>
   );
 }
@@ -478,16 +609,7 @@ function SectionError({
   return (
     <section className="border-2 border-danger bg-danger-surface p-5">
       <h3 className="font-black text-danger-content">{title}</h3>
-      <p className="mt-1 text-xs text-danger-content">{error.message}</p>
-      <button
-        type="button"
-        onClick={() =>
-          error.requiresLogin ? window.location.assign("/login") : retry()
-        }
-        className="mt-3 border-2 border-line bg-surface px-3 py-1.5 font-mono text-[10px] font-black"
-      >
-        {error.requiresLogin ? "다시 로그인" : "다시 시도"}
-      </button>
+      <InlineError error={error} retry={retry} />
     </section>
   );
 }

@@ -1,15 +1,8 @@
 "use client";
 
-import {
-  GitLabPipelineStatusBadge,
-  type GitLabPipelineStatus,
-} from "@/features/gitlab/components/GitLabPipelineStatusBadge";
 import type { GitLabMergeRequestView } from "@/features/gitlab/model/gitlab-view-model";
 
-export type GitLabMergeRequest = GitLabMergeRequestView & {
-  previewPipelineStatus?: GitLabPipelineStatus;
-  previewPipelineFailureReason?: string;
-};
+export type GitLabMergeRequest = GitLabMergeRequestView;
 
 export type GitLabActivitySummaryProps = {
   authoredMergeRequests: GitLabMergeRequest[];
@@ -41,7 +34,7 @@ export function GitLabActivitySummary({
       </div>
       {truncated ? (
         <p className="mt-1 text-[9px] font-bold text-danger-content">
-          GitLab 조회 제한으로 일부 MR만 표시됩니다.
+          GitLab 조회 제한으로 일부 MR만 표시합니다.
         </p>
       ) : null}
     </section>
@@ -59,7 +52,9 @@ function MergeRequestGroup({
 }) {
   return (
     <div className="flex min-h-0 min-w-0 flex-col border-2 border-line bg-surface-subtle p-1.5">
-      <ActivityHeading>{heading}</ActivityHeading>
+      <h4 className="border-b-2 border-line pb-1 font-mono text-[9px] font-black uppercase tracking-wider text-content-muted">
+        {heading}
+      </h4>
       {mergeRequests.length > 0 ? (
         <ul className="mt-1.5 flex flex-1 flex-col gap-1.5 overflow-y-auto">
           {mergeRequests.map((mergeRequest) => (
@@ -86,46 +81,19 @@ function MergeRequestGroup({
                 <p className="truncate font-black leading-[1.35] text-content">
                   {mergeRequest.title}
                 </p>
-                <div className="mt-auto flex min-w-0 items-center gap-1.5">
-                  {mergeRequest.previewPipelineStatus ? (
-                    <GitLabPipelineStatusBadge
-                      status={mergeRequest.previewPipelineStatus}
-                    />
-                  ) : (
-                    <span className="font-mono text-[9px] font-black text-content-subtle">
-                      PIPELINE API 연결 예정
-                    </span>
-                  )}
-                  {mergeRequest.previewPipelineStatus === "failed" &&
-                  mergeRequest.previewPipelineFailureReason ? (
-                    <span className="truncate text-[9px] font-bold text-danger-content">
-                      {mergeRequest.previewPipelineFailureReason}
-                    </span>
-                  ) : null}
-                </div>
+                <span className="mt-auto text-[9px] font-bold text-content-muted">
+                  {mergeRequest.author} · 리뷰어 {mergeRequest.reviewers.length}명 · 코멘트{" "}
+                  {mergeRequest.userNotesCount}
+                </span>
               </a>
             </li>
           ))}
         </ul>
       ) : (
-        <EmptyActivity message={emptyMessage} />
+        <p className="mt-1.5 border border-dashed border-line-subtle bg-surface-subtle p-3 text-center text-[10px] text-content-subtle">
+          {emptyMessage}
+        </p>
       )}
     </div>
-  );
-}
-
-function ActivityHeading({ children }: { children: string }) {
-  return (
-    <h4 className="border-b-2 border-line pb-1 font-mono text-[9px] font-black uppercase tracking-wider text-content-muted">
-      {children}
-    </h4>
-  );
-}
-
-function EmptyActivity({ message }: { message: string }) {
-  return (
-    <p className="mt-1.5 border border-dashed border-line-subtle bg-surface-subtle p-3 text-center text-[10px] text-content-subtle">
-      {message}
-    </p>
   );
 }

@@ -1,6 +1,7 @@
 import type {
   GitLabMyWorkItem,
   GitLabMyWorkReason,
+  GitLabTeamFlowItem,
 } from "@/features/gitlab/api/gitlab-views-api";
 
 export type GitLabMergeRequestStatus =
@@ -15,17 +16,18 @@ export type GitLabMergeRequestView = {
   title: string;
   webUrl: string;
   author: string;
-  authorId: number;
+  authorId: number | null;
   reviewers: string[];
   sourceBranch: string;
   targetBranch: string;
   userNotesCount: number;
-  reason: GitLabMyWorkReason;
+  reason: GitLabMyWorkReason | null;
+  sha: string | null;
   status: GitLabMergeRequestStatus;
   statusLabel: string;
   statusDescription: string;
-  createdAt: string;
-  updatedAt: string;
+  createdAt: string | null;
+  updatedAt: string | null;
   staleFor24Hours: boolean;
   jiraKey: string | null;
   additionalJiraKeyCount: number;
@@ -72,7 +74,8 @@ export function extractJiraIssueKeys(title: string) {
   return [...new Set(title.match(JIRA_ISSUE_KEY_PATTERN) ?? [])];
 }
 
-export function isAtLeast24HoursOld(createdAt: string, now = Date.now()) {
+export function isAtLeast24HoursOld(createdAt: string | null, now = Date.now()) {
+  if (createdAt === null) return false;
   const created = Date.parse(createdAt);
   return Number.isFinite(created) && now - created >= 24 * 60 * 60 * 1000;
 }
@@ -97,6 +100,7 @@ export function toGitLabMergeRequestView(
     targetBranch: item.targetBranch,
     userNotesCount: item.userNotesCount,
     reason: item.reason,
+    sha: null,
     status: presentation.status,
     statusLabel: presentation.label,
     statusDescription: presentation.description,
@@ -108,7 +112,52 @@ export function toGitLabMergeRequestView(
   };
 }
 
-export function formatGitLabDateTime(value: string) {
+export function toGitLabTeamMergeRequestView(
+  item: GitLabTeamFlowItem,
+  now = Date.now(),
+): GitLabMergeRequestView {
+  const jiraKeys = extractJiraIssueKeys(item.title);
+  const presentation = presentationForDetailedStatus(item.detailedMergeStatus);
+  return {
+    iid: item.iid,
+    id: `!${item.iid}`,
+    title: item.title,
+    webUrl: item.webUrl,
+    author: item.author
+      ? item.author.displayName || item.author.username
+      : "작성자 확인 불가",
+    authorId: item.author?.id ?? null,
+    reviewers: item.reviewers.map(
+      (reviewer) => reviewer.displayName || reviewer.username,
+    ),
+    sourceBranch: item.sourceBranch,
+    targetBranch: item.targetBranch,
+    userNotesCount: item.userNotesCount,
+    reason: null,
+    sha: item.sha,
+    status: presentation.status,
+    statusLabel: presentation.label,
+    statusDescription: presentation.description,
+    createdAt: item.createdAt,
+    updatedAt: item.updatedAt,
+    staleFor24Hours: isAtLeast24HoursOld(item.createdAt, now),
+    jiraKey: jiraKeys[0] ?? null,
+    additionalJiraKeyCount: Math.max(0, jiraKeys.length - 1),
+  };
+}
+
+function presentationForDetailedStatus(detailedStatus: string | null) {
+  if (detailedStatus === "conflict") {
+    return REASON_PRESENTATION.CONFLICT;
+  }
+  if (detailedStatus === "mergeable") {
+    return REASON_PRESENTATION.READY_TO_MERGE;
+  }
+  return REASON_PRESENTATION.REVIEW_REQUESTED;
+}
+
+export function formatGitLabDateTime(value: string | null) {
+  if (value === null) return "확인 불가";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "확인 불가";
   return new Intl.DateTimeFormat("ko-KR", {
