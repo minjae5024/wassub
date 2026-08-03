@@ -1,8 +1,14 @@
 # ADR-0005: Notion 연결을 팀에 귀속해 멤버가 공동 사용
 
-- 상태: 제안
+- 상태: 폐기 — ADR-0009·ADR-0010으로 대체
 - 결정일: 2026-07-28
 - 관련: [ADR-0003](0003-notion-oauth-cookie-based-flow.md), [ADR-0004](0004-notion-token-refresh-on-401.md)
+
+> **Superseded (2026-07-31):** Notion 전용 팀과 해당 경로는 제거되었다. 현재 소유·권한
+> 기준은 [ADR-0009](0009-notion-workspace-owned-shared-connection.md), legacy 데이터 전환은
+> [ADR-0010](0010-reset-legacy-notion-team-data.md), 구현 기준은
+> [현재 계획](../superpowers/plans/2026-07-31-notion-document-creation.md)을 따른다.
+> 아래 내용은 당시 결정의 이력으로만 보존한다.
 
 Notion 연결의 소유 단위를 서비스 사용자에서 `NotionTeam`으로 변경한다. 인증된 서비스 사용자가
 `NotionTeamMember`인지 검증한 뒤 팀에 저장된 하나의 연결과 토큰으로 Notion API를 호출한다.

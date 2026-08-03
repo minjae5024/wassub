@@ -1,9 +1,16 @@
 # ADR-0008: Notion Database 생성 결과 불확실성 처리
 
-- 상태: 승인
+- 상태: 폐기 — Workspace 기준 현재 계획으로 대체
 - 일자: 2026-07-29
 - 관련 티켓: S15P11A502-146
 - 선행 결정: ADR-0007
+
+> **Superseded (2026-07-31):** 결과 불확실성 원칙은 현재 구현에 흡수되었지만, 이 문서의
+> NotionTeam 소유 모델과 독립 계약은 더 이상 권위 있는 기준이 아니다. 현재 소유·초기화 결정은
+> [ADR-0009](0009-notion-workspace-owned-shared-connection.md),
+> [ADR-0010](0010-reset-legacy-notion-team-data.md), 최종 구현은
+> [현재 계획](../superpowers/plans/2026-07-31-notion-document-creation.md)을 따른다.
+> 아래 내용은 이력으로만 보존한다.
 
 ## 배경
 

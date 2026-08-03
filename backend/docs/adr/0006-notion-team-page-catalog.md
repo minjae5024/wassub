@@ -1,8 +1,14 @@
 # ADR-0006: 팀 공용 Notion 문서 탐색과 분류
 
-- 상태: 승인
 - 결정일: 2026-07-28
 - 티켓: S15P11A502-139
+
+> **Superseded (2026-07-31):** 페이지 카탈로그의 소유 키와 API 경로는 NotionTeam이 아닌
+> SSAGY Workspace 기준으로 교체되었다. 현재 기준은
+> [ADR-0009](0009-notion-workspace-owned-shared-connection.md),
+> [ADR-0010](0010-reset-legacy-notion-team-data.md),
+> [현재 계획](../superpowers/plans/2026-07-31-notion-document-creation.md)을 따른다.
+> 아래 내용은 당시 설계 이력이다.
 
 ## 목적
 

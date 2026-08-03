@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.util.StreamUtils;
@@ -23,5 +25,15 @@ class ProductionSecretConfigurationTest {
                 .contains("key-base64: ${NOTION_TOKEN_ENCRYPTION_KEY_BASE64}")
                 .contains("cookie-encryption-key-base64: ${NOTION_COOKIE_ENCRYPTION_KEY_BASE64}")
                 .contains("encryption-key: ${OAUTH_TOKEN_ENCRYPTION_KEY}");
+    }
+
+    @Test
+    void requiresDeploymentInjectionForOAuthTokenEncryptionKey() throws IOException {
+        Path infrastructureDirectory = Path.of("..", "infra");
+
+        assertThat(Files.readString(infrastructureDirectory.resolve("env.dev")))
+                .contains("OAUTH_TOKEN_ENCRYPTION_KEY=REPLACE_WITH_DEPLOYED_OAUTH_TOKEN_ENCRYPTION_KEY");
+        assertThat(Files.readString(infrastructureDirectory.resolve("env.prod")))
+                .contains("OAUTH_TOKEN_ENCRYPTION_KEY=REPLACE_WITH_DEPLOYED_OAUTH_TOKEN_ENCRYPTION_KEY");
     }
 }

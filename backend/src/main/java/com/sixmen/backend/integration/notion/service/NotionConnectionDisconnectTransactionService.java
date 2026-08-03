@@ -10,10 +10,16 @@ import org.springframework.transaction.annotation.Transactional;
 public class NotionConnectionDisconnectTransactionService {
 
     private final NotionConnectionRepository repository;
+    private final NotionWorkspaceResourceResetService resourceResetService;
     private final Clock clock;
 
-    public NotionConnectionDisconnectTransactionService(NotionConnectionRepository repository, Clock clock) {
+    public NotionConnectionDisconnectTransactionService(
+            NotionConnectionRepository repository,
+            NotionWorkspaceResourceResetService resourceResetService,
+            Clock clock
+    ) {
         this.repository = Objects.requireNonNull(repository, "repository");
+        this.resourceResetService = Objects.requireNonNull(resourceResetService, "resourceResetService");
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
@@ -48,6 +54,7 @@ public class NotionConnectionDisconnectTransactionService {
         if (connection.getStatus() != NotionConnectionStatus.REVOKED_PENDING_DELETE) {
             throw new IllegalStateException("Only a revoked connection can be deleted");
         }
+        resourceResetService.reset(serviceWorkspaceId);
         repository.delete(connection);
     }
 

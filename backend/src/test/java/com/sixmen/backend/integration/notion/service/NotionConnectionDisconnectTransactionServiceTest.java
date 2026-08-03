@@ -2,7 +2,9 @@ package com.sixmen.backend.integration.notion.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.sixmen.backend.integration.notion.domain.NotionConnection;
@@ -24,13 +26,14 @@ class NotionConnectionDisconnectTransactionServiceTest {
     private static final Instant NOW = Instant.parse("2026-07-28T12:00:00Z");
 
     @Mock private NotionConnectionRepository repository;
+    @Mock private NotionWorkspaceResourceResetService resourceResetService;
 
     private NotionConnectionDisconnectTransactionService service;
 
     @BeforeEach
     void setUp() {
         service = new NotionConnectionDisconnectTransactionService(
-                repository, Clock.fixed(NOW, ZoneOffset.UTC));
+                repository, resourceResetService, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test
@@ -84,6 +87,7 @@ class NotionConnectionDisconnectTransactionServiceTest {
         service.deleteRevokedConnection(7L);
 
         verify(repository, never()).delete(org.mockito.ArgumentMatchers.any());
+        verifyNoInteractions(resourceResetService);
     }
 
     @Test
@@ -95,7 +99,9 @@ class NotionConnectionDisconnectTransactionServiceTest {
 
         service.deleteRevokedConnection(7L);
 
-        verify(repository).delete(connection);
+        var order = inOrder(resourceResetService, repository);
+        order.verify(resourceResetService).reset(7L);
+        order.verify(repository).delete(connection);
     }
 
     private NotionConnection connection() {

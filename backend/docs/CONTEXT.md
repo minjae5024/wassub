@@ -16,33 +16,18 @@
 _Avoid_: 회원, 계정 (외부 도구 계정과 혼동)
 
 **외부 계정**:
-사용자가 연동한 외부 도구 쪽 계정. `external_oauth_tokens.provider_id`로 식별한다.
+사용자가 연동한 외부 도구 쪽 계정. `provider_id`로 식별한다.
 _Avoid_: 계정 (수식어 없이 쓰지 말 것)
-
-**도구 계정 (Tool Account)**:
-SSAGY 내부 사용자(`users.id`)와 외부 도구 사용자를 연결하는 `user_tool_accounts`의 한 행.
-`(provider, instance_id, provider_user_id)`로 유일하게 식별하며, GitLab 로그인은 이 값으로
-기존 내부 사용자를 찾거나 새로 만든다 ([ADR-0005](adr/0005-gitlab-id-based-login-no-password.md)).
-외부 도구 토큰(`external_oauth_tokens`)과는 별개다 —
-도구 계정은 "누구인지" 연결이고, 외부 도구 토큰은 "그 사람 대신 API를 호출할 권한"이다.
-_Avoid_: 외부 계정 (도구 계정은 로그인 식별용, 외부 계정은 연동 토큰 문맥)
-
-**instance_id**:
-같은 provider가 여러 인스턴스로 존재할 수 있어 도구 계정을 유일하게 만드는 보조 키
-(GitLab self-hosted: `lab.ssafy.com`). provider 하나에 인스턴스가 하나뿐이어도 항상 필요하다.
-_Avoid_: 테넌트, workspace (Notion의 워크스페이스, 그리고 아래 "워크스페이스"(SSAGY 프로젝트 방)와도 다른 개념)
 
 ## 외부 도구 연동
 
 **연동 (Integration)**:
 사용자가 외부 도구 계정을 자기 SSAGY 계정에 연결해 해당 도구의 API 호출 권한을 얻는 것.
-**GitLab은 예외다** — GitLab은 SSAGY의 로그인 수단 자체이므로 "GitLab 연동"이라 부르지 않는다
-(→ 위 "도구 계정"). Notion 등 다른 도구는 여전히 로그인과 무관한 연동이다.
-_Avoid_: (Notion 등에 한해) 소셜 로그인, OAuth 로그인
+로그인 수단이 아니다.
+_Avoid_: 소셜 로그인, OAuth 로그인 (연동은 로그인이 아니다)
 
 **Provider**:
-외부 도구를 식별하는 대문자 문자열. `user_tool_accounts.provider`(로그인/도구 계정 식별)와
-`external_oauth_tokens.provider`(연동 토큰 식별) 양쪽에 쓰이며 현재 `GITLAB`뿐이다.
+외부 도구를 식별하는 대문자 문자열. `external_oauth_tokens.provider`에 저장되며 현재 `GITLAB`, `JIRA`가 있다.
 _Avoid_: 벤더, 서비스, 플랫폼
 
 **외부 도구 토큰**:
@@ -51,39 +36,50 @@ _Avoid_: 벤더, 서비스, 플랫폼
 _Avoid_: 그냥 "토큰" (우리 AT/RT와 혼동됨 — 항상 "외부 도구"를 앞에 붙일 것)
 
 **연결 (Connection)**:
-Notion 연동의 저장 단위. SSAGY 워크스페이스 하나가 공유하는 Notion 워크스페이스·Bot
-정보와 암호화된 토큰을 함께 보관하며, SSAGY 워크스페이스당 1개다. OWNER가 연결·재연결·
-해제하고 MEMBER는 같은 연결을 조회하고 사용한다. GitLab 연동은 "연결"이라 부르지 않는다.
+Notion 연동의 저장 단위. provider Notion Workspace·Bot 정보와 암호화된 토큰을 함께 보관하며
+SSAGY Workspace당 1개다. GitLab 연동은 "연결"이라 부르지 않는다.
 _Avoid_: 세션, 링크
 
 **Attempt**:
-Notion OAuth 시작부터 callback까지 유지하는 일회성 시도 정보(state, 사용자 ID, SSAGY
-워크스페이스 ID, 복귀 경로, 만료 시각). 암호화된 쿠키에 담기며 callback에서 한 번만
-소비된다. callback에서는 시작한 사용자가 여전히 해당 워크스페이스 OWNER인지 다시 확인한다.
+Notion OAuth 시작부터 callback까지 유지하는 일회성 시도 정보(state, 사용자 ID,
+SSAGY Workspace ID, 복귀 경로, 만료 시각). 암호화된 쿠키에 담기며 callback에서 한 번만 소비된다.
 _Avoid_: 세션, 요청 컨텍스트
 
 **재인증 필요 (REAUTH_REQUIRED)**:
 토큰을 갱신할 수 없어 사용자가 직접 다시 연동해야 하는 연결 상태.
 _Avoid_: 만료, 비활성 (만료는 토큰의 상태, 이건 연결의 상태)
 
-## 워크스페이스
+## Notion Workspace 연동
 
-> **주의**: 이 섹션의 "워크스페이스"는 위 "외부 도구 연동"의 Notion 워크스페이스(Notion
-> 자체의 tenant 개념, `notion_connections.workspace_id`)와 **다른 개념**이다. 이름이
-> 우연히 겹친다 — 문맥 없이 "워크스페이스"라고만 쓰지 말고, 헷갈릴 수 있는 곳에서는
-> "SSAGY 워크스페이스" / "Notion 워크스페이스"로 명시한다.
+**SSAGY Workspace**:
+GitLab 프로젝트를 기준으로 생성되는 서비스 내부 협업 단위. Notion 연결, 페이지 분류, Database
+매핑과 템플릿의 소유 키는 `workspace_id` 또는 의미를 분명히 한 `service_workspace_id`다.
+_Avoid_: NotionTeam, Notion 팀, provider Workspace
 
-**워크스페이스 (Workspace)**:
-GitLab 프로젝트 하나에 대응하는 SSAGY 쪽 활동 단위("방"). `workspaces`의 한 행이며
-`ACTIVE`\|`ENDED` 상태를 가진다. GitLab 프로젝트 자체와는 다르다 — GitLab 프로젝트는
-외부 도구 쪽 개념이고, 워크스페이스는 그것과 연결된 SSAGY 쪽 개념이다.
-_Avoid_: 프로젝트 (GitLab 프로젝트와 혼동됨. 구분 필요 시 "GitLab 프로젝트"라 명시), Notion 워크스페이스와 혼동해서 쓰기
+**provider Notion Workspace**:
+Notion OAuth 응답의 `workspace_id`로 식별되는 외부 협업 공간. 연결 Entity에서는 SSAGY 소유 키와
+구분하기 위해 `workspaceId`에 보관하고 문서에서는 항상 `provider` 또는 `Notion`을 붙인다.
+_Avoid_: Workspace (수식어 없이 쓰지 말 것), serviceWorkspaceId
 
-**워크스페이스 멤버 (Workspace Member)**:
-실제로 워크스페이스에 참여한 SSAGY 사용자. `workspace_members`의 한 행이며 `OWNER`\|`MEMBER`
-역할을 가진다. 최초 연결한 사용자만 `OWNER`이고, 역할은 생성 이후 바뀌지 않는다
-([ADR-0006](adr/0006-workspace-role-not-synced-with-gitlab.md)).
-_Avoid_: 참여자 단독 사용 (아래 "참여 후보"와 구분 안 됨 — 실제로 참여를 마친 사람만 이 용어를 쓴다)
+**Workspace OWNER**:
+SSAGY Workspace의 관리 역할. Notion OAuth 시작·재연결·해제와 페이지·Database·템플릿 변경을
+수행할 수 있다. Notion 전용 역할이 아니다.
+_Avoid_: Notion OWNER, 관리자, 팀장
+
+**Workspace MEMBER**:
+SSAGY Workspace의 일반 역할. 같은 Notion 연결과 저장 상태를 조회·사용하지만 연결이나 설정을
+변경할 수 없다. Notion 전용 멤버십을 별도로 만들지 않는다.
+_Avoid_: NotionTeamMember, Notion MEMBER, 게스트
+
+**Database 목적 (Purpose)**:
+Workspace가 준비하는 네 고정 Notion Database 구분. 선언 순서는 `MEETING`, `DAILY_SCRUM`,
+`DECISION`, `TROUBLESHOOTING`이며 상태 조회도 이 순서를 사용한다.
+_Avoid_: 카테고리 (페이지 favorite·important 분류와 혼동)
+
+**저장 템플릿 (Stored Template)**:
+`notion_template_settings`에 실제 저장된 purpose별 Markdown 설정. 행이 없으면 미설정이며 서비스
+기본 템플릿을 합성해 반환하지 않는다.
+_Avoid_: 기본 템플릿, DEFAULT 템플릿, Notion 템플릿 페이지
 
 **참여 후보 (Workspace Member Candidate)**:
 워크스페이스 **생성 시점**에 발견한 GitLab 프로젝트 멤버의 스냅샷. `workspace_member_candidates`의

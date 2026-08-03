@@ -71,7 +71,7 @@ class NotionConnectionDisconnectServiceTest {
     }
 
     @Test
-    void leavesConnectionDisconnectingWhenProviderFails() {
+    void leavesConnectionAndDependentResourcesWhenProviderFails() {
         NotionTokenRevokeException failure = new NotionTokenRevokeException(
                 NotionTokenRevokeFailure.PROVIDER_UNAVAILABLE);
         when(transactionService.prepare(7L)).thenReturn(revokeRequired());
