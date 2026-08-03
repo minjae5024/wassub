@@ -12,10 +12,14 @@ import com.sixmen.backend.integration.notion.client.NotionApiClient;
 import com.sixmen.backend.integration.notion.client.NotionApiException;
 import com.sixmen.backend.integration.notion.client.NotionApiFailure;
 import com.sixmen.backend.integration.notion.client.NotionBotUser;
+import com.sixmen.backend.integration.notion.client.NotionDatabaseResource;
 import com.sixmen.backend.integration.notion.client.NotionPageSearchResult;
 import com.sixmen.backend.integration.notion.client.NotionPageSummary;
 import com.sixmen.backend.integration.notion.client.NotionTokenRefreshException;
 import com.sixmen.backend.integration.notion.client.NotionTokenRefreshFailure;
+import com.sixmen.backend.integration.notion.database.domain.NotionDatabasePurpose;
+import java.time.Duration;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -35,12 +39,13 @@ class NotionApiServiceTest {
     @Mock private NotionAccessTokenService accessTokenService;
     @Mock private NotionApiClient apiClient;
     @Mock private NotionTokenRefreshService tokenRefreshService;
+    @Mock private NotionRetrySleeper retrySleeper;
     private NotionApiService service;
 
     /** 각 시나리오가 token 조회, provider 호출, refresh 경계를 독립적으로 검증하도록 Service를 조립한다. */
     @BeforeEach
     void setUp() {
-        service = new NotionApiService(accessTokenService, apiClient, tokenRefreshService);
+        service = new NotionApiService(accessTokenService, apiClient, tokenRefreshService, retrySleeper);
     }
 
     /** 첫 provider 호출이 성공하면 snapshot을 한 번만 읽고 refresh 없이 결과를 반환해야 한다. */
@@ -202,6 +207,62 @@ class NotionApiServiceTest {
         verify(apiClient).retrieveCurrentBot("latest-access-token");
         verify(tokenRefreshService, times(1))
                 .refreshIfUnchanged(SERVICE_USER_ID, "first-access-ciphertext");
+    }
+
+    /** Database 생성도 401 뒤에는 최신 token으로 한 번만 복구한다. */
+    @Test
+    void createDatabase_retriesOnceWithLatestTokenAfter401() {
+        NotionDatabaseResource expected = new NotionDatabaseResource("database-id", null, List.of());
+        when(accessTokenService.load(SERVICE_USER_ID)).thenReturn(FIRST_SNAPSHOT, LATEST_SNAPSHOT);
+        when(apiClient.createDatabase("first-access-token", "parent-page-id", NotionDatabasePurpose.MEETING))
+                .thenThrow(new NotionApiException(NotionApiFailure.UNAUTHORIZED));
+        when(tokenRefreshService.refreshIfUnchanged(SERVICE_USER_ID, "first-access-ciphertext"))
+                .thenReturn(NotionTokenRefreshOutcome.REFRESHED);
+        when(apiClient.createDatabase("latest-access-token", "parent-page-id", NotionDatabasePurpose.MEETING))
+                .thenReturn(expected);
+
+        assertThat(service.createDatabase(SERVICE_USER_ID, "parent-page-id", NotionDatabasePurpose.MEETING)).isSameAs(expected);
+
+        verify(apiClient).createDatabase("first-access-token", "parent-page-id", NotionDatabasePurpose.MEETING);
+        verify(apiClient).createDatabase("latest-access-token", "parent-page-id", NotionDatabasePurpose.MEETING);
+        verify(tokenRefreshService).refreshIfUnchanged(SERVICE_USER_ID, "first-access-ciphertext");
+    }
+
+    /** Rate limit 응답은 Retry-After만큼 대기한 뒤 한 번만 같은 token으로 재시도한다. */
+    @Test
+    void createDatabase_waitsRetryAfterAndRetriesRateLimitOnce() {
+        NotionDatabaseResource expected = new NotionDatabaseResource("database-id", null, List.of());
+        NotionApiException rateLimited = new NotionApiException(
+                NotionApiFailure.RATE_LIMITED, Duration.ofSeconds(2));
+        when(accessTokenService.load(SERVICE_USER_ID)).thenReturn(FIRST_SNAPSHOT);
+        when(apiClient.createDatabase("first-access-token", "parent-page-id", NotionDatabasePurpose.MEETING))
+                .thenThrow(rateLimited)
+                .thenReturn(expected);
+
+        assertThat(service.createDatabase(SERVICE_USER_ID, "parent-page-id", NotionDatabasePurpose.MEETING)).isSameAs(expected);
+
+        verify(retrySleeper).sleep(Duration.ofSeconds(2));
+        verify(apiClient, times(2)).createDatabase("first-access-token", "parent-page-id", NotionDatabasePurpose.MEETING);
+        verifyNoInteractions(tokenRefreshService);
+    }
+
+    /** 두 번째 rate limit은 추가 대기나 세 번째 provider 호출 없이 원래 예외로 전파한다. */
+    @Test
+    void createDatabase_propagatesSecondRateLimitWithoutThirdCall() {
+        NotionApiException firstRateLimit = new NotionApiException(
+                NotionApiFailure.RATE_LIMITED, Duration.ofSeconds(2));
+        NotionApiException secondRateLimit = new NotionApiException(NotionApiFailure.RATE_LIMITED);
+        when(accessTokenService.load(SERVICE_USER_ID)).thenReturn(FIRST_SNAPSHOT);
+        when(apiClient.createDatabase("first-access-token", "parent-page-id", NotionDatabasePurpose.MEETING))
+                .thenThrow(firstRateLimit)
+                .thenThrow(secondRateLimit);
+
+        assertThatThrownBy(() -> service.createDatabase(SERVICE_USER_ID, "parent-page-id", NotionDatabasePurpose.MEETING))
+                .isSameAs(secondRateLimit);
+
+        verify(retrySleeper).sleep(Duration.ofSeconds(2));
+        verify(apiClient, times(2)).createDatabase("first-access-token", "parent-page-id", NotionDatabasePurpose.MEETING);
+        verifyNoInteractions(tokenRefreshService);
     }
 
     /** 테스트가 token을 보유하지 않는 안전한 bot 응답만 만들도록 provider 불변식을 채운다. */

@@ -4,6 +4,8 @@ import com.sixmen.backend.integration.notion.client.NotionTokenClient;
 import com.sixmen.backend.integration.notion.client.NotionTokenRefreshClient;
 import com.sixmen.backend.integration.notion.client.NotionTokenRevokeClient;
 import com.sixmen.backend.integration.notion.client.NotionApiClient;
+import com.sixmen.backend.integration.notion.client.NotionApiException;
+import com.sixmen.backend.integration.notion.client.NotionApiFailure;
 import com.sixmen.backend.integration.notion.repository.NotionConnectionRepository;
 import com.sixmen.backend.integration.notion.security.NotionOAuthAttemptCookieRepository;
 import com.sixmen.backend.integration.notion.security.NotionTokenCipher;
@@ -14,6 +16,7 @@ import com.sixmen.backend.integration.notion.service.NotionConnectionDisconnectT
 import com.sixmen.backend.integration.notion.service.NotionConnectionService;
 import com.sixmen.backend.integration.notion.service.NotionOAuthCallbackRedirectFactory;
 import com.sixmen.backend.integration.notion.service.NotionOAuthCallbackService;
+import com.sixmen.backend.integration.notion.service.NotionRetrySleeper;
 import com.sixmen.backend.integration.notion.service.NotionTokenRefreshService;
 import com.sixmen.backend.workspace.service.WorkspaceAuthorizationService;
 import java.time.Clock;
@@ -101,8 +104,22 @@ public class NotionOAuthCallbackConfiguration {
     public NotionApiService notionApiService(
             NotionAccessTokenService accessTokenService,
             NotionApiClient apiClient,
-            NotionTokenRefreshService tokenRefreshService
+            NotionTokenRefreshService tokenRefreshService,
+            NotionRetrySleeper notionRetrySleeper
     ) {
-        return new NotionApiService(accessTokenService, apiClient, tokenRefreshService);
+        return new NotionApiService(accessTokenService, apiClient, tokenRefreshService, notionRetrySleeper);
+    }
+
+    /** 실제 운영 호출에서는 지정된 rate-limit 기간을 대기하고 interrupt 상태를 보존한다. */
+    @Bean
+    public NotionRetrySleeper notionRetrySleeper() {
+        return duration -> {
+            try {
+                Thread.sleep(duration.toMillis());
+            } catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+                throw new NotionApiException(NotionApiFailure.NETWORK_ERROR, exception);
+            }
+        };
     }
 }

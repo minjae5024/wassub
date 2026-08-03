@@ -153,6 +153,22 @@ erDiagram
         TIMESTAMP access_token_expires_at "PAT 만료 시각 (nullable)"
     }
 
+    NOTION_DATABASE_MAPPINGS {
+        BIGSERIAL id PK "고유 ID"
+        BIGINT workspace_id "SSAGY 워크스페이스 ID"
+        VARCHAR purpose "고정 Database 용도"
+        VARCHAR status "PENDING, CREATING, ACTIVE, FAILED, RECONCILIATION_REQUIRED"
+        VARCHAR parent_page_id "부모 Notion 페이지 ID"
+        VARCHAR title "고정 Database 제목"
+        VARCHAR database_id "Notion Database ID (nullable)"
+        VARCHAR data_source_id "최초 Data Source ID (nullable)"
+        VARCHAR url "Notion Database URL (nullable)"
+        VARCHAR failure_code "안전한 실패 분류 (nullable)"
+        TIMESTAMP created_at "생성 시각"
+        TIMESTAMP updated_at "갱신 시각"
+    }
+
+
     NOTICE_ANALYSES {
         BIGSERIAL id PK "고유 ID"
         VARCHAR channel_id "공지가 올라온 Mattermost 채널 ID"
@@ -433,6 +449,27 @@ Optional<Long> userId = toolContextService.resolveUserId(JIRA, cloudId, accountI
 
 > `external_project_id`라는 이름은 GitLab에서 유래했으나 **모든 provider의 리소스 ID를 담는다.**
 > 무엇의 ID인지는 `resource_type`이 알려준다. 컬럼명 변경은 이득이 낮아 미뤘다.
+
+### notion_database_mappings
+
+Workspace의 네 고정 용도와 provider Database 식별자를 연결하고, 외부 작업의 재개 지점을 보관한다.
+
+| 컬럼 | 비즈니스 의미 | 제약 |
+|---|---|---|
+| `workspace_id` | 매핑을 소유하는 SSAGY 워크스페이스 ID | `NOT NULL` |
+| `purpose` | `MEETING`, `DAILY_SCRUM`, `DECISION`, `TROUBLESHOOTING` | `NOT NULL`, `VARCHAR(64)` |
+| `status` | 외부 작업 상태 `PENDING`, `CREATING`, `ACTIVE`, `FAILED`, `RECONCILIATION_REQUIRED` | `NOT NULL`, `VARCHAR(64)` |
+| `parent_page_id` | 네 Database가 함께 속하는 검증된 부모 페이지 ID | `NOT NULL`, `VARCHAR(255)` |
+| `database_id` | 생성 직후 저장하는 provider Database ID | nullable, `VARCHAR(255)` |
+| `data_source_id` | 조회 응답에서 확인한 최초 Data Source ID | nullable, `VARCHAR(255)` |
+| `url` | 조회 응답의 provider Database URL | nullable, `VARCHAR(2048)` |
+| `failure_code` | provider 원문을 제외한 안전한 실패 분류 | nullable, `VARCHAR(64)` |
+| `workspace_id` + `purpose` | 워크스페이스마다 각 고정 용도의 매핑 하나만 허용 | `uk_notion_database_mapping_workspace_purpose` |
+
+- 신규 매핑은 `PENDING`으로 저장하고 외부 호출 직전에만 `CREATING`으로 선점한다. `CREATING` lease는 `updated_at`부터 10분이다.
+- 만료된 `CREATING`은 `database_id`가 있으면 `FAILED`로 풀어 조회부터 재개하고, 없으면 `CREATE_OUTCOME_UNKNOWN`을 기록한 `RECONCILIATION_REQUIRED`로 전환해 자동 POST를 금지한다.
+- `ACTIVE`는 외부 호출 없이 재사용한다. `FAILED`는 기존 `database_id`를 보존하며, ID 유무에 따라 조회 또는 생성 단계부터 재개한다.
+- JPA 연관관계와 물리 FK 없이 `workspace_id` 일반 컬럼으로 논리적으로 연결한다.
 
 ## Redis 키
 

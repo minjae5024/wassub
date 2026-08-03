@@ -15,9 +15,11 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 import com.sixmen.backend.integration.notion.config.NotionApiProperties;
 import com.sixmen.backend.integration.notion.config.NotionOAuthProperties;
+import com.sixmen.backend.integration.notion.database.domain.NotionDatabasePurpose;
 import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -122,6 +124,46 @@ class RestClientNotionApiClientTest {
         server.verify();
     }
 
+    /** Database 생성은 부모·제목·초기 Data Source 속성을 Notion의 2026 API 계약으로 전송해야 한다. */
+    @Test
+    void createDatabase_sendsParentTitleAndInitialDataSourceProperties() {
+        server.expect(requestTo(URI.create("https://api.notion.com/v1/databases")))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer " + ACCESS_TOKEN))
+                .andExpect(header("Notion-Version", "2026-03-11"))
+                .andExpect(content().json("""
+                        {"parent":{"type":"page_id","page_id":"parent-page-id"},
+                         "title":[{"type":"text","text":{"content":"회의록"}}],
+                         "initial_data_source":{"properties":{
+                           "회의명":{"title":{}},"회의 일시":{"date":{}},"참석자":{"people":{}},
+                           "회의 유형":{"select":{"options":[{"name":"정기 회의"},{"name":"기획"},{"name":"기술"},{"name":"회고"},{"name":"기타"}]}},
+                           "상태":{"select":{"options":[{"name":"예정"},{"name":"진행 중"},{"name":"완료"}]}},
+                           "태그":{"multi_select":{"options":[]}},"생성 일시":{"created_time":{}},"수정 일시":{"last_edited_time":{}}
+                         }}}
+                        """))
+                .andRespond(withSuccess("{\"object\":\"database\",\"id\":\"database-id\"}", MediaType.APPLICATION_JSON));
+
+        assertThat(client.createDatabase(ACCESS_TOKEN, "parent-page-id", NotionDatabasePurpose.MEETING).id())
+                .isEqualTo("database-id");
+        server.verify();
+    }
+
+    /** Database 조회는 생성 후 재사용에 필요한 URL과 Data Source ID만 내부 모델에 보존해야 한다. */
+    @Test
+    void retrieveDatabase_mapsUrlAndInitialDataSourceIds() {
+        server.expect(requestTo(URI.create("https://api.notion.com/v1/databases/database-id")))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        {"object":"database","id":"database-id","url":"https://www.notion.so/database-id",
+                         "data_sources":[{"id":"data-source-id","name":"회의록"}]}
+                        """, MediaType.APPLICATION_JSON));
+
+        assertThat(client.retrieveDatabase(ACCESS_TOKEN, "database-id"))
+                .isEqualTo(new NotionDatabaseResource(
+                        "database-id", "https://www.notion.so/database-id", List.of("data-source-id")));
+        server.verify();
+    }
+
     /** Notion이 지원하는 각 icon 변형은 사용자가 볼 수 있는 emoji 또는 URL 문자열로 평탄화해야 한다. */
     @ParameterizedTest
     @MethodSource("pageIconMappings")
@@ -204,6 +246,35 @@ class RestClientNotionApiClientTest {
         assertFailure(expectedFailure);
     }
 
+    /** Rate limit 응답의 양의 Retry-After 초만 안전한 재시도 대기 시간으로 전달한다. */
+    @Test
+    void mapsPositiveRetryAfterFromRateLimitResponse() {
+        server.expect(requestTo(USERS_ME_URI))
+                .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS)
+                        .header(HttpHeaders.RETRY_AFTER, "2")
+                        .body("provider body must not escape"));
+
+        assertThatThrownBy(() -> client.retrieveCurrentBot(ACCESS_TOKEN))
+                .isInstanceOfSatisfying(NotionApiException.class, exception -> {
+                    assertThat(exception.failure()).isEqualTo(NotionApiFailure.RATE_LIMITED);
+                    assertThat(exception.retryAfter()).contains(Duration.ofSeconds(2));
+                });
+    }
+
+    /** 숫자가 아니거나 0 이하인 Retry-After 값은 provider body 대신 빈 메타데이터로 정규화한다. */
+    @ParameterizedTest
+    @MethodSource("invalidRetryAfterValues")
+    void ignoresInvalidRetryAfterFromRateLimitResponse(String retryAfter) {
+        server.expect(requestTo(USERS_ME_URI))
+                .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS)
+                        .header(HttpHeaders.RETRY_AFTER, retryAfter)
+                        .body("provider body must not escape"));
+
+        assertThatThrownBy(() -> client.retrieveCurrentBot(ACCESS_TOKEN))
+                .isInstanceOfSatisfying(NotionApiException.class, exception ->
+                        assertThat(exception.retryAfter()).isEmpty());
+    }
+
     /** I/O 수준의 연결 실패는 HTTP provider 오류와 구분해 NETWORK_ERROR로 변환해야 한다. */
     @Test
     void mapsNetworkFailure() {
@@ -259,8 +330,12 @@ class RestClientNotionApiClientTest {
                 Arguments.of(HttpStatus.TOO_MANY_REQUESTS, NotionApiFailure.RATE_LIMITED),
                 Arguments.of(HttpStatus.INTERNAL_SERVER_ERROR, NotionApiFailure.PROVIDER_UNAVAILABLE),
                 Arguments.of(HttpStatus.BAD_GATEWAY, NotionApiFailure.PROVIDER_UNAVAILABLE),
-                Arguments.of(HttpStatus.BAD_REQUEST, NotionApiFailure.UNKNOWN_PROVIDER_ERROR)
+                Arguments.of(HttpStatus.BAD_REQUEST, NotionApiFailure.valueOf("BAD_REQUEST"))
         );
+    }
+
+    private static Stream<String> invalidRetryAfterValues() {
+        return Stream.of("not-a-number", "0", "-1");
     }
 
     /** Page icon 공식 변형과 무버전 응답 모델에 담을 표시 문자열의 대응을 제공한다. */
