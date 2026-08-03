@@ -1,0 +1,39 @@
+package com.sixmen.backend.integration.notion.service;
+
+import static org.mockito.Mockito.inOrder;
+
+import com.sixmen.backend.integration.notion.database.repository.NotionDatabaseMappingRepository;
+import com.sixmen.backend.integration.notion.page.repository.NotionPagePreferenceRepository;
+import com.sixmen.backend.integration.notion.template.repository.NotionTemplateSettingRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+/** 외부 resource 의존 순서가 템플릿에서 페이지 방향으로만 해제되는지 검증한다. */
+@ExtendWith(MockitoExtension.class)
+class NotionWorkspaceResourceResetServiceTest {
+
+    @Mock private NotionTemplateSettingRepository templateRepository;
+    @Mock private NotionDatabaseMappingRepository databaseRepository;
+    @Mock private NotionPagePreferenceRepository pageRepository;
+
+    private NotionWorkspaceResourceResetService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new NotionWorkspaceResourceResetService(
+                templateRepository, databaseRepository, pageRepository);
+    }
+
+    @Test
+    void resetsTemplateThenDatabaseThenPageWithWorkspaceBulkDeletes() {
+        service.reset(7L);
+
+        var order = inOrder(templateRepository, databaseRepository, pageRepository);
+        order.verify(templateRepository).deleteAllByWorkspaceIdInBulk(7L);
+        order.verify(databaseRepository).deleteAllByWorkspaceIdInBulk(7L);
+        order.verify(pageRepository).deleteAllByWorkspaceIdInBulk(7L);
+    }
+}

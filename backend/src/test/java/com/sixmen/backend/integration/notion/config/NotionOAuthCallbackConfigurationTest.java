@@ -15,6 +15,7 @@ import com.sixmen.backend.integration.notion.service.NotionApiService;
 import com.sixmen.backend.integration.notion.service.NotionConnectionDisconnectService;
 import com.sixmen.backend.integration.notion.service.NotionConnectionDisconnectTransactionService;
 import com.sixmen.backend.integration.notion.service.NotionRetrySleeper;
+import com.sixmen.backend.integration.notion.service.NotionWorkspaceResourceResetService;
 import com.sixmen.backend.workspace.service.WorkspaceAuthorizationService;
 import java.net.URI;
 import java.time.Clock;
@@ -31,6 +32,8 @@ class NotionOAuthCallbackConfigurationTest {
             .withBean(NotionConnectionRepository.class,
                     () -> mock(NotionConnectionRepository.class))
             .withBean(NotionTokenCipher.class, () -> mock(NotionTokenCipher.class))
+            .withBean(NotionWorkspaceResourceResetService.class,
+                    () -> mock(NotionWorkspaceResourceResetService.class))
             .withBean(NotionTokenClient.class, () -> mock(NotionTokenClient.class))
             .withBean(NotionTokenRefreshClient.class,
                     () -> mock(NotionTokenRefreshClient.class))

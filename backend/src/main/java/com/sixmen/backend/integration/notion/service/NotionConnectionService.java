@@ -15,11 +15,19 @@ public class NotionConnectionService {
 
     private final NotionConnectionRepository repository;
     private final NotionTokenCipher tokenCipher;
+    private final NotionWorkspaceResourceResetService resourceResetService;
     private final Clock clock;
 
-    public NotionConnectionService(NotionConnectionRepository repository, NotionTokenCipher tokenCipher, Clock clock) {
+    public NotionConnectionService(
+            NotionConnectionRepository repository,
+            NotionTokenCipher tokenCipher,
+            NotionWorkspaceResourceResetService resourceResetService,
+            Clock clock
+    ) {
         this.repository = Objects.requireNonNull(repository, "repository는 필수입니다.");
         this.tokenCipher = Objects.requireNonNull(tokenCipher, "tokenCipher는 필수입니다.");
+        this.resourceResetService = Objects.requireNonNull(
+                resourceResetService, "resourceResetService는 필수입니다.");
         this.clock = Objects.requireNonNull(clock, "clock은 필수입니다.");
     }
 
@@ -36,8 +44,10 @@ public class NotionConnectionService {
             Instant now = clock.instant();
 
             NotionConnection connection = repository.findByServiceWorkspaceIdForUpdate(serviceWorkspaceId)
-                    .map(existing -> reconnect(existing, tokenResult, accessCiphertext, refreshCiphertext, now))
-                    .orElseGet(() -> create(serviceWorkspaceId, tokenResult, accessCiphertext, refreshCiphertext, now));
+                    .map(existing -> reconnectAfterResourceResetWhenNeeded(
+                            existing, tokenResult, accessCiphertext, refreshCiphertext, now))
+                    .orElseGet(() -> create(
+                            serviceWorkspaceId, tokenResult, accessCiphertext, refreshCiphertext, now));
             return repository.save(connection);
         } catch (NotionConnectionSaveException exception) {
             throw exception;
@@ -71,5 +81,19 @@ public class NotionConnectionService {
                 result.owner().userId(), result.tokenType(), accessCiphertext, refreshCiphertext,
                 result.duplicatedTemplateId(), now);
         return connection;
+    }
+
+    /** provider Workspace가 달라진 경우에만 이전 외부 resource 상태를 먼저 제거하고 연결을 교체한다. */
+    private NotionConnection reconnectAfterResourceResetWhenNeeded(
+            NotionConnection connection,
+            NotionTokenExchangeResult result,
+            String accessCiphertext,
+            String refreshCiphertext,
+            Instant now
+    ) {
+        if (!connection.getWorkspaceId().equals(result.workspaceId())) {
+            resourceResetService.reset(connection.getServiceWorkspaceId());
+        }
+        return reconnect(connection, result, accessCiphertext, refreshCiphertext, now);
     }
 }

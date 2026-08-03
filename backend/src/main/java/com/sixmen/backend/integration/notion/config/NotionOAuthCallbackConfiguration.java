@@ -18,6 +18,7 @@ import com.sixmen.backend.integration.notion.service.NotionOAuthCallbackRedirect
 import com.sixmen.backend.integration.notion.service.NotionOAuthCallbackService;
 import com.sixmen.backend.integration.notion.service.NotionRetrySleeper;
 import com.sixmen.backend.integration.notion.service.NotionTokenRefreshService;
+import com.sixmen.backend.integration.notion.service.NotionWorkspaceResourceResetService;
 import com.sixmen.backend.workspace.service.WorkspaceAuthorizationService;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
@@ -32,9 +33,11 @@ public class NotionOAuthCallbackConfiguration {
     public NotionConnectionService notionConnectionService(
             NotionConnectionRepository repository,
             NotionTokenCipher notionTokenCipher,
+            NotionWorkspaceResourceResetService resourceResetService,
             Clock notionOAuthClock
     ) {
-        return new NotionConnectionService(repository, notionTokenCipher, notionOAuthClock);
+        return new NotionConnectionService(
+                repository, notionTokenCipher, resourceResetService, notionOAuthClock);
     }
 
     /** 설정에 등록된 프런트 내부 경로만 사용하는 redirect Factory를 등록한다. */
@@ -76,9 +79,11 @@ public class NotionOAuthCallbackConfiguration {
     @Bean
     public NotionConnectionDisconnectTransactionService notionConnectionDisconnectTransactionService(
             NotionConnectionRepository repository,
+            NotionWorkspaceResourceResetService resourceResetService,
             Clock notionOAuthClock
     ) {
-        return new NotionConnectionDisconnectTransactionService(repository, notionOAuthClock);
+        return new NotionConnectionDisconnectTransactionService(
+                repository, resourceResetService, notionOAuthClock);
     }
 
     @Bean

@@ -8,44 +8,34 @@
 
 ```mermaid
 erDiagram
-    USERS ||--o{ USER_TOOL_ACCOUNTS : "외부 도구 계정 연결"
     USERS ||--o{ EXTERNAL_OAUTH_TOKENS : "외부 도구 연동"
-    USERS ||--o| NOTION_CONNECTIONS : "Notion 연동"
     USERS ||--o| JIRA_CONNECTION_DETAILS : "Jira 상세"
+    USERS ||--o{ USER_TOOL_ACCOUNTS : "외부 도구 계정 연결"
     USERS ||--o{ JIRA_ISSUE_EVENTS : "Jira 이슈 이벤트 로그"
     USERS ||--o{ WORKSPACE_MEMBERS : "워크스페이스 참여"
     WORKSPACES ||--o{ WORKSPACE_MEMBERS : "실제 참여자"
     WORKSPACES ||--o{ WORKSPACE_MEMBER_CANDIDATES : "GitLab 발견 후보"
     WORKSPACES ||--|| WORKSPACE_TOOL_CONNECTIONS : "GitLab 프로젝트 연결"
     WORKSPACES ||--o| JENKINS_CONNECTIONS : "Jenkins CI/CD 연동"
+    WORKSPACES ||--o| NOTION_CONNECTION : "공동 Notion 연결"
+    WORKSPACES ||--o{ NOTION_PAGE_PREFERENCES : "공용 페이지 분류"
+    WORKSPACES ||--o{ NOTION_DATABASE_MAPPINGS : "기본 Database 매핑"
+    WORKSPACES ||--o{ NOTION_TEMPLATE_SETTINGS : "저장 Markdown 템플릿"
 
     USERS {
-        BIGSERIAL id PK "사용자 고유 ID, JWT sub"
+        BIGSERIAL id PK "사용자 고유 ID"
         VARCHAR name "이름 (최대 50자)"
-        VARCHAR email "표시·연락용 스냅샷 (nullable, 로그인 키 아님)"
+        VARCHAR email UK "로그인 이메일 (소문자 정규화)"
+        VARCHAR password "BCrypt 해시"
         VARCHAR role "권한 문자열 (기본 USER)"
         TIMESTAMP created_at "생성 시각"
-    }
-
-    USER_TOOL_ACCOUNTS {
-        BIGSERIAL id PK "고유 ID"
-        BIGINT user_id FK "SSAGY 내부 사용자 ID"
-        VARCHAR provider "도구 식별자 (GITLAB 등)"
-        VARCHAR instance_id "도구 인스턴스 (lab.ssafy.com 등)"
-        VARCHAR provider_user_id "도구 쪽 사용자 ID (문자열로 보관)"
-        VARCHAR username "도구 쪽 username 스냅샷"
-        VARCHAR display_name "도구 쪽 표시 이름 스냅샷"
-        VARCHAR email "도구 쪽 이메일 스냅샷"
-        TEXT avatar_url "도구 쪽 아바타 URL 스냅샷"
-        TIMESTAMP created_at "생성 시각"
-        TIMESTAMP updated_at "프로필 스냅샷 갱신 시각"
     }
 
     EXTERNAL_OAUTH_TOKENS {
         BIGSERIAL id PK "고유 ID"
         BIGINT user_id FK "서비스 사용자 ID"
         VARCHAR provider "외부 도구 식별자 (gitlab 등)"
-        VARCHAR provider_id "외부 도구의 계정 ID"
+        VARCHAR provider_id "외부 도구의 계정 ID, Jira는 null"
         TEXT encrypted_access_token "암호화된 AT"
         TEXT encrypted_refresh_token "암호화된 RT"
         VARCHAR token_type "토큰 타입"
@@ -66,35 +56,41 @@ erDiagram
         VARCHAR webhook_token UK "수신 검증 토큰"
     }
 
-    JIRA_ISSUE_EVENTS {
-        BIGSERIAL id PK "고유 ID"
-        BIGINT owner_id "서비스 사용자 ID (Jira 연동 소유자, FK 아님)"
-        VARCHAR project_key "Jira 프로젝트 키"
-        VARCHAR issue_key "Jira 이슈 키"
-        VARCHAR issue_summary "이슈 제목 스냅샷 (nullable)"
-        VARCHAR event_type "원본 웹훅 이벤트명 (jira:issue_updated 등)"
-        VARCHAR actor_name "변경자 표시 이름 (nullable)"
-        VARCHAR change_field "변경된 필드명 (nullable)"
-        VARCHAR from_value "변경 전 값 (nullable)"
-        VARCHAR to_value "변경 후 값 (nullable)"
-        TIMESTAMP occurred_at "이벤트 발생 시각"
+    WORKSPACES {
+        BIGSERIAL id PK "서비스 Workspace ID"
+        VARCHAR name "Workspace 이름"
+        VARCHAR status "ACTIVE 또는 ENDED"
+        TIMESTAMP created_at "생성 시각"
+        TIMESTAMP ended_at "종료 시각 (nullable)"
     }
 
-    NOTION_CONNECTIONS {
+    NOTION_CONNECTION {
         BIGSERIAL id PK "고유 ID"
-        BIGINT service_workspace_id UK "SSAGY 워크스페이스 ID"
-        VARCHAR workspace_id "Notion 워크스페이스 ID"
-        VARCHAR workspace_name "Notion 워크스페이스 이름 (nullable)"
-        VARCHAR workspace_icon "Notion 워크스페이스 아이콘 (nullable)"
+        BIGINT service_workspace_id UK "SSAGY Workspace ID"
+        VARCHAR workspace_id "provider Notion Workspace ID"
+        VARCHAR workspace_name "provider Workspace 이름 (nullable)"
+        VARCHAR workspace_icon "provider Workspace 아이콘 (nullable)"
         VARCHAR bot_id "Notion Bot ID"
         VARCHAR notion_owner_id "Notion 소유자 ID"
-        VARCHAR token_type "토큰 타입"
+        VARCHAR token_type "bearer"
         VARCHAR access_token_ciphertext "암호화된 AT"
         VARCHAR refresh_token_ciphertext "암호화된 RT (nullable)"
-        VARCHAR duplicated_template_id "템플릿 복제 연동 ID (nullable)"
+        VARCHAR duplicated_template_id "provider 복제 템플릿 ID (nullable)"
         VARCHAR status "연결 상태 (enum)"
         TIMESTAMP created_at "생성 시각"
         TIMESTAMP updated_at "갱신 시각"
+    }
+
+    NOTION_PAGE_PREFERENCES {
+        BIGSERIAL id PK "고유 ID"
+        BIGINT workspace_id "SSAGY Workspace ID"
+        VARCHAR page_id "Notion 페이지 ID"
+        VARCHAR title "검증 시점 페이지 제목"
+        VARCHAR url "검증 시점 페이지 URL"
+        VARCHAR icon "emoji 또는 icon URL (nullable)"
+        VARCHAR last_edited_time "검증 시점 마지막 수정 시각"
+        BOOLEAN favorite "즐겨찾기 여부"
+        BOOLEAN important "중요 여부"
     }
 
     JENKINS_CONNECTIONS {
@@ -110,12 +106,18 @@ erDiagram
         TIMESTAMP updated_at "갱신 시각"
     }
 
-    WORKSPACES {
-        BIGSERIAL id PK "워크스페이스 고유 ID"
-        VARCHAR name "워크스페이스 이름 (GitLab 프로젝트 이름 스냅샷)"
-        VARCHAR status "ACTIVE | ENDED"
+    USER_TOOL_ACCOUNTS {
+        BIGSERIAL id PK "고유 ID"
+        BIGINT user_id FK "SSAGY 내부 사용자 ID"
+        VARCHAR provider "도구 식별자 (GITLAB 등)"
+        VARCHAR instance_id "도구 인스턴스 (lab.ssafy.com 등)"
+        VARCHAR provider_user_id "도구 쪽 사용자 ID (문자열로 보관)"
+        VARCHAR username "도구 쪽 username 스냅샷"
+        VARCHAR display_name "도구 쪽 표시 이름 스냅샷"
+        VARCHAR email "도구 쪽 이메일 스냅샷"
+        TEXT avatar_url "도구 쪽 아바타 URL 스냅샷"
         TIMESTAMP created_at "생성 시각"
-        TIMESTAMP ended_at "종료 시각 (nullable)"
+        TIMESTAMP updated_at "프로필 스냅샷 갱신 시각"
     }
 
     WORKSPACE_MEMBERS {
@@ -153,21 +155,30 @@ erDiagram
         TIMESTAMP access_token_expires_at "PAT 만료 시각 (nullable)"
     }
 
-    NOTION_DATABASE_MAPPINGS {
+    JIRA_ISSUE_EVENTS {
         BIGSERIAL id PK "고유 ID"
-        BIGINT workspace_id "SSAGY 워크스페이스 ID"
-        VARCHAR purpose "고정 Database 용도"
-        VARCHAR status "PENDING, CREATING, ACTIVE, FAILED, RECONCILIATION_REQUIRED"
-        VARCHAR parent_page_id "부모 Notion 페이지 ID"
-        VARCHAR title "고정 Database 제목"
-        VARCHAR database_id "Notion Database ID (nullable)"
-        VARCHAR data_source_id "최초 Data Source ID (nullable)"
-        VARCHAR url "Notion Database URL (nullable)"
-        VARCHAR failure_code "안전한 실패 분류 (nullable)"
-        TIMESTAMP created_at "생성 시각"
-        TIMESTAMP updated_at "갱신 시각"
+        BIGINT owner_id "서비스 사용자 ID (Jira 연동 소유자, FK 아님)"
+        VARCHAR project_key "Jira 프로젝트 키"
+        VARCHAR issue_key "Jira 이슈 키"
+        VARCHAR issue_summary "이슈 제목 스냅샷 (nullable)"
+        VARCHAR event_type "원본 웹훅 이벤트명 (jira:issue_updated 등)"
+        VARCHAR actor_name "변경자 표시 이름 (nullable)"
+        VARCHAR change_field "변경된 필드명 (nullable)"
+        VARCHAR from_value "변경 전 값 (nullable)"
+        VARCHAR to_value "변경 후 값 (nullable)"
+        TIMESTAMP occurred_at "이벤트 발생 시각"
     }
 
+    NOTION_TEMPLATE_SETTINGS {
+        BIGSERIAL id PK "고유 ID"
+        BIGINT workspace_id "SSAGY Workspace ID"
+        VARCHAR purpose "문서 용도"
+        BIGINT database_mapping_id "ACTIVE Database 매핑 ID"
+        VARCHAR title "템플릿 제목"
+        TEXT markdown "저장 Markdown 본문"
+        TIMESTAMP created_at "생성 시각"
+        TIMESTAMP updated_at "수정 시각"
+    }
 
     NOTICE_ANALYSES {
         BIGSERIAL id PK "고유 ID"
@@ -182,15 +193,26 @@ erDiagram
         TIMESTAMP created_at "생성 시각"
         TIMESTAMP analyzed_at "분석 완료 시각 (nullable)"
     }
+
+    NOTION_DATABASE_MAPPINGS {
+        BIGSERIAL id PK "고유 ID"
+        BIGINT workspace_id "SSAGY 워크스페이스 ID"
+        VARCHAR purpose "고정 Database 용도"
+        VARCHAR status "PENDING, CREATING, ACTIVE, FAILED, RECONCILIATION_REQUIRED"
+        VARCHAR parent_page_id "부모 Notion 페이지 ID"
+        VARCHAR title "고정 Database 제목"
+        VARCHAR database_id "Notion Database ID (nullable)"
+        VARCHAR data_source_id "최초 Data Source ID (nullable)"
+        VARCHAR url "Notion Database URL (nullable)"
+        VARCHAR failure_code "안전한 실패 분류 (nullable)"
+        TIMESTAMP created_at "생성 시각"
+        TIMESTAMP updated_at "갱신 시각"
+    }
 ```
 
-> **연관관계는 DB FK 제약이 아니다** — `external_oauth_tokens`, `jira_connection_details`,
-> `jira_issue_events`, `notion_connection`, `workspace_members`, `workspace_member_candidates`,
-> `workspace_tool_connections`는 모두 JPA 연관관계(`@ManyToOne` 등) 없이
-> `user_id` / `service_user_id` / `owner_id` / `workspace_id`를 **일반 컬럼으로** 보관한다.
-> `user_tool_accounts`만 예외로 `user_id`에 실제 `REFERENCES users(id) ON DELETE CASCADE`
-> FK가 걸려 있다. 다이어그램의 선은 논리적 관계이며, `user_tool_accounts`를 제외하면 물리적
-> FK는 없다.
+> **연관관계는 DB FK 제약이 아니다.** Notion 리소스 엔티티는 JPA 연관관계(`@ManyToOne` 등) 없이
+> 외래 식별자를 JPA 연관관계 없이 **일반 ID 컬럼으로** 보관한다. 위 다이어그램의 선은
+> 논리적 관계이며 물리적 FK는 걸려 있지 않다.
 
 ## 컬럼 상세 설명
 
@@ -200,52 +222,32 @@ erDiagram
 
 | 컬럼 | 비즈니스 의미 | 제약 |
 |---|---|---|
-| `email` | 표시·연락용 스냅샷. 로그인 키도 도구 간 join 키도 아니다 | `nullable`, `VARCHAR(255)`, unique 아님 |
+| `email` | 로그인 식별자. 저장 전 `trim` + 소문자 정규화 | `UNIQUE`, `VARCHAR(255)` |
+| `password` | BCrypt 해시만 저장 (strength=10). 평문은 어디에도 남기지 않는다 | `NOT NULL` |
 | `role` | 권한 문자열. 인증 시 `ROLE_` 접두사를 붙여 사용 | `NOT NULL`, DB 기본값 `'USER'` |
 | `created_at` | 생성 시각. 애플리케이션에서 `Instant`로 주입 | `NOT NULL`, `updatable = false` |
 
-- `id`가 SSAGY 내부 사용자 식별자이자 JWT `sub`다. 이메일·비밀번호 인증은 제거됐다
-  ([ADR-0005](adr/0005-gitlab-id-based-login-no-password.md)).
-  흐름은 [`flows/service-authentication.md`](flows/service-authentication.md) 참조.
 - `role`은 회원가입 요청으로 받지 않고 **항상 `USER`로 설정**한다.
+- `passwordConfirm`과 약관 동의(`terms`)는 검증 전용이며 저장하지 않는다.
 - `role`이 enum이 아니라 `String`이므로 값 집합 검증 지점이 없다
   ([`decisions-later.md`](decisions-later.md)).
-
-### user_tool_accounts
-
-외부 도구(GitLab 등) 사용자를 SSAGY 내부 사용자(`users.id`)에 연결한다. 이메일이 아니라
-**도구가 발급한 숫자 사용자 ID**로 연결하며, OAuth access/refresh token은 이 테이블에
-저장하지 않는다 (token은 `external_oauth_tokens`가 별도 보관).
-
-| 컬럼 | 비즈니스 의미 | 제약 |
-|---|---|---|
-| `provider_user_id` | **그 도구가 부르는 사용자 ID.** 타입 통일을 위해 `String`으로 보관 (GitLab은 숫자 `id`, Jira는 `accountId` 문자열) | `NOT NULL`, `VARCHAR(100)` |
-| `instance_id` | 도구가 여러 인스턴스로 존재할 수 있어 함께 유니크 키를 구성. **provider별 규칙은 아래 표 참조** | `NOT NULL`, `VARCHAR(120)` |
-| `provider` + `instance_id` + `provider_user_id` | 같은 도구 계정이 두 내부 사용자에 연결되는 것을 차단. 재로그인 시 이 키로 기존 사용자를 찾는다 | `uk_tool_account_external` |
-| `user_id` + `provider` + `instance_id` | 내부 사용자 1명이 같은 도구 인스턴스에 계정을 2개 연결하는 것을 차단 | `uk_tool_account_user_provider_instance` |
-| `username`, `display_name`, `email`, `avatar_url` | 도구 쪽 프로필 **스냅샷**. 로그인마다 최신값으로 갱신되며 join 키로 쓰지 않는다 | 모두 nullable |
-
-- `user_id`는 `REFERENCES users(id) ON DELETE CASCADE`로 실제 FK가 걸려 있다
-  (다른 두 테이블과 다름 — 위 "연관관계" 안내 참조).
-- **컬럼명이 `external_user_id`에서 `provider_user_id`로 바뀌었다.** 같은 행의 `provider`와
-  짝을 이뤄 "이 provider가 부르는 사용자 ID"로 읽히게 하기 위한 이름 변경이다. DB 컬럼명·엔티티
-  필드·리포지토리 메서드명이 모두 함께 바뀌었다. `workspace_member_candidates`도 동일하다.
-- 신규 계정 생성과 기존 계정 프로필 갱신은 각각 독립 transaction(`REQUIRES_NEW`)으로 처리한다.
-  동시에 같은 `provider_user_id`로 로그인하면 한쪽이 `uk_tool_account_external` 위반으로
-  rollback되고, 승자의 계정을 다시 조회해 반환한다 (동시성 테스트로 검증됨).
 
 ### 스키마 생성 경로
 
 | 환경 | 방식 |
 |---|---|
-| 로컬 Docker PostgreSQL | 없음 — `db/init/01-schema.sql`은 현재 비어 있다. 새 볼륨도 전 테이블을 애플리케이션의 `ddl-auto=update`가 생성한다 |
+| 로컬 Docker PostgreSQL | `db/init/01-schema.sql` (새 볼륨 최초 1회) + `02-test-user.sql` |
 | 애플리케이션 | `spring.jpa.hibernate.ddl-auto=update` — 엔티티 기준으로 스키마를 보정한다 |
 | 테스트 | H2, `ddl-auto=create-drop` |
 
 > `ddl-auto=update`는 컬럼 삭제·타입 축소를 반영하지 않는다. 엔티티에서 컬럼을 제거해도
 > DB에는 남는다. 마이그레이션 도구는 아직 도입하지 않았다.
-> `db/init/01-schema.sql`은 `compose.yml`에 여전히 마운트돼 있으나 내용이 없다 — 초기 데이터
-> 시딩 등으로 다시 쓰일 수 있어 파일 자체는 남겨뒀다.
+
+> NotionTeam → Workspace 전환은 `ddl-auto=update`에 맡기지 않는다. 배포 전
+> [`2026-07-31-reset-notion-to-workspace.sql`](../db/manual/2026-07-31-reset-notion-to-workspace.sql)을
+> 한 번 실행하며, legacy `notion_teams`와 `notion_page_preferences.notion_team_id`가 모두 없으면
+> preflight가 transaction을 abort해 Workspace 기반 신규 테이블을 보호한다
+> ([ADR-0010](adr/0010-reset-legacy-notion-team-data.md)).
 
 ### external_oauth_tokens
 
@@ -265,51 +267,8 @@ erDiagram
   환경변수로 주입한다 (`.example.env` 참조). 저장 형식은 `{Base64 IV}.{Base64 암호문}`.
 - GitLab은 만료 **5분 전**, Jira는 **2분 전**부터 갱신 대상이 된다. 갱신 후 **같은 row에 교체**한다 (`rotate()`).
   저장이 실패하면 연동 오류를 반환하며 재연동이 필요하다.
-- **현재 `GITLAB` 행은 생기지 않는다.** GitLab은 로그인 수단이 되어 장기 토큰을 저장하지
-  않는다 ([ADR-0005](adr/0005-gitlab-id-based-login-no-password.md)) — GitLab access token은
-  setup ticket으로 Redis에만 잠깐 머문다 (아래 "Redis 키" 참조). 갱신 로직(`GitLabTokenService`)은
-  현재 호출부가 없는 참조 구현으로 남아 있다. `JIRA` 행은 이미 생성되며, 그 갱신은
-  별도의 `JiraTokenService`가 담당한다.
-- GitLab 연동 흐름은 [`flows/gitlab-integration.md`](flows/gitlab-integration.md) 참조.
+- 연동 흐름은 [`flows/gitlab-integration.md`](flows/gitlab-integration.md) 참조.
 - Jira 연동 흐름은 [`flows/jira-integration.md`](flows/jira-integration.md) 참조.
-
-### jira_issue_events
-
-Jira 웹훅으로 받은 이슈 변경 이벤트 1건을 그대로 적재한다. W4 활동 피드의 원천이며,
-"무엇이 바뀌었는지"는 REST로 얻을 수 없고 웹훅 페이로드의 `changelog`에만 있어서
-받는 즉시 이 테이블에 쌓아 둔다.
-
-| 컬럼 | 비즈니스 의미 | 제약 |
-|---|---|---|
-| `owner_id` | Jira 연동 소유자(서비스 사용자) ID. FK 아님 | `NOT NULL` |
-| `event_type` | 원본 웹훅 이벤트명 (`jira:issue_updated` 등) | `NOT NULL`, `VARCHAR(64)` |
-| `change_field` / `from_value` / `to_value` | 웹훅 `changelog`에서 뽑은 변경 필드·전/후 값. 코멘트 등 changelog가 없는 이벤트는 모두 null | nullable |
-| `actor_name` | 변경을 일으킨 사람 표시 이름. 시스템 변경이면 null 가능 | nullable |
-| `(owner_id, project_key, occurred_at)` | 활동 피드 조회용 복합 인덱스 | `idx_jira_issue_events_owner_project_occurred` |
-
-- 보드가 아니라 `project_key`로 묶는다 — 웹훅 페이로드에 boardId가 없고 프로젝트 정보만 있어서다.
-  조회 시점에 boardId → projectKey로 바꿔 찾는다.
-- **웹훅을 켠 날부터 축적된다.** 그 이전 이력은 없으므로, 필요하면 연동 시 `expand=changelog`로
-  1회 백필해야 한다.
-
-### notion_connection
-
-> 실제 테이블명은 **단수** `notion_connection`이다 — `users`, `workspaces` 등 나머지 테이블과
-> 달리 복수형이 아니다 (`NotionConnection` 엔티티의 `@Table(name = "notion_connection")`).
-### jira_connection_details
-
-Jira의 사이트와 동적 웹훅 상태를 보관한다. 토큰은 `external_oauth_tokens`의
-`provider=JIRA` 행에 저장하며, 두 테이블은 `owner_id`와 `user_id`로 논리적으로 연결된다.
-
-| 컬럼 | 비즈니스 의미 | 제약 |
-|---|---|---|
-| `owner_id` | Jira 연동을 소유한 서비스 사용자 ID | `UNIQUE`, `NOT NULL` |
-| `cloud_id` | Atlassian Cloud 사이트 ID | `VARCHAR(128)`, nullable |
-| `site_url` | Jira 사이트 URL. 이슈 딥링크 조립에 사용 | `VARCHAR(512)`, nullable |
-| `webhook_id` | Jira가 발급한 동적 웹훅 ID | `VARCHAR(64)`, nullable |
-| `webhook_expires_at` | 동적 웹훅 만료 시각 | nullable |
-| `webhook_status` | 웹훅 등록·실패 상태 | `VARCHAR(32)`, nullable |
-| `webhook_token` | 수신 URL 경로의 검증 토큰 | `UNIQUE`, `VARCHAR(64)`, nullable |
 
 ### notion_connection
 
@@ -318,49 +277,109 @@ Notion 연동은 `external_oauth_tokens`를 쓰지 않고 **별도 테이블**�
 
 | 컬럼 | 비즈니스 의미 | 제약 |
 |---|---|---|
-| `service_workspace_id` | SSAGY 워크스페이스당 공유 Notion 연결 1개. 재연동 시 같은 row를 갱신한다 | `uk_notion_connection_service_workspace` |
-| `workspace_id` | provider가 발급한 Notion 워크스페이스 ID. `service_workspace_id`와 다른 외부 식별자 | `NOT NULL` |
-| `workspace_name` / `workspace_icon` | Notion 워크스페이스 표시용 스냅샷 | nullable |
-| `token_type` | Notion이 내려주는 토큰 타입. 갱신 시 `bearer`인지 검증한다 | `NOT NULL` |
+| `service_workspace_id` | 연결을 공유하는 SSAGY Workspace ID. Workspace당 연결 1개 | `uk_notion_connection_service_workspace` |
+| `workspace_id` | provider Notion Workspace ID. 서비스 소유 키가 아니다 | `NOT NULL` |
 | `access_token_ciphertext` | 암호화된 AT. AAD가 `access-token`으로 고정 | `NOT NULL`, `VARCHAR(2048)` |
 | `refresh_token_ciphertext` | 암호화된 RT. **nullable** — Notion이 RT를 주지 않는 경우가 있다. AAD가 `refresh-token` | `VARCHAR(2048)` |
-| `status` | `ACTIVE` 또는 `REAUTH_REQUIRED`. 후속 API 호출 가능 여부 | `NOT NULL`, `EnumType.STRING` |
+| `status` | `ACTIVE`, `REAUTH_REQUIRED`, `DISCONNECTING`, `REVOKED_PENDING_DELETE` | `NOT NULL`, `EnumType.STRING` |
 | `duplicated_template_id` | 템플릿 복제 연동 시 사용 | nullable |
 
 - 암호화 저장 형식은 `v1.{URL-safe Base64 IV}.{URL-safe Base64 암호문}`이며
   **목적별 AAD**가 적용된다. 두 토큰 컬럼의 암호문을 서로 바꿔 넣으면 복호화가 실패한다.
-- 동시 갱신은 SSAGY 워크스페이스별 `PESSIMISTIC_WRITE` 행 잠금으로 직렬화한다.
+- 같은 Workspace의 동시 갱신은 `PESSIMISTIC_WRITE` 행 잠금으로 직렬화한다.
+- 재연결한 provider Workspace ID가 달라지면 템플릿 → Database 매핑 → 페이지 snapshot을 bulk
+  delete한 뒤 같은 연결 행을 갱신한다. 같은 provider Workspace 재승인은 파생 리소스를 보존한다.
+- revoke 성공 후 최종 삭제 트랜잭션도 파생 리소스를 먼저 지운다. revoke 실패 시에는 아무것도
+  지우지 않는다.
 - 연동 흐름은 [`flows/notion-integration.md`](flows/notion-integration.md) 참조.
 
 > 외부 도구 토큰 저장 방식이 두 갈래(`external_oauth_tokens` vs `notion_connection`)로
 > 나뉘어 있다. 통합 여부는 미결정 — [`decisions-later.md`](decisions-later.md) 참조.
 
-### workspaces / workspace_members / workspace_member_candidates / workspace_tool_connections
+### notion_page_preferences
 
-GitLab 프로젝트 하나와 워크스페이스 하나를 연결하고, 실제 참여자와 GitLab에서 발견한
-미참여 후보를 분리해 저장한다. 용어는 [`CONTEXT.md`](CONTEXT.md#워크스페이스) 참조,
-흐름은 [`flows/workspace-setup.md`](flows/workspace-setup.md) 참조.
+SSAGY Workspace가 검색한 페이지에 공용으로 부여한 favorite·important 상태와 OWNER 변경 시 Notion에서
+검증한 canonical 페이지 snapshot을 저장한다. 등록 목록은 snapshot을 바로 반환해 페이지별 Notion 재조회를 피한다.
 
 | 컬럼 | 비즈니스 의미 | 제약 |
 |---|---|---|
-| `workspaces.status` | `ACTIVE`\|`ENDED`. `ENDED`가 되면 참여(`join`)가 거부된다 | `NOT NULL` |
-| `workspace_members.role` | `OWNER`\|`MEMBER`. 최초 연결한 사용자만 `OWNER`이며, 생성 후 **변경하는 메서드가 없다** — GitLab 권한이 바뀌어도 SSAGY role은 자동으로 따라가지 않는다 ([ADR-0006](adr/0006-workspace-role-not-synced-with-gitlab.md)) | `NOT NULL` |
-| `workspace_members.(workspace_id, user_id)` | 내부 사용자 1명이 같은 워크스페이스에 두 번 참여하는 것을 차단 | `uk_workspace_member_workspace_user` |
-| `workspace_member_candidates` | 워크스페이스 **생성 시점**의 GitLab 프로젝트 멤버 스냅샷. 이후 GitLab 쪽 멤버 변경(추가/제거/권한 변경)과 재동기화되지 않는다 | — |
-| `workspace_member_candidates.(workspace_id, provider, provider_user_id)` | 같은 워크스페이스에 같은 GitLab 사용자가 후보로 중복 등록되는 것을 차단 | `uk_workspace_candidate_external` |
-| `workspace_member_candidates.gitlab_access_level` | 생성 시점 GitLab 프로젝트 access level 스냅샷. 실제 `workspace_members.role` 결정에는 쓰이지 않는다(참여는 후보 매칭 여부만 본다) | `NOT NULL` |
-| `workspace_tool_connections.resource_type` | `PROJECT`\|`BOARD`\|`DATABASE`\|`CHANNEL`. provider마다 워크스페이스와 짝지어지는 대상의 단위가 달라, `external_project_id`가 무엇의 ID인지 이 컬럼과 함께 봐야 정해진다 | `NOT NULL`, `EnumType.STRING` |
-| `workspace_tool_connections.(provider, instance_id, external_project_id)` | 같은 GitLab 프로젝트가 두 워크스페이스에 동시에 연결되는 것을 차단. 워크스페이스 생성 API가 이 제약 위반을 `WorkspaceAlreadyConnectedException`(409)으로 번역한다 | `uk_workspace_tool_connection_project` |
-| `workspace_tool_connections.namespace_id` / `namespace_path` | GitLab namespace(그룹) 스냅샷일 뿐 **연결 키가 아니다** — 연결 키는 `external_project_id`뿐이다 | nullable |
-| `workspace_tool_connections.encrypted_access_token` | 워크스페이스 GitLab Project Access Token 원문을 `OAuthTokenCipher`(AES/GCM)로 암호화해 보관. 대시보드 조회가 사용자 OAuth 토큰 대신 이 값을 쓴다 ([ADR-0007](adr/0007-gitlab-project-access-token-for-dashboard.md)) | nullable |
-| `workspace_tool_connections.access_token_id` | GitLab 쪽 access token 숫자 ID. rotate는 `/access_tokens/self/rotate`를 쓰므로 회전에 필요하지 않고, 상태 조회·표시용이다 | nullable |
-| `workspace_tool_connections.access_token_expires_at` | PAT 만료 시각(발급·rotate 시 21일 뒤). 만료되면 대시보드가 `ACCESS_TOKEN_EXPIRED`(409)로 거부한다 | nullable |
+| `workspace_id` | 분류를 공유하는 서비스 Workspace ID | `NOT NULL` |
+| `page_id` | Notion provider의 페이지 식별자 | `NOT NULL`, `VARCHAR(255)` |
+| `title` | OWNER 변경 시 검증한 전체 title 조각의 결합 결과 | `NOT NULL`, `VARCHAR(2000)` |
+| `url` | 검증한 페이지 원문 URL | `NOT NULL`, `VARCHAR(2048)` |
+| `icon` | emoji 문자 또는 `file`·`external`·`custom_emoji` URL | nullable, `VARCHAR(2048)` |
+| `last_edited_time` | Notion이 반환한 마지막 수정 시각 문자열 | `NOT NULL`, `VARCHAR(64)` |
+| `favorite` | 팀 공용 즐겨찾기 상태 | `NOT NULL` |
+| `important` | 팀 공용 중요 상태 | `NOT NULL` |
+| `workspace_id` + `page_id` | Workspace별 페이지 분류 상태는 하나만 존재 | `uk_notion_page_preference_workspace_page` |
 
-- `workspace_member_candidates`에는 `joined_at`이 없다 — 실제 참여 여부는 `workspace_members`
-  테이블만 신뢰한다.
-- PAT 관련 3개 컬럼은 **nullable**이다 — 기존 행(PAT 도입 전 생성된 연결)과 GitLab 외 provider를
-  같은 테이블에 담기 때문이다. 대시보드는 `encrypted_access_token`이 없으면
-  `GITLAB_NOT_CONNECTED`로 처리한다.
+- MEMBER는 조회만 가능하고, OWNER만 상태를 변경한다.
+- `favorite`, `important`가 모두 `false`면 행을 삭제한다.
+
+
+### notion_template_settings
+
+Workspace의 문서 생성 용도별 Markdown 템플릿을 저장한다. 조회는 저장된 행만 반환하며 기본
+템플릿이나 누락 목적을 합성하지 않는다.
+
+| 컬럼 | 비즈니스 의미 | 제약 |
+|---|---|---|
+| `workspace_id` | 템플릿 설정을 소유하는 SSAGY Workspace ID | `NOT NULL` |
+| `purpose` | `MEETING`, `DAILY_SCRUM`, `DECISION`, `TROUBLESHOOTING` | `NOT NULL`, `VARCHAR(64)` |
+| `database_mapping_id` | 같은 Workspace·purpose의 ACTIVE Database 매핑 ID | `NOT NULL` |
+| `title` | 문서 제목 | `NOT NULL`, `VARCHAR(200)` |
+| `markdown` | 문서 생성에 사용할 저장 Markdown | `NOT NULL`, `TEXT`, 최대 100,000자 |
+| `workspace_id` + `purpose` | Workspace별 용도 설정은 하나만 존재 | `uk_notion_template_setting_workspace_purpose` |
+
+- MEMBER와 OWNER 모두 현재 설정을 조회할 수 있고, OWNER만 변경한다.
+- 행이 없는 목적은 미설정이며 GET 목록에 나타나지 않는다.
+- 최초 저장은 해당 Database 매핑을 잠근 뒤 수행해 동시 unique 충돌을 직렬화한다.
+
+### notion_database_mappings
+
+Workspace의 네 고정 용도와 provider Database 식별자를 연결하고, 외부 작업의 재개 지점을 보관한다.
+
+| 컬럼 | 비즈니스 의미 | 제약 |
+|---|---|---|
+| `workspace_id` | 매핑을 소유하는 SSAGY Workspace ID | `NOT NULL` |
+| `purpose` | `MEETING`, `DAILY_SCRUM`, `DECISION`, `TROUBLESHOOTING` | `NOT NULL`, `VARCHAR(64)` |
+| `status` | 외부 작업 상태 `PENDING`, `CREATING`, `ACTIVE`, `FAILED`, `RECONCILIATION_REQUIRED` | `NOT NULL`, `VARCHAR(64)` |
+| `parent_page_id` | 네 Database가 함께 속하는 검증된 부모 페이지 ID | `NOT NULL`, `VARCHAR(255)` |
+| `database_id` | 생성 직후 저장하는 provider Database ID | nullable, `VARCHAR(255)` |
+| `data_source_id` | 조회 응답에서 확인한 최초 Data Source ID | nullable, `VARCHAR(255)` |
+| `url` | 조회 응답의 provider Database URL | nullable, `VARCHAR(2048)` |
+| `failure_code` | provider 원문을 제외한 안전한 실패 분류 | nullable, `VARCHAR(64)` |
+| `workspace_id` + `purpose` | Workspace마다 각 고정 용도의 매핑 하나만 허용 | `uk_notion_database_mapping_workspace_purpose` |
+
+- 신규 매핑은 `PENDING`으로 저장하고 외부 호출 직전에만 `CREATING`으로 선점한다. `CREATING` lease는 `updated_at`부터 10분이다.
+- 만료된 `CREATING`은 `database_id`가 있으면 `FAILED`로 풀어 조회부터 재개하고, 없으면 `CREATE_OUTCOME_UNKNOWN`을 기록한 `RECONCILIATION_REQUIRED`로 전환해 자동 POST를 금지한다.
+- `ACTIVE`는 외부 호출 없이 재사용한다. `FAILED`는 기존 `database_id`를 보존하며, ID 유무에 따라 조회 또는 생성 단계부터 재개한다.
+- MEMBER 상태 GET은 provider 호출 없이 항상 네 purpose를 선언 순서로 반환한다. 누락 목적은 응답
+  전용 `NOT_CONFIGURED`와 null 식별자를 사용하고 네 목적이 모두 `ACTIVE`일 때만 `COMPLETED`다.
+- `prepare`는 Workspace 행 다음에 기존 매핑 전체를 purpose 순서의 `PESSIMISTIC_WRITE`로 잠가
+  `recordDatabaseId`·`activate`와 겹친 stale overwrite를 막는다.
+- JPA 연관관계와 물리 FK 없이 `workspace_id` 일반 컬럼으로 논리적으로 연결한다.
+
+### notice_analyses
+
+Mattermost 특정 채널에 올라오는 메시지를 전부 공지로 간주해, AI 서버(Python/FastAPI)가
+분석한 요약·키워드를 담는 이력 테이블. backend가 Mattermost webhook을 직접 수신해 이 행을
+`PENDING`으로 저장하고, ai 서버는 DB를 갖지 않고 분석 결과만 `PATCH`로 반영한다
+([`../../ai/docs/mattermost-webhook-confirmed-decisions.md`](../../ai/docs/mattermost-webhook-confirmed-decisions.md) 참조).
+
+| 컬럼 | 비즈니스 의미 | 제약 |
+|---|---|---|
+| `channel_id` | 공지가 올라온 Mattermost 채널 ID | `NOT NULL` |
+| `channel_name` | 공지가 올라온 Mattermost 채널 이름. ai 서버에 분석을 위탁할 때 프롬프트 참고용으로 함께 전달된다 | nullable |
+| `status` | `PENDING`\|`SUCCESS`\|`FAILED`\|`DISPATCH_FAILED`. backend가 webhook 수신 즉시 `PENDING`으로 저장하고, ai 서버 호출 자체가 실패하면 `DISPATCH_FAILED`, 호출은 성공했지만 GMS 분석이 실패하면 `FAILED`, 성공하면 `PATCH`로 `SUCCESS`를 반영한다 | `NOT NULL`, `EnumType.STRING` |
+| `keywords` | Postgres 배열 컬럼(`text[]`, `@JdbcTypeCode(SqlTypes.ARRAY)`). 키워드 검색이 요구사항이 아니라 표시 목적이라 정규화 테이블을 두지 않는다 | nullable |
+| `deadline` | 마감일. 값은 없을 수 있지만 응답 DTO의 키 자체는 항상 존재한다(Jackson 기본 직렬화, `NON_NULL` 미적용) | nullable |
+
+- `user_id`/`workspace_id`를 포함한 어떤 연관관계 컬럼도 없다 — 공지는 특정 사용자가 아니라
+  채널 단위로 조회되며, 워크스페이스와 묶을 요구사항이 아직 없다.
+- ai 서버가 분석 결과를 반영하는 `PATCH /api/ai/notices/{id}`는 `X-Internal-Api-Key` 헤더(내부
+  시크릿, `InternalApiKeyFilter`)로 검증하고, `external_oauth_tokens` 같은 OAuth 토큰 저장소를
+  쓰지 않는다. backend → ai 방향 호출은 별도의 `INTEGRATION_AI_API_KEY`를 쓴다.
 
 ### notice_analyses
 
@@ -478,14 +497,5 @@ RT는 DB가 아니라 Redis에 보관한다 ([ADR-0002](adr/0002-refresh-token-r
 | 키 | 값 | TTL |
 |---|---|---|
 | `auth:refresh:{userId}` | 서비스 RT (JWT 문자열) | 14일 (`refresh-token-expiration`) |
-| `auth:oauth-login-code:{hash(code)}` | `users.id` | 60초 |
-| `auth:gitlab-setup:{hash(ticket)}` | `{userId}:{암호화된 GitLab AT}` | 5분 |
 
 - 사용자당 RT 1개. 재발급 시 rotation되며 TTL이 다시 14일로 리셋된다 (sliding).
-- `auth:oauth-login-code`는 GitLab 로그인 콜백이 발급하는 일회용 code다. `/api/auth/oauth/exchange`가
-  Lua script로 원자적 GET+DEL해 SSAGY AT/RT로 교환한다 — 재사용·만료 시 401
-  ([`flows/service-authentication.md`](flows/service-authentication.md)).
-- `auth:gitlab-setup`은 워크스페이스 생성용 GitLab access token을 암호화해 담는 setup ticket이다.
-  후보 목록 조회(`GET /api/workspaces/setup/projects`)는 반복 조회 가능하도록 삭제하지 않고
-  읽기만 하며, 워크스페이스 생성(`POST /api/workspaces`)은 **조회 즉시 삭제**해 한 번만 쓰이게 한다
-  ([`flows/workspace-setup.md`](flows/workspace-setup.md)).

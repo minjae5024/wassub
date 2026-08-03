@@ -1,244 +1,157 @@
-# Notion 계정 연동 (OAuth2)
+# Workspace Notion 연동
 
-## 개요
+## 현재 계약
 
-SSAGY 워크스페이스의 OWNER가 팀에서 공유할 Notion 워크스페이스를 연동한다. MEMBER는
-별도 OAuth 없이 같은 연결을 조회하고 사용한다. GitLab 연동과 달리 **Spring Security
-OAuth2 Client를 쓰지 않고** OAuth 흐름을 직접 구현한다. 연동 상태를 `notion_connections`에
-보관하며, access/refresh token은 목적별 AAD를 적용한 AES-256-GCM으로 암호화한다.
+Notion 연결과 모든 파생 리소스의 서비스 소유 단위는 SSAGY `Workspace`다. 별도의
+`NotionTeam`·Notion 전용 멤버십·초대 모델은 사용하지 않는다. `Workspace`의 `OWNER`가 OAuth
+연결과 설정 변경을 관리하고 `OWNER`와 `MEMBER`가 같은 연결을 조회·사용한다.
 
-직접 구현을 택한 이유는 [ADR-0003](../adr/0003-notion-oauth-cookie-based-flow.md),
-401 기반 갱신 전략의 근거는 [ADR-0004](../adr/0004-notion-token-refresh-on-401.md) 참조.
-GitLab 연동과의 구조 차이는 [`gitlab-integration.md`](gitlab-integration.md),
-스키마는 [`../erd.md`](../erd.md), 용어는 [`../CONTEXT.md`](../CONTEXT.md) 참조.
+`NotionConnection.serviceWorkspaceId`는 SSAGY Workspace ID이고,
+`NotionConnection.workspaceId`는 provider가 발급한 Notion Workspace ID다. 둘을 같은 의미의
+`workspaceId`로 혼용하지 않는다. 자세한 결정은
+[ADR-0009](../adr/0009-notion-workspace-owned-shared-connection.md), legacy 전환은
+[ADR-0010](../adr/0010-reset-legacy-notion-team-data.md)을 따른다.
 
-## 엔드포인트
+## 엔드포인트와 권한
 
-| 메서드 | 경로 | 인증 | 용도 |
+모든 신규 서비스 경로는 무버전 경로다. callback만 provider가 직접 호출하므로 서비스 JWT를
+요구하지 않는다.
+
+| 메서드 | 경로 | 최소 권한 | 외부 Notion 호출 |
 |---|---|---|---|
-| POST | `/api/workspaces/{workspaceId}/integrations/notion/oauth/authorize` | 서비스 AT + OWNER | 연동 시작 (승인 URL 발급) |
-| GET | `/api/notion/oauth/callback` | 없음 (permitAll) | Notion redirect 수신 |
-| GET | `/api/workspaces/{workspaceId}/integrations/notion/connection` | 서비스 AT + MEMBER | 저장된 연결 상태 조회 |
-| GET | `/api/workspaces/{workspaceId}/integrations/notion/connection/diagnosis` | 서비스 AT + MEMBER | 연결 상태 진단 |
-| DELETE | `/api/workspaces/{workspaceId}/integrations/notion/connection` | 서비스 AT + OWNER | 공유 연결 해제 |
+| `POST` | `/api/workspaces/{workspaceId}/integrations/notion/oauth/authorize` | OWNER | 없음 |
+| `GET` | `/api/notion/oauth/callback` | 공개 callback | token 교환 |
+| `GET` | `/api/workspaces/{workspaceId}/integrations/notion/connection` | MEMBER | 없음 |
+| `GET` | `/api/workspaces/{workspaceId}/integrations/notion/connection/diagnosis` | MEMBER | 현재 Bot 조회 |
+| `DELETE` | `/api/workspaces/{workspaceId}/integrations/notion/connection` | OWNER | token revoke |
+| `GET` | `/api/workspaces/{workspaceId}/integrations/notion/pages` | MEMBER | 페이지 검색 |
+| `GET` | `/api/workspaces/{workspaceId}/integrations/notion/pages/registered` | MEMBER | 없음 |
+| `PUT` | `/api/workspaces/{workspaceId}/integrations/notion/pages/{pageId}/preference` | OWNER | 페이지 검증 |
+| `GET` | `/api/workspaces/{workspaceId}/integrations/notion/databases` | MEMBER | 없음 |
+| `POST` | `/api/workspaces/{workspaceId}/integrations/notion/databases` | OWNER | 부모·Database 생성/조회 |
+| `GET` | `/api/workspaces/{workspaceId}/integrations/notion/templates` | MEMBER | 없음 |
+| `PUT` | `/api/workspaces/{workspaceId}/integrations/notion/templates` | OWNER | 없음 |
 
-## 연동 시작
+인가에는 JWT principal의 `userId`와 경로의 `workspaceId`만 사용한다. 조회는
+`WorkspaceAuthorizationService.requireMember`, 연결·리소스 변경은 `requireOwner`를 통과해야 한다.
 
-브라우저를 바로 redirect하지 않고 **승인 URL을 응답으로 반환**한다. 사용자 컨텍스트는
-세션이 아니라 **암호화된 HttpOnly 쿠키**로 전달한다.
+## OAuth 연결
 
-```mermaid
-sequenceDiagram
-    participant Client
-    participant Controller as NotionOAuthController
-    participant StartService as NotionOAuthStartService
-    participant Factory as NotionOAuthAttemptFactory
-    participant CookieRepo as AttemptCookieRepository
-
-    Client->>Controller: POST /workspaces/{workspaceId}/.../authorize { returnPath }
-    Controller->>Controller: JWT 사용자 OWNER 권한 확인
-    Controller->>StartService: start(userId, workspaceId, returnPath)
-    StartService->>Factory: create(userId, workspaceId, returnPath)
-    Factory->>Factory: returnPath 허용 목록 검증
-    Factory->>Factory: state 생성 (SecureRandom 32바이트)
-    Factory-->>StartService: Attempt (state, userId, workspaceId, returnPath, TTL)
-    StartService->>StartService: 승인 URL 생성
-    StartService->>CookieRepo: save(attempt) → 암호화 쿠키
-    StartService-->>Client: { authorizationUrl, expiresAt }
-```
-
-### 단계
-
-1. **returnPath 검증** — 설정된 허용 목록(`NOTION_ALLOWED_RETURN_PATHS`)에 **정확히 일치**해야
-   한다. 아니면 `InvalidNotionOAuthReturnPathException` → 400.
-2. **state 생성** — `SecureRandom` 32바이트를 URL-safe Base64로 인코딩한다.
-3. **Attempt 생성** — state, userId, SSAGY workspaceId, returnPath, 만료 시각(기본 5분)을
-   담는다. 사용자·워크스페이스 ID가 0 이하이거나 만료가 생성 시각보다 앞이면 거부된다.
-4. **쿠키 저장은 마지막에** — Attempt 생성이나 URL 생성이 실패하면 쿠키가 발급되지 않도록
-   저장을 마지막에 실행한다.
-
-### Attempt 쿠키
-
-| 속성 | 값 |
-|---|---|
-| 이름 | `notion_oauth_attempt` |
-| `HttpOnly` | true |
-| `Secure` | `NOTION_COOKIE_SECURE` (로컬 HTTP는 false, 운영 HTTPS는 true) |
-| `SameSite` | Lax |
-| `Path` | callback 경로로 한정 (Domain 미지정) |
-| `Max-Age` | Attempt의 남은 유효시간 |
-
-- 쿠키 값은 **토큰 암호화 키와 다른 별도 키**로 암호화한다. 두 키가 같으면 기동 시 거부된다.
-- 사용자 ID를 요청 본문이나 헤더에서 받지 않는다. JWT principal과 path의 workspaceId를
-  사용하고 시작 시 OWNER인지 확인한다.
-
-## Callback 처리
+Spring Security OAuth2 Client가 아니라 state와 암호화 HttpOnly 쿠키를 사용하는 직접 구현이다.
+시작 응답은 Notion 승인 URL을 반환하고, callback은 일회성 Attempt의 사용자와 Workspace를 다시
+검증한 뒤 token을 교환한다.
 
 ```mermaid
 sequenceDiagram
+    participant Owner
+    participant Start as OAuthStartService
     participant Notion
-    participant Controller as NotionOAuthController
-    participant CallbackService as NotionOAuthCallbackService
-    participant AuthService as WorkspaceAuthorizationService
-    participant CookieRepo as AttemptCookieRepository
-    participant TokenClient as NotionTokenClient
-    participant ConnService as NotionConnectionService
+    participant Callback as OAuthCallbackService
+    participant Connection as NotionConnectionService
 
-    Notion->>Controller: GET /callback?code&state (또는 error)
-    Controller->>CallbackService: handle(code, state, error)
-    CallbackService->>CookieRepo: consume(request, response)
-    CookieRepo->>CookieRepo: 삭제 쿠키 먼저 발급 → 복호화 → 만료 확인
-    CookieRepo-->>CallbackService: Attempt
-    CallbackService->>CallbackService: state 상수 시간 비교
-    alt provider error
-        CallbackService-->>Controller: 302 실패 (reason=ACCESS_DENIED)
-    else code 없음
-        CallbackService-->>Controller: InvalidNotionOAuthCallbackException → 400
-    else 정상
-        CallbackService->>AuthService: requireOwner(userId, workspaceId)
-        CallbackService->>TokenClient: exchangeAuthorizationCode(code)
-        TokenClient-->>CallbackService: TokenExchangeResult
-        CallbackService->>ConnService: saveOrUpdate(workspaceId, result)
-        CallbackService-->>Controller: 302 성공 (notion=connected)
-    end
+    Owner->>Start: authorize(userId, serviceWorkspaceId, returnPath)
+    Start->>Start: requireOwner + Attempt 쿠키 저장
+    Start-->>Owner: authorizationUrl
+    Owner->>Notion: 승인
+    Notion->>Callback: GET /api/notion/oauth/callback?code&state
+    Callback->>Callback: 쿠키 1회 소비 + state + OWNER 재검증
+    Callback->>Notion: authorization code 교환
+    Callback->>Connection: saveOrUpdate(serviceWorkspaceId, tokenResult)
+    Connection-->>Owner: 허용된 프런트 경로로 302
 ```
 
-### 단계
+access/refresh token은 목적별 AAD를 적용한 AES-256-GCM 암호문만 저장한다. 단순 연결 조회와
+Database·템플릿 상태 조회는 token을 복호화하거나 provider를 호출하지 않는다.
 
-1. **쿠키를 먼저 소비** — 쿠키가 없으면 즉시 실패다. 쿠키가 있으면 **검증 성공 여부와
-   무관하게 삭제 응답을 먼저 추가**한다. 재사용을 원천 차단하는 일회성 처리다.
-2. **state 비교** — `MessageDigest.isEqual`로 **상수 시간 비교**한다. 비교 시간으로 일치
-   접두사 길이가 드러나지 않게 한다.
-3. **순서가 중요하다** — 쿠키 소비와 state 검증을 통과한 뒤에야 `code`나 provider 오류를
-   신뢰한다. 검증 전의 파라미터는 신뢰하지 않는다.
-4. **OWNER 재검증** — OAuth 시작 후 callback 전 권한이 바뀔 수 있으므로 Attempt의 사용자와
-   SSAGY 워크스페이스를 기준으로 OWNER인지 다시 확인한다. 실패하면 토큰을 교환하지 않는다.
-5. **토큰 교환** — `token_type`이 `bearer`가 아니면 응답 자체를 거부한다.
-   `refresh_token`은 **없을 수 있다** (`supportsRefresh()`).
-6. **연결 저장** — 암호화와 upsert를 한 트랜잭션에 묶어 메타데이터와 토큰이 어긋난 상태로
-   남지 않게 한다. SSAGY 워크스페이스당 1개이므로 기존 연결은 같은 row를 갱신한다.
+### 재연결과 provider Workspace 변경
 
-### 실패 응답
+재승인 결과의 provider Notion Workspace ID를 현재 연결의 `workspaceId`와 비교한다.
 
-callback은 예외를 던지지 않고 **프런트로 302 redirect**한다. 실패 사유는 사전에 정의된
-enum 값만 쿼리로 전달하며, provider 원문 오류는 노출하지 않는다.
+- ID가 같으면 기존 페이지 분류, Database 매핑, 템플릿 설정을 보존하고 token·Bot 메타데이터만
+  같은 연결 행에 갱신한다.
+- ID가 다르면 새 연결 메타데이터를 저장하기 전에 `NotionWorkspaceResourceResetService`가
+  `notion_template_settings` → `notion_database_mappings` → `notion_page_preferences` 순서로
+  Workspace 행을 bulk delete한다.
+- 초기화와 연결 갱신은 같은 트랜잭션이므로 어느 단계든 실패하면 모두 rollback된다.
 
-| 사유 | 쿼리 |
-|---|---|
-| 성공 | `?notion=connected` |
-| 사용자가 승인 거부 | `?notion=failed&reason=ACCESS_DENIED` |
-| 토큰 교환 실패 | `?notion=failed&reason=TOKEN_EXCHANGE_FAILED` |
-| 연결 저장 실패 | `?notion=failed&reason=CONNECTION_SAVE_FAILED` |
+## 연결 해제
 
-- redirect 대상은 `FRONTEND_BASE_URI` + returnPath이며, **Attempt가 변조되어도**
-  허용 목록을 다시 검증한다.
-- 쿠키 없음·state 불일치·code 누락은 redirect가 아니라
-  `InvalidNotionOAuthCallbackException` → 400이다.
+연결 해제는 `ACTIVE/REAUTH_REQUIRED → DISCONNECTING → REVOKED_PENDING_DELETE → 삭제` 순서다.
+provider revoke가 성공하거나 이미 거부된 token으로 확인된 뒤에만 최종 로컬 삭제로 간다.
+최종 삭제 트랜잭션은 위 세 파생 리소스를 같은 순서로 초기화한 뒤 연결 행을 삭제한다.
 
-## API 호출과 401 재시도
+provider 장애·network 오류나 access token 복호화 실패 시 파생 리소스와 연결 행을 삭제하지 않는다.
+이미 `REVOKED_PENDING_DELETE`인 요청은 provider를 다시 호출하지 않고 최종 삭제만 재개한다.
 
-`/api/workspaces/{workspaceId}/integrations/notion/connection/diagnosis`가 이 경로를
-사용한다. 401을 만나면 **정확히 한 번만** 갱신 후
-재시도한다.
+## 페이지 분류
 
-```mermaid
-sequenceDiagram
-    participant ApiService as NotionApiService
-    participant TokenService as AccessTokenService
-    participant Notion
-    participant RefreshService as TokenRefreshService
+페이지 검색은 Notion Search API 결과에 Workspace가 저장한 `favorite`·`important` 상태를 합친다.
+OWNER가 분류를 변경할 때 provider에서 canonical 페이지 snapshot을 다시 확인해 저장하며 두 값이
+모두 `false`면 행을 삭제한다. 등록 목록은 저장 snapshot을 반환하므로 페이지별 provider 재조회가
+없다.
 
-    ApiService->>TokenService: load(workspaceId) → snapshot(평문, 암호문)
-    ApiService->>Notion: GET /users/me
-    alt 401 아님
-        Notion-->>ApiService: 결과 또는 예외 그대로 전파
-    else 401
-        ApiService->>RefreshService: refreshIfUnchanged(workspaceId, 실패한 암호문)
-        RefreshService->>RefreshService: 행 잠금 후 암호문 일치 확인
-        alt 암호문이 이미 바뀜
-            RefreshService-->>ApiService: ALREADY_REFRESHED
-        else 갱신 수행
-            RefreshService-->>ApiService: REFRESHED
-        else 복구 불가
-            RefreshService-->>ApiService: REAUTH_REQUIRED
-        end
-        ApiService->>Notion: 최신 토큰으로 1회 재시도
-        Note over ApiService: 두 번째 401은 재인증 필요로만 변환 (추가 갱신 없음)
-    end
-```
+## 네 기본 Database
 
-### 동시 갱신 제어
+고정 목적과 응답 순서는 다음과 같다.
 
-- `findByServiceWorkspaceIdForUpdate`가 **행에 쓰기 잠금**(`PESSIMISTIC_WRITE`)을 건다.
-  같은 SSAGY 워크스페이스의 갱신이 여러 인스턴스에서 동시에 실행되지 않는다.
-- `refreshIfUnchanged`는 **401을 받은 그 암호문이 잠금 후에도 현재 값과 같을 때만** 갱신한다.
-  다르면 다른 요청이 이미 갱신한 것으로 보고 `ALREADY_REFRESHED`를 반환한다.
-- GitLab 연동은 이 조율이 없다 (마지막 쓰기가 이김). Notion 쪽이 더 엄격하다.
+1. `MEETING` — 회의록
+2. `DAILY_SCRUM` — 데일리 스크럼
+3. `DECISION` — 의사결정
+4. `TROUBLESHOOTING` — 트러블슈팅
 
-### 재인증 필요 상태
+### 저장 상태 조회
 
-아래 경우 연결을 `REAUTH_REQUIRED`로 전환한다. 이후 호출은 즉시
-`NotionConnectionUnavailableException` → **409 "Notion 연결을 다시 연결해 주세요."** 다.
+`GET .../databases`는 OWNER와 MEMBER가 호출할 수 있으며 provider를 호출하지 않는다. 항상 네 목적을
+위 순서로 반환한다. 저장 행이 없는 목적은 식별자 필드가 `null`이고 응답 전용 상태가
+`NOT_CONFIGURED`다. 네 목적이 모두 `ACTIVE`일 때만 `overallStatus=COMPLETED`, 그 밖에는
+`PARTIAL`이다.
 
-- refresh token이 애초에 없음 (Notion이 주지 않은 경우)
-- refresh token 복호화 실패 (키 교체·암호문 손상)
-- Notion이 재인증 필요를 응답
-- 갱신 후 재시도에서 또 401
+### OWNER bootstrap
 
-## 토큰 암호화
+`POST .../databases`는 OWNER 전용이며 `{ "parentPageId": "..." }`를 받는다. 서버가 부모 페이지를
+다시 조회하고 네 Database를 목적 순서대로 준비한다. `prepare`는 먼저 Workspace 행을 잠근 뒤 기존
+매핑 전체를 purpose 순서의 `PESSIMISTIC_WRITE`로 잠근다. 이 순서는 결과 기록 트랜잭션과 겹쳐도
+stale entity가 `recordDatabaseId` 또는 `activate` 결과를 덮지 않게 한다.
 
-`AesGcmNotionTokenCipher` — AES-256-GCM. GitLab의 `OAuthTokenCipher`와 별개 구현이다.
+각 매핑 상태는 `PENDING`, `CREATING`, `ACTIVE`, `FAILED`, `RECONCILIATION_REQUIRED`다.
+외부 호출 직전에 한 항목만 `CREATING`으로 선점하며 lease는 10분이다. 생성 직후 `databaseId`를 먼저
+저장하고 Database 조회에서 최초 `dataSourceId`와 URL을 확인한 뒤 `ACTIVE`로 전환한다.
+생성 성공 여부가 불명확하면 `CREATE_OUTCOME_UNKNOWN`과 `RECONCILIATION_REQUIRED`를 기록해 자동
+중복 POST를 금지한다. 한 목적의 실패는 나머지 목적 처리를 중단하지 않는다.
 
-| 항목 | 값 |
-|---|---|
-| 저장 형식 | `v1.{URL-safe Base64 IV}.{URL-safe Base64 암호문+태그}` |
-| IV | 12바이트, 매 암호화마다 새로 생성 |
-| 태그 | 128비트 |
-| AAD | `notion-token:v1:access-token` 또는 `notion-token:v1:refresh-token` |
+## 저장 템플릿
 
-- **목적별 AAD가 핵심이다.** access token 암호문을 refresh token 컬럼에 옮겨 넣으면
-  인증 실패한다. 컬럼 간 암호문 교체 공격을 막는다.
-- 토큰 키와 쿠키 키는 **서로 달라야 한다**. 같으면 애플리케이션이 기동하지 않는다.
-- 복호화 실패는 원인을 구분하지 않고 **동일한 메시지**로 변환한다.
-- 버전 접두사(`v1`)가 있어 형식 변경 시 구분할 수 있다.
+템플릿은 서비스 기본값을 합성하지 않는다. `GET .../templates`는
+`notion_template_settings`에 실제 저장된 행만 반환하므로 설정하지 않은 목적은 목록에 없다.
+응답 필드는 `purpose`, `title`, `markdown`이다.
 
-## 예외 매핑
+OWNER의 `PUT .../templates`는 `purpose`, `title`, `markdown`을 저장한다. 같은 Workspace와 purpose의
+`ACTIVE` Database 매핑이 있어야 하며, 저장 행은 해당 `database_mapping_id`를 참조한다. 같은 목적의
+최초 저장은 Database 매핑 행 잠금으로 직렬화하고 `(workspace_id, purpose)` unique 제약을 유지한다.
 
-`GlobalExceptionHandler`가 Notion 예외를 상태 코드로 매핑한다. GitLab 연동 예외와 달리
-전용 핸들러가 있다.
+## 401 갱신
 
-| 예외 / 실패 | 상태 | 메시지 |
-|---|---|---|
-| `InvalidNotionOAuthReturnPathException` | 400 | — |
-| `InvalidNotionOAuthCallbackException` | 400 | — |
-| `ExpiredNotionOAuthAttemptException` | 400 | — |
-| `NotionConnectionUnavailableException` | 409 | Notion 연결을 다시 연결해 주세요. |
-| `UNAUTHORIZED` (API) | 409 | Notion 연결을 다시 연결해 주세요. |
-| `FORBIDDEN` | 403 | Notion 연결의 권한이 부족합니다. |
-| `NOT_FOUND` | 404 | Notion에서 요청한 대상을 찾을 수 없습니다. |
-| `RATE_LIMITED` | 429 | — |
-| `PROVIDER_UNAVAILABLE` / `NETWORK_ERROR` | 503 | — |
-| `INVALID_RESPONSE` / `UNKNOWN_PROVIDER_ERROR` | 502 | — |
+provider 호출이 처음 401을 반환하면 연결 행을 `PESSIMISTIC_WRITE`로 잠그고 실패한 요청이 사용한
+암호문이 여전히 현재 값인지 확인한다. 같을 때만 refresh하고, 다른 요청이 이미 갱신했다면 최신
+token으로 바로 한 번 재시도한다. 두 번째 401이나 refresh 불가 상태는 `REAUTH_REQUIRED`로 전환한다.
+평문 token은 API 응답이나 로그에 포함하지 않는다.
 
-## 설정
+## legacy clean reset
 
-| 키 | 환경변수 | 비고 |
-|---|---|---|
-| `integration.notion.api.base-uri` | `NOTION_API_BASE_URI` | 기본 `https://api.notion.com` |
-| `integration.notion.oauth.redirect-uri` | `NOTION_REDIRECT_URI` | Notion 포털 등록값과 일치해야 함 |
-| `integration.notion.token-encryption.key-base64` | `NOTION_TOKEN_ENCRYPTION_KEY_BASE64` | Base64 32바이트 |
-| 쿠키 암호화 키 | `NOTION_COOKIE_ENCRYPTION_KEY_BASE64` | 토큰 키와 **달라야 함** |
-| 쿠키 Secure | `NOTION_COOKIE_SECURE` | 운영 HTTPS에서 반드시 true |
-| Attempt TTL | `NOTION_OAUTH_ATTEMPT_TTL` | 0초 초과 5분 이하 |
-| 프런트 base | `FRONTEND_BASE_URI` | redirect 대상 |
-| 허용 복귀 경로 | `NOTION_ALLOWED_RETURN_PATHS` | 정확히 일치 검증 |
-| API 버전 | `NOTION_API_VERSION` | `Notion-Version` 헤더로 전송 |
+NotionTeam 스키마에서 Workspace 스키마로 자동 이관하지 않는다. 배포 전용
+[`2026-07-31-reset-notion-to-workspace.sql`](../../db/manual/2026-07-31-reset-notion-to-workspace.sql)은
+legacy 리소스·팀·연결 테이블을 한 번 제거한다. 실행 전 백업과 애플리케이션 중지가 필수다.
+
+스크립트는 PostgreSQL preflight에서 현재 schema의 `notion_teams` 테이블과
+`notion_page_preferences.notion_team_id` 컬럼을 모두 요구한다. 하나라도 없으면 transaction을
+abort한다. Workspace 기반 테이블이 생성된 뒤 재실행해 신규 데이터를 지우는 것을 막기 위한
+의도적인 비멱등 보호 장치다.
 
 ## 관련 문서
 
-- [ADR-0003](../adr/0003-notion-oauth-cookie-based-flow.md) — 직접 구현·암호화 쿠키를 택한 이유
-- [ADR-0004](../adr/0004-notion-token-refresh-on-401.md) — 401 기반 갱신, 1회 재시도, 조건 갱신
-- [ADR-0009](../adr/0009-notion-workspace-owned-shared-connection.md) — 워크스페이스 공유 연결과 권한 정책
-- [`gitlab-integration.md`](gitlab-integration.md) — 다른 방식의 연동 구현 (비교용)
-- [`../erd.md`](../erd.md) — `notion_connections` 스키마
-- [`../decisions-later.md`](../decisions-later.md) — 저장 구조 이원화
+- [ADR-0003](../adr/0003-notion-oauth-cookie-based-flow.md) — 직접 OAuth와 암호화 쿠키
+- [ADR-0004](../adr/0004-notion-token-refresh-on-401.md) — 401 refresh 경계
+- [ADR-0009](../adr/0009-notion-workspace-owned-shared-connection.md) — Workspace 공유 연결
+- [ADR-0010](../adr/0010-reset-legacy-notion-team-data.md) — legacy clean reset
+- [ERD](../ERD.md) — 현재 Workspace 기반 저장 구조
+- [CONTEXT](../CONTEXT.md) — 서비스/Provider Workspace 용어

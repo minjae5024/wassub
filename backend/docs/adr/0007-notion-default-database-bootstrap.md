@@ -1,10 +1,14 @@
 # ADR-0007: Notion 기본 Database 생성
 
-> 생성 선점 lease와 결과 불확실성 복구 결정은 후속 [ADR-0008](0008-notion-database-create-reconciliation.md)을 따른다.
+> **Superseded (2026-07-31):** NotionTeam 소유·경로와 이 문서의 구현 계약은 폐기되었다.
+> 현재 기준은 [ADR-0009](0009-notion-workspace-owned-shared-connection.md),
+> [ADR-0010](0010-reset-legacy-notion-team-data.md),
+> [현재 계획](../superpowers/plans/2026-07-31-notion-document-creation.md)을 따른다.
+> 아래 내용은 당시 설계 이력이며 현재 API 계약으로 사용하지 않는다.
 
 ## 상태
 
-승인
+폐기 — ADR-0009·ADR-0010으로 대체
 
 ## 목적
 
