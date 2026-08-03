@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  getGitLabMergeRequestReview,
   getGitLabMergeRequestFlow,
   getGitLabMyWork,
   getGitLabRepositoryView,
+  type GitLabMergeRequestReview,
 } from "@/features/gitlab/api/gitlab-views-api";
 import { getMe } from "@/features/auth/api/auth-api";
 import { ApiRequestError } from "@/lib/api/http-client";
@@ -87,3 +89,62 @@ export const gitLabRequests = {
   repository: getGitLabRepositoryView,
   currentUser: (_workspaceId: number, signal: AbortSignal) => getMe(signal),
 };
+
+export function useGitLabMergeRequestReview(
+  workspaceId: number | null,
+  mergeRequest: { iid: number; sha: string | null } | null,
+) {
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<{
+    requestKey: string;
+    state: GitLabResourceState<GitLabMergeRequestReview>;
+  } | null>(null);
+  const iid = mergeRequest?.iid ?? null;
+  const sha = mergeRequest?.sha ?? null;
+  const requestKey =
+    workspaceId !== null && iid !== null && sha !== null
+      ? `${workspaceId}:${iid}:${sha}:${attempt}`
+      : null;
+
+  useEffect(() => {
+    if (workspaceId === null || iid === null || sha === null || requestKey === null) return;
+
+    const controller = new AbortController();
+    void getGitLabMergeRequestReview(workspaceId, iid, sha, controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setResult({
+            requestKey,
+            state: { status: "ready", data, error: null },
+          });
+        }
+      })
+      .catch((error: unknown) => {
+        if (
+          controller.signal.aborted ||
+          (error instanceof DOMException && error.name === "AbortError")
+        ) {
+          return;
+        }
+        setResult({
+          requestKey,
+          state: {
+            status: "error",
+            data: null,
+            error: describeError(error),
+          },
+        });
+      });
+
+    return () => controller.abort();
+  }, [iid, requestKey, sha, workspaceId]);
+
+  const retry = useCallback(() => setAttempt((value) => value + 1), []);
+  const state: GitLabResourceState<GitLabMergeRequestReview> =
+    requestKey === null
+      ? { status: "idle", data: null, error: null }
+      : result?.requestKey === requestKey
+        ? result.state
+        : { status: "loading", data: null, error: null };
+  return { ...state, retry };
+}

@@ -84,7 +84,8 @@ export function GitLabDashboardWidgetContent() {
     (item) => item.authorId === currentUser.data.gitlabUserId,
   );
   const reviewMergeRequests = mergeRequests.filter(
-    (item) => item.authorId !== currentUser.data.gitlabUserId,
+    (item) =>
+      item.authorId !== null && item.authorId !== currentUser.data.gitlabUserId,
   );
 
   return (

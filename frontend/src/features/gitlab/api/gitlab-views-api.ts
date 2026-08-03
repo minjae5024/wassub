@@ -50,14 +50,49 @@ export type GitLabMergeRequestFlow = {
   mergeableCount: number;
   reviewerAssignedCount: number;
   mergeReadyPercentage: number;
-  bottlenecks: Array<{
-    iid: number;
-    title: string;
-    webUrl: string;
-    updatedAt: string;
-  }>;
+  items: GitLabTeamFlowItem[];
   openMergeRequestTotal: number | null;
   truncated: boolean;
+};
+
+export type GitLabTeamFlowItem = {
+  iid: number;
+  title: string;
+  webUrl: string;
+  sourceBranch: string;
+  targetBranch: string;
+  author: GitLabUser | null;
+  reviewers: GitLabUser[];
+  userNotesCount: number;
+  detailedMergeStatus: string | null;
+  sha: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+};
+
+export type GitLabDiscussionNote = {
+  noteId: number;
+  author: GitLabUser | null;
+  body: string;
+  createdAt: string | null;
+  updatedAt: string | null;
+};
+
+export type GitLabCiStatus = {
+  name: string;
+  status: string;
+  targetUrl: string | null;
+  description: string | null;
+  finishedAt: string | null;
+  allowFailure: boolean;
+};
+
+export type GitLabMergeRequestReview = {
+  iid: number;
+  sha: string;
+  discussions: GitLabDiscussionNote[];
+  discussionsTruncated: boolean;
+  ciStatuses: GitLabCiStatus[];
 };
 
 export type GitLabRepositoryView = {
@@ -151,6 +186,14 @@ function parseUser(value: unknown): GitLabUser {
   };
 }
 
+function parseNullableUser(value: unknown): GitLabUser | null {
+  return value === null ? null : parseUser(value);
+}
+
+function asNullableUrl(value: unknown, field: string) {
+  return value === null ? null : asUrl(value, field);
+}
+
 function parseReason(value: unknown): GitLabMyWorkReason {
   if (
     typeof value !== "string" ||
@@ -211,13 +254,24 @@ export function parseGitLabMyWork(value: unknown): GitLabMyWork {
   };
 }
 
-function parseBottleneck(value: unknown) {
-  const item = asRecord(value, "bottleneck");
+function parseTeamFlowItem(value: unknown): GitLabTeamFlowItem {
+  const item = asRecord(value, "team-flow item");
   return {
-    iid: asNumber(item.iid, "bottleneck.iid"),
-    title: asString(item.title, "bottleneck.title"),
-    webUrl: asUrl(item.webUrl, "bottleneck.webUrl"),
-    updatedAt: asString(item.updatedAt, "bottleneck.updatedAt"),
+    iid: asNumber(item.iid, "item.iid"),
+    title: asString(item.title, "item.title"),
+    webUrl: asUrl(item.webUrl, "item.webUrl"),
+    sourceBranch: asString(item.sourceBranch, "item.sourceBranch"),
+    targetBranch: asString(item.targetBranch, "item.targetBranch"),
+    author: parseNullableUser(item.author),
+    reviewers: asArray(item.reviewers, "item.reviewers", parseUser),
+    userNotesCount: asNumber(item.userNotesCount, "item.userNotesCount"),
+    detailedMergeStatus: asNullableString(
+      item.detailedMergeStatus,
+      "item.detailedMergeStatus",
+    ),
+    sha: asNullableString(item.sha, "item.sha"),
+    createdAt: asNullableString(item.createdAt, "item.createdAt"),
+    updatedAt: asNullableString(item.updatedAt, "item.updatedAt"),
   };
 }
 
@@ -239,12 +293,55 @@ export function parseGitLabMergeRequestFlow(
       data.mergeReadyPercentage,
       "mergeReadyPercentage",
     ),
-    bottlenecks: asArray(data.bottlenecks, "bottlenecks", parseBottleneck),
+    items: asArray(data.items, "items", parseTeamFlowItem),
     openMergeRequestTotal: asNullableNumber(
       data.openMergeRequestTotal,
       "openMergeRequestTotal",
     ),
     truncated: asBoolean(data.truncated, "truncated"),
+  };
+}
+
+function parseDiscussionNote(value: unknown): GitLabDiscussionNote {
+  const note = asRecord(value, "discussion note");
+  return {
+    noteId: asNumber(note.noteId, "discussion.noteId"),
+    author: parseNullableUser(note.author),
+    body: asString(note.body, "discussion.body"),
+    createdAt: asNullableString(note.createdAt, "discussion.createdAt"),
+    updatedAt: asNullableString(note.updatedAt, "discussion.updatedAt"),
+  };
+}
+
+function parseCiStatus(value: unknown): GitLabCiStatus {
+  const status = asRecord(value, "CI status");
+  return {
+    name: asString(status.name, "ciStatus.name"),
+    status: asString(status.status, "ciStatus.status"),
+    targetUrl: asNullableUrl(status.targetUrl, "ciStatus.targetUrl"),
+    description: asNullableString(status.description, "ciStatus.description"),
+    finishedAt: asNullableString(status.finishedAt, "ciStatus.finishedAt"),
+    allowFailure: asBoolean(status.allowFailure, "ciStatus.allowFailure"),
+  };
+}
+
+export function parseGitLabMergeRequestReview(
+  value: unknown,
+): GitLabMergeRequestReview {
+  const data = asRecord(value, "GitLab merge-request review");
+  return {
+    iid: asNumber(data.iid, "iid"),
+    sha: asString(data.sha, "sha"),
+    discussions: asArray(
+      data.discussions,
+      "discussions",
+      parseDiscussionNote,
+    ),
+    discussionsTruncated: asBoolean(
+      data.discussionsTruncated,
+      "discussionsTruncated",
+    ),
+    ciStatuses: asArray(data.ciStatuses, "ciStatuses", parseCiStatus),
   };
 }
 
@@ -340,4 +437,25 @@ export function getGitLabRepositoryView(
     parseGitLabRepositoryView,
     signal,
   );
+}
+
+export async function getGitLabMergeRequestReview(
+  workspaceId: number,
+  iid: number,
+  sha: string,
+  signal?: AbortSignal,
+) {
+  const query = new URLSearchParams({ sha });
+  const response = await getJson(
+    `/api/workspaces/${workspaceId}/gitlab/views/merge-requests/${iid}?${query.toString()}`,
+    (value) => {
+      const review = parseGitLabMergeRequestReview(value);
+      if (review.iid !== iid || review.sha !== sha) {
+        throw new TypeError("Merge Request 상세 응답이 요청과 일치하지 않습니다.");
+      }
+      return review;
+    },
+    { signal },
+  );
+  return response.data;
 }
