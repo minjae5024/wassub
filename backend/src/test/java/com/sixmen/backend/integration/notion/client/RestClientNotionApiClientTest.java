@@ -6,6 +6,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.client.ExpectedCount.once;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
@@ -40,6 +41,7 @@ class RestClientNotionApiClientTest {
     private static final URI USERS_ME_URI = URI.create("https://api.notion.com/v1/users/me");
     private static final URI SEARCH_URI = URI.create("https://api.notion.com/v1/search");
     private static final URI PAGE_URI = URI.create("https://api.notion.com/v1/pages/page-id");
+    private static final URI PAGES_URI = URI.create("https://api.notion.com/v1/pages");
     private static final String ACCESS_TOKEN = "secret-access-token";
 
     private MockRestServiceServer server;
@@ -161,6 +163,53 @@ class RestClientNotionApiClientTest {
         assertThat(client.retrieveDatabase(ACCESS_TOKEN, "database-id"))
                 .isEqualTo(new NotionDatabaseResource(
                         "database-id", "https://www.notion.so/database-id", List.of("data-source-id")));
+        server.verify();
+    }
+
+    /** Markdown 본문은 block 변환 없이 원문 그대로 Notion Page API에 전달한다. */
+    @Test
+    void createPage_sendsRawMarkdownWithoutChildren() {
+        String markdown = "\n# Agenda\n\n- item  \n";
+        server.expect(requestTo(PAGES_URI))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer " + ACCESS_TOKEN))
+                .andExpect(header("Notion-Version", "2026-03-11"))
+                .andExpect(jsonPath("$.parent.data_source_id").value("data-source-id"))
+                .andExpect(jsonPath("$.properties.회의명.title[0].text.content").value("Sprint Planning"))
+                .andExpect(jsonPath("$.markdown").value(markdown))
+                .andExpect(jsonPath("$.children").doesNotExist())
+                .andRespond(withSuccess("""
+                        {"object":"page","id":"page-created","url":"https://www.notion.so/page-created"}
+                        """, MediaType.APPLICATION_JSON));
+
+        assertThat(client.createPage(ACCESS_TOKEN, "data-source-id", "회의명", "Sprint Planning", markdown))
+                .isEqualTo(new NotionCreatedPage("page-created", "https://www.notion.so/page-created"));
+        server.verify();
+    }
+
+    /** 생성 성공 응답의 URL이 없으면 프런트가 원본 문서 이동을 할 수 없으므로 잘못된 provider 응답으로 분류한다. */
+    @Test
+    void createPage_rejectsSuccessResponseWithEmptyUrl() {
+        server.expect(requestTo(PAGES_URI))
+                .andRespond(withSuccess("{\"object\":\"page\",\"id\":\"page-created\",\"url\":\"\"}",
+                        MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> client.createPage(ACCESS_TOKEN, "data-source-id", "회의명", "Sprint Planning", "# markdown"))
+                .isInstanceOfSatisfying(NotionApiException.class, exception ->
+                        assertThat(exception.failure()).isEqualTo(NotionApiFailure.INVALID_RESPONSE));
+        server.verify();
+    }
+
+    /** 생성 성공은 후속 이동에 필요한 식별자와 URL이 모두 있을 때만 신뢰한다. */
+    @Test
+    void createPage_rejectsSuccessResponseWithEmptyId() {
+        server.expect(requestTo(PAGES_URI))
+                .andRespond(withSuccess("{\"id\":\"\",\"url\":\"https://www.notion.so/page-created\"}",
+                        MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> client.createPage(ACCESS_TOKEN, "data-source-id", "회의명", "Sprint Planning", "# markdown"))
+                .isInstanceOfSatisfying(NotionApiException.class, exception ->
+                        assertThat(exception.failure()).isEqualTo(NotionApiFailure.INVALID_RESPONSE));
         server.verify();
     }
 

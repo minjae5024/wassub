@@ -15,6 +15,7 @@ type ApiRequestOptions = {
   authenticated?: boolean;
   headers?: HeadersInit;
   signal?: AbortSignal;
+  credentials?: RequestCredentials;
 };
 
 let refreshRequest: Promise<TokenResponse> | null = null;
@@ -93,6 +94,7 @@ async function requestJson<TResponse>(
       ...init,
       headers,
       signal: options.signal,
+      credentials: options.credentials,
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {

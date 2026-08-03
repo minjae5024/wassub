@@ -1,4 +1,5 @@
 import { JiraIntegrationSettings } from "@/features/jira/components/JiraIntegrationSettings";
+import { NotionConnectionTestCard } from "@/features/notion/components/NotionConnectionTestCard";
 
 export default function IntegrationsSettingsPage() {
   return (
@@ -13,6 +14,7 @@ export default function IntegrationsSettingsPage() {
         </p>
       </header>
       <JiraIntegrationSettings />
+      <NotionConnectionTestCard />
     </div>
   );
 }

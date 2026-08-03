@@ -38,4 +38,8 @@ public class User {
     public static User create(String name, String email) {
         return new User(null, name, email, "USER", Instant.now());
     }
+
+    public static User of(String name, String email, String encodedPassword, String role) {
+        return new User(null, name, email, role, Instant.now());
+    }
 }

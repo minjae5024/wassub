@@ -28,12 +28,14 @@ class ProductionSecretConfigurationTest {
     }
 
     @Test
-    void requiresDeploymentInjectionForOAuthTokenEncryptionKey() throws IOException {
+    void declaresAndInjectsOAuthTokenEncryptionKeyWithoutTrackedSecrets() throws IOException {
         Path infrastructureDirectory = Path.of("..", "infra");
 
-        assertThat(Files.readString(infrastructureDirectory.resolve("env.dev")))
-                .contains("OAUTH_TOKEN_ENCRYPTION_KEY=REPLACE_WITH_DEPLOYED_OAUTH_TOKEN_ENCRYPTION_KEY");
-        assertThat(Files.readString(infrastructureDirectory.resolve("env.prod")))
-                .contains("OAUTH_TOKEN_ENCRYPTION_KEY=REPLACE_WITH_DEPLOYED_OAUTH_TOKEN_ENCRYPTION_KEY");
+        assertThat(Files.readString(Path.of(".example.env")))
+                .contains("OAUTH_TOKEN_ENCRYPTION_KEY=");
+        assertThat(Files.readString(infrastructureDirectory.resolve("docker-compose.dev.yml")))
+                .contains("OAUTH_TOKEN_ENCRYPTION_KEY=${OAUTH_TOKEN_ENCRYPTION_KEY:-${INTEGRATION_TOKEN_ENCRYPTION_KEY}}");
+        assertThat(Files.readString(infrastructureDirectory.resolve("docker-compose.prod.yml")))
+                .contains("OAUTH_TOKEN_ENCRYPTION_KEY=${OAUTH_TOKEN_ENCRYPTION_KEY:-${INTEGRATION_TOKEN_ENCRYPTION_KEY}}");
     }
 }

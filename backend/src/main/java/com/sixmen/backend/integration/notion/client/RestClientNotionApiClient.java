@@ -176,6 +176,44 @@ public final class RestClientNotionApiClient implements NotionApiClient {
         }
     }
 
+    /** 활성 Data Source 아래에 제목 속성과 원문 Markdown을 가진 Page를 생성한다. */
+    @Override
+    public NotionCreatedPage createPage(
+            String accessToken,
+            String dataSourceId,
+            String titlePropertyName,
+            String title,
+            String markdown
+    ) {
+        requireNonBlank(accessToken, "accessToken");
+        requireNonBlank(dataSourceId, "dataSourceId");
+        requireNonBlank(titlePropertyName, "titlePropertyName");
+        requireNonBlank(title, "title");
+        requireNonBlank(markdown, "markdown");
+        try {
+            CreatedPageResponse response = restClient.post()
+                    .uri(pagesUri())
+                    .headers(headers -> applyHeaders(headers, accessToken))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(new CreatePageRequest(
+                            new PageParent("data_source_id", dataSourceId),
+                            Map.of(titlePropertyName, titleProperty(title)),
+                            markdown))
+                    .retrieve()
+                    .onStatus(status -> status.value() >= 300, (request, providerResponse) -> {
+                        throw failureFor(providerResponse.getStatusCode().value(), providerResponse.getHeaders());
+                    })
+                    .body(CreatedPageResponse.class);
+            return toCreatedPage(response);
+        } catch (NotionApiException exception) {
+            throw exception;
+        } catch (ResourceAccessException exception) {
+            throw new NotionApiException(NotionApiFailure.NETWORK_ERROR, exception);
+        } catch (RestClientException | IllegalArgumentException | NullPointerException exception) {
+            throw new NotionApiException(NotionApiFailure.INVALID_RESPONSE, exception);
+        }
+    }
+
     /** Search endpoint는 POST body에 filter와 cursor를 받으므로 고정 경로만 별도로 조립한다. */
     private URI searchUri() {
         return UriComponentsBuilder.fromUri(apiProperties.baseUri()).pathSegment("v1", "search").build().toUri();
@@ -184,6 +222,11 @@ public final class RestClientNotionApiClient implements NotionApiClient {
     /** Database 생성 endpoint는 API base URI에서 고정 segment로 조합한다. */
     private URI databasesUri() {
         return UriComponentsBuilder.fromUri(apiProperties.baseUri()).pathSegment("v1", "databases").build().toUri();
+    }
+
+    /** Page 생성 endpoint는 data_source parent를 body로 받는 고정 경로다. */
+    private URI pagesUri() {
+        return UriComponentsBuilder.fromUri(apiProperties.baseUri()).pathSegment("v1", "pages").build().toUri();
     }
 
     /** 외부 Database ID는 URL 구조를 바꾸지 않도록 단일 path segment로 인코딩한다. */
@@ -313,6 +356,19 @@ public final class RestClientNotionApiClient implements NotionApiClient {
                 .toList();
         return new NotionDatabaseResource(
                 requireNonBlank(response.id(), "response.id"), requireNonBlank(response.url(), "response.url"), dataSourceIds);
+    }
+
+    /** Page 생성 응답은 원본 이동에 필요한 id와 URL을 모두 요구한다. */
+    private NotionCreatedPage toCreatedPage(CreatedPageResponse response) {
+        Objects.requireNonNull(response, "response");
+        return new NotionCreatedPage(
+                requireNonBlank(response.id(), "response.id"),
+                requireNonBlank(response.url(), "response.url"));
+    }
+
+    /** Markdown page title에는 provider가 요구하는 최소 text 구조만 쓴다. */
+    private TitleProperty titleProperty(String title) {
+        return new TitleProperty(List.of(new TitleText(new RichTextText(title))));
     }
 
     /** HTTP 상태와 무관한 provider body를 사용하지 않고 내부 처리 정책을 결정한다. */
@@ -474,5 +530,33 @@ public final class RestClientNotionApiClient implements NotionApiClient {
 
     /** Database 응답의 초기 Data Source 식별자를 읽기 위한 최소 object다. */
     private record DatabaseDataSourceResponse(String id) {
+    }
+
+    /** Page 생성 요청에서 활성 Data Source를 부모로 지정하는 Notion 구조다. */
+    private record PageParent(String type, @JsonProperty("data_source_id") String dataSourceId) {
+    }
+
+    /** Page title property에 들어갈 title text 배열 wrapper다. */
+    private record TitleProperty(List<TitleText> title) {
+    }
+
+    /** Markdown page title은 추가 discriminator 없이 text payload만 전송한다. */
+    private record TitleText(RichTextText text) {
+    }
+
+    /** rich text의 실제 문자열 payload다. */
+    private record RichTextText(String content) {
+    }
+
+    /** Page 생성 요청의 부모·제목 속성·원문 Markdown을 provider 계약대로 묶는다. */
+    private record CreatePageRequest(
+            PageParent parent,
+            Map<String, TitleProperty> properties,
+            String markdown
+    ) {
+    }
+
+    /** 생성된 Page 응답에서 외부 식별자와 원본 URL만 수신한다. */
+    private record CreatedPageResponse(String id, String url) {
     }
 }

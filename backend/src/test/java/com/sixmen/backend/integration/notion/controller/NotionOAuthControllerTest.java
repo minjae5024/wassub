@@ -56,7 +56,7 @@ import tools.jackson.databind.ObjectMapper;
 class NotionOAuthControllerTest {
 
     private static final String CALLBACK_PATH = "/api/notion/oauth/callback";
-    private static final String ALLOWED_RETURN_PATH = "/notion/complete";
+    private static final String ALLOWED_RETURN_PATH = "/settings/integrations";
 
     @Autowired
     private MockMvc mockMvc;
@@ -232,7 +232,7 @@ class NotionOAuthControllerTest {
                         .cookie(new Cookie(NotionOAuthAttemptCookieRepository.COOKIE_NAME, cookieValue)))
                 .andExpect(status().isFound())
                 .andExpect(header().string(HttpHeaders.LOCATION,
-                        "http://localhost:3000/notion/complete?notion=connected"))
+                        "http://localhost:3000/settings/integrations?notion=connected"))
                 .andExpect(header().exists(HttpHeaders.SET_COOKIE))
                 .andReturn();
 
