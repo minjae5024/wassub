@@ -128,7 +128,8 @@ public class SecurityConfig {
         // allowedOrigins는 이미 List로 분리·정규화되어 들어온다(위 필드 주석 참고).
         config.setAllowedOrigins(allowedOrigins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Cache-Control"));
+        config.setAllowedHeaders(List.of(
+                "Authorization", "Content-Type", "Cache-Control", "Idempotency-Key"));
         config.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
