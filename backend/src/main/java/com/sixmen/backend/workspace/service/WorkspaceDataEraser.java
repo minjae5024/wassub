@@ -1,5 +1,6 @@
 package com.sixmen.backend.workspace.service;
 
+import com.sixmen.backend.workspace.repository.WorkspaceLinkRepository;
 import com.sixmen.backend.workspace.repository.WorkspaceMemberCandidateRepository;
 import com.sixmen.backend.workspace.repository.WorkspaceMemberRepository;
 import com.sixmen.backend.workspace.repository.WorkspaceRepository;
@@ -27,6 +28,7 @@ public class WorkspaceDataEraser {
     private final WorkspaceMemberRepository memberRepository;
     private final WorkspaceMemberCandidateRepository candidateRepository;
     private final WorkspaceToolConnectionRepository connectionRepository;
+    private final WorkspaceLinkRepository linkRepository;
     private final List<WorkspaceResourceCleaner> cleaners;
 
     /**
@@ -37,6 +39,7 @@ public class WorkspaceDataEraser {
      */
     @Transactional
     public void erase(Long workspaceId) {
+        linkRepository.deleteAllByWorkspaceId(workspaceId);
         cleaners.forEach(cleaner -> cleaner.eraseData(workspaceId));
         candidateRepository.deleteAllByWorkspaceId(workspaceId);
         connectionRepository.deleteAllByWorkspaceId(workspaceId);
