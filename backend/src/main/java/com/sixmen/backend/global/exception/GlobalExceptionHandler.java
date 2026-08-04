@@ -35,6 +35,7 @@ import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
@@ -474,6 +475,16 @@ public class GlobalExceptionHandler {
         log.error("Redis connection failure: path={}", request.getRequestURI());
         ErrorResponse body = ErrorResponse.of(status, "일시적인 서비스 장애입니다.", request.getRequestURI());
         return ResponseEntity.status(status).body(body);
+    }
+
+    /**
+     * SSE/async 클라이언트가 연결을 끊으면 서블릿 컨테이너가 알린다(탭 닫기·네비게이션·네트워크
+     * 끊김·fetch-event-source 재연결). 정상 상황이므로 catch-all이 500 ERROR로 올리지 않게 여기서
+     * 조용히 넘긴다 — 클라이언트가 이미 없어 응답 본문도 쓸 수 없어 반환형을 void로 둔다.
+     */
+    @ExceptionHandler(AsyncRequestNotUsableException.class)
+    public void handleAsyncDisconnect(AsyncRequestNotUsableException exception) {
+        log.debug("SSE 클라이언트 연결 종료: {}", exception.getMessage());
     }
 
     /**
