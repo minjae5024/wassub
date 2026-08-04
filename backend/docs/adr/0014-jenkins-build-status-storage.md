@@ -92,9 +92,11 @@ full name을 고른 이유는 주입 기록(`jenkins_job_injections.job_full_nam
 
 ### 5. `status`는 Jenkins가 보낸 대문자를 그대로 저장·전달한다
 
-`SUCCESS` | `FAILURE` | `UNSTABLE` | `ABORTED` 네 값을 실제 빌드로 확인했다(2026-08-03).
-`UNSTABLE`은 JUnit 리포트가 실패를 잡고 셸은 성공한 빌드, `ABORTED`는 실행 중 취소한 빌드다.
-취소된 빌드에도 `phase=FINALIZED`가 도착한다.
+`hudson.model.Result`의 값은 **다섯 개**다 — `SUCCESS` | `FAILURE` | `UNSTABLE` |
+`NOT_BUILT` | `ABORTED` (2026-08-04 실측). 그중 `SUCCESS`·`FAILURE`·`UNSTABLE`·`ABORTED`는
+실제 빌드로 확인했고 `NOT_BUILT`는 합성 payload로 확인했다. `UNSTABLE`은 JUnit 리포트가
+실패를 잡고 셸은 성공한 빌드, `ABORTED`는 실행 중 취소한 빌드다. 취소된 빌드에도
+`phase=FINALIZED`가 도착한다. 최장 값이 9자라 `varchar(32)`는 여유가 있다.
 
 값 집합을 알았어도 enum으로 매핑하지 않는다 — 플러그인이 이 넷만 보낸다는 보장이 없고, 모르는
 값이 오면 enum은 수신 자체를 깨뜨린다. 소문자로 옮기면 Jenkins가 쓰는 이름과 어긋나 대조가

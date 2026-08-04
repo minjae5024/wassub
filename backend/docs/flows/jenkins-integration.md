@@ -117,7 +117,7 @@ Notification Plugin이 보내는 형태로 확정됐다(ADR-0010 결정 4). 주�
 - `jobName`: Jenkins job **full name**. 페이로드의 `name`은 폴더 경로가 빠진 leaf 이름이라
   쓰지 않는다([ADR-0014](../adr/0014-jenkins-build-status-storage.md) 결정 1).
 - `buildNumber`: 빌드 번호. `jobName`과 함께 빌드를 식별한다.
-- `status`: `SUCCESS` | `FAILURE` | `UNSTABLE` | `ABORTED` — Jenkins가 보낸 대문자 그대로.
+- `status`: `SUCCESS` | `FAILURE` | `UNSTABLE` | `NOT_BUILT` | `ABORTED` — Jenkins가 보낸 대문자 그대로.
 - `logUrl`: Jenkins 로그 페이지. 저장된 `jenkins_url` + 페이로드의 상대 경로로 조립한다
   (ADR-0010 결정 10). SSAGY는 로그 본문을 저장/전달하지 않는다.
 

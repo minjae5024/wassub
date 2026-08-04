@@ -8,7 +8,7 @@ import java.time.Instant;
  * @param jobName     Jenkins job full name. 폴더 안이면 {@code my-folder/be-ci} 형태
  * @param buildNumber 빌드 번호
  * @param status      Jenkins가 보낸 값 그대로 — {@code SUCCESS} | {@code FAILURE} |
- *                    {@code UNSTABLE} | {@code ABORTED}. 소문자로 매핑하면 표현할 수 없는 값이 생긴다
+ *                    {@code UNSTABLE} | {@code NOT_BUILT} | {@code ABORTED}. 소문자로 매핑하면 표현할 수 없는 값이 생긴다
  * @param logUrl      Jenkins 콘솔 로그 페이지. 로그 <b>본문</b>은 싣지 않는다(ADR-0009 결정 9)
  */
 public record CicdBuildEvent(Long workspaceId, String jobName, int buildNumber, String status,

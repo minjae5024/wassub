@@ -29,6 +29,14 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class JenkinsBuildStatus {
 
+    /**
+     * {@code job_full_name} 컬럼 길이. 저장 전에 호출부가 이 값으로 검사한다.
+     *
+     * <p>Jenkins는 job 이름 길이를 제한하지 않는다(실측: 300자도 통과). 폴더 중첩과 멀티브랜치
+     * 인코딩({@code /} → {@code %2F}, 3배)이 겹치면 초과가 가능하다.
+     */
+    public static final int JOB_FULL_NAME_MAX_LENGTH = 512;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -42,13 +50,13 @@ public class JenkinsBuildStatus {
      * <p>웹훅 페이로드의 {@code name}은 폴더 경로가 빠진 leaf 이름이라 폴더가 다른 동명 job이
      * 충돌한다. 최상위 {@code url}에서 되돌린 full name을 키로 쓴다(ADR-0014 결정 1).
      */
-    @Column(name = "job_full_name", nullable = false, length = 512)
+    @Column(name = "job_full_name", nullable = false, length = JOB_FULL_NAME_MAX_LENGTH)
     private String jobFullName;
 
     @Column(name = "build_number", nullable = false)
     private int buildNumber;
 
-    /** Jenkins가 보낸 값 그대로. {@code SUCCESS} | {@code FAILURE} | {@code UNSTABLE} | {@code ABORTED} */
+    /** Jenkins가 보낸 값 그대로. {@code hudson.model.Result}의 다섯 값 — {@code SUCCESS} | {@code FAILURE} | {@code UNSTABLE} | {@code NOT_BUILT} | {@code ABORTED} */
     @Column(name = "build_status", nullable = false, length = 32)
     private String buildStatus;
 

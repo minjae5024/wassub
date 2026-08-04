@@ -84,6 +84,14 @@ public class JenkinsWebhookService {
         }
 
         String jobFullName = parsed.jobFullName();
+        if (jobFullName.length() > JenkinsBuildStatus.JOB_FULL_NAME_MAX_LENGTH) {
+            // Why: 컬럼 길이를 넘으면 insert가 실패해 500이 되고, 엔드포인트가 retries=3이라
+            // 같은 요청이 네 번 온다. 그 500 응답 경로에는 검증 토큰이 실려 있다.
+            // 저장할 수 없는 job이므로 여기서 버린다. 이름 자체는 길어서 로그에 남기지 않는다.
+            log.warn("Jenkins job full name이 저장 한계를 넘어 무시합니다: workspaceId={}, 길이={}",
+                    workspaceId, jobFullName.length());
+            return;
+        }
         int buildNumber = parsed.build().number();
         String status = parsed.build().status();
 
