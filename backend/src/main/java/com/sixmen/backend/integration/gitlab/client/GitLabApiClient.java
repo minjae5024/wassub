@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Objects;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.sixmen.backend.integration.gitlab.exception.GitLabIntegrationException;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -14,6 +15,7 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
+@Slf4j
 @Component
 public class GitLabApiClient {
     private final RestClient apiClient;
@@ -137,6 +139,12 @@ public class GitLabApiClient {
                     .retrieve().toBodilessEntity();
         } catch (HttpClientErrorException.NotFound e) {
             // 이미 회수된 토큰. 추가 조치 없음.
+        } catch (HttpClientErrorException.Unauthorized | HttpClientErrorException.Forbidden e) {
+            // Why: revoke는 회수 대상 PAT 자신으로 인증한다. 401/403은 그 토큰이 이미 무효(회전·수동
+            // revoke 등)라는 뜻이라, 남길 유효 토큰이 없으므로 404처럼 정리 완료로 간주하고 삭제를 계속한다.
+            // 막아도 이 토큰으로는 어차피 revoke가 불가능하며, PAT는 만료(21일)로 자연 소멸한다.
+            log.warn("GitLab PAT already invalid, treating revoke as done: projectId={}, tokenId={}, status={}",
+                    projectId, tokenId, e.getStatusCode());
         } catch (RuntimeException e) {
             throw new GitLabIntegrationException("GitLab project access token revoke failed", e);
         }
