@@ -9,9 +9,9 @@ import {
   type JiraStatusCategory,
 } from "@/features/jira/api/jira-api";
 import { JiraBoardSelectionDialog } from "@/features/jira/components/JiraBoardSelectionDialog";
+import { useJiraDashboardContext } from "@/features/jira/components/JiraDashboardProvider";
 import { JiraKanbanBoard } from "@/features/jira/components/JiraKanbanBoard";
 import { JiraSprintSummary } from "@/features/jira/components/JiraSprintSummary";
-import { useJiraDashboard } from "@/features/jira/hooks/use-jira-dashboard";
 import { CATEGORY_BY_STATUS } from "@/features/jira/model/jira-dashboard-mapper";
 import { ApiRequestError } from "@/lib/api/http-client";
 
@@ -88,7 +88,7 @@ function JiraWorkDetailContent() {
     openBoardSelection,
     closeBoardSelection,
     selectBoard,
-  } = useJiraDashboard();
+  } = useJiraDashboardContext();
   const [selectedIssueId, setSelectedIssueId] = useState<string | null>(null);
   const [detail, setDetail] = useState<DetailState>({ status: "idle" });
   const [transitionMessage, setTransitionMessage] = useState<string | null>(

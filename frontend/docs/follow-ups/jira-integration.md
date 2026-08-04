@@ -2,7 +2,8 @@
 
 이 문서는 Jira 대시보드의 임시 경계를 교체할 때 놓치기 쉬운 사항을
 기록한다. 현재 결정은
-`docs/decisions/004-jira-my-work-transitions-and-dependencies.md`를 따른다.
+`docs/decisions/004-jira-my-work-transitions-and-dependencies.md`와
+`docs/decisions/006-workspace-sse-and-shared-jira-dashboard-state.md`를 따른다.
 
 ## 인증 및 연동
 
@@ -44,6 +45,15 @@
 
 ## 실시간 갱신
 
-- 현재 30초 폴링을 SSE로 대체하더라도 폴링은 장애 시 폴백으로 유지한다.
-- SSE 티켓은 1회용이므로 연결이 끊기면 새 티켓을 발급하고 지수 백오프한다.
+- SSE는 fetch 기반 클라이언트로 WASSUB access token을 Bearer 헤더에 실어
+  직접 연결한다. 과거에 검토한 1회용 SSE 티켓 방식은 사용하지 않는다.
 - 이벤트는 변경 신호로만 사용하고 실제 데이터는 REST API를 다시 조회한다.
+- 이벤트 ID와 replay가 없으므로 30초 폴링과 탭 복귀 조회를 최종 정합성
+  안전망으로 유지한다.
+- 여러 탭은 각각 SSE 연결을 생성한다. `BroadcastChannel`, 대표 탭 선출과
+  ID 기반 중복 제거는 현재 지원하지 않는다.
+- 403·404 발생 시 자동 재연결은 중단하지만 전용 워크스페이스 복구 UI는
+  아직 제공하지 않는다.
+- `jira.board.updated`는 보드의 `my-work`, `due-issues`만 갱신한다. 이슈 상세
+  실시간 갱신은 미래 `jira.issue.updated` 계약이 필요하다.
+- 현재는 단일 워크스페이스·단일 백엔드 인스턴스를 운영 전제로 사용한다.
