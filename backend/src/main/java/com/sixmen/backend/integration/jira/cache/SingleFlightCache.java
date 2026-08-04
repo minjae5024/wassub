@@ -141,10 +141,23 @@ public class SingleFlightCache {
     }
 
     /**
-     * 캐시를 비운다. 3단계에서 웹훅 수신 시 호출한다. stale 백업은 남겨 둔다.
+     * 캐시를 비운다. 웹훅 수신 시 호출한다. stale 백업은 남겨 둔다.
      */
     public void evict(String key) {
         store.delete(key);
+    }
+
+    /**
+     * 본 캐시와 <b>stale 백업까지</b> 함께 비운다.
+     *
+     * <p>{@link #evict}(본 키만 삭제)는 다음 SWR 조회가 stale을 즉시 주고 뒤에서 재적재하게 한다
+     * (옛값→새값 2회 전달). 반면 웹훅처럼 <b>이미 바뀐 걸 아는</b> 신호에서는 stale까지 지워, 다음
+     * 조회가 stale 분기를 건너뛰고 곧바로 fresh를 가져오게 한다(1회 전달). 동시 조회는 여전히
+     * single-flight로 Jira 호출 1회에 합쳐진다.
+     */
+    public void evictIncludingStale(String key) {
+        store.delete(key);
+        store.delete(key + STALE_SUFFIX);
     }
 
     private <T> T load(String key, Duration ttl, Supplier<T> loader) {
