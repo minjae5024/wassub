@@ -1,6 +1,7 @@
 package com.sixmen.backend.integration.jenkins.exception;
 
 import com.sixmen.backend.global.exception.BusinessException;
+import java.util.List;
 import org.springframework.http.HttpStatus;
 
 /**
@@ -60,6 +61,47 @@ public class JenkinsApiException extends BusinessException {
     /** 연동 요청의 Jenkins URL이 허용되지 않는 형태. 사용자 입력 오류이므로 4xx다. */
     public static JenkinsApiException invalidUrl(String reason) {
         return new JenkinsApiException(HttpStatus.BAD_REQUEST, "Jenkins URL이 올바르지 않습니다. " + reason);
+    }
+
+    /** 빌드하려는 job이 Jenkins에 없다. 목록 조회 이후 삭제됐거나 이름이 틀린 경우다. */
+    public static JenkinsApiException jobNotFound(String jobName) {
+        return new JenkinsApiException(HttpStatus.NOT_FOUND,
+                "Jenkins에 '" + jobName + "' job이 없습니다.");
+    }
+
+    /**
+     * 비활성(disabled) job을 빌드하려 한 경우.
+     *
+     * <p><b>Jenkins가 409를 준 것을 그대로 넘긴다.</b> 우리가 자체 판단으로 409를 만들지는 않는다 —
+     * 우리 선검사로 막는 것은 {@link #passwordParameterUnsupported}·{@link #invalidChoice}처럼
+     * 400이다. 그래서 409는 "Jenkins가 대상 상태를 이유로 거절했다"는 뜻으로만 쓰인다.
+     */
+    public static JenkinsApiException jobDisabled(String jobName) {
+        return new JenkinsApiException(HttpStatus.CONFLICT,
+                "'" + jobName + "' job이 비활성 상태라 빌드할 수 없습니다. Jenkins에서 활성화해 주세요.");
+    }
+
+    /**
+     * 비밀 파라미터가 있는 job에 수동 빌드를 요청한 경우.
+     *
+     * <p>비밀값을 우리 API로 받으면 로그·에러 응답 어디에도 남지 않도록 전 구간을 보장해야 한다.
+     * 받지 않는 편이 단순하고 안전하다.
+     */
+    public static JenkinsApiException passwordParameterUnsupported(String jobName) {
+        return new JenkinsApiException(HttpStatus.BAD_REQUEST,
+                "'" + jobName + "' job은 비밀 파라미터가 있어 대시보드에서 빌드할 수 없습니다. "
+                        + "Jenkins에서 직접 빌드해 주세요.");
+    }
+
+    /**
+     * 선택형 파라미터에 선택지 밖의 값을 준 경우.
+     *
+     * <p><b>값을 메시지에 담지 않는다.</b> 사용자 입력을 그대로 되돌려주지 않으려는 것이며,
+     * 허용 목록만으로 무엇을 고쳐야 하는지 충분히 전달된다.
+     */
+    public static JenkinsApiException invalidChoice(String parameterName, List<String> choices) {
+        return new JenkinsApiException(HttpStatus.BAD_REQUEST,
+                "'" + parameterName + "' 파라미터는 " + choices + " 중 하나여야 합니다.");
     }
 
 }

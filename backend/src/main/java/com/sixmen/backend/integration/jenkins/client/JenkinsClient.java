@@ -17,6 +17,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
@@ -42,6 +43,14 @@ public class JenkinsClient {
     private static final String SETUP_SCRIPT_PATH = "scripts/jenkins-setup.groovy";
     private static final String JOB_SCRIPT_PATH = "scripts/jenkins-job-notification.groovy";
     private static final String PARAMS_PLACEHOLDER = "__PARAMS_BASE64__";
+    /**
+     * 파라미터 정의만 뽑는 {@code tree} 질의.
+     *
+     * <p>대괄호를 {@code %5B}/{@code %5D}로 써 둔 이유는 {@link URI#create}가 query에 날 대괄호를
+     * 허용하지 않기 때문이다(RFC 3986). Jenkins는 인코딩된 대괄호를 그대로 받는다(실측).
+     */
+    private static final String PARAMETERS_TREE_QUERY = "api/json?tree=property%5B"
+            + "parameterDefinitions%5Bname,type,description,defaultParameterValue%5Bvalue%5D,choices%5D%5D";
     /** 스크립트가 성공했을 때만 출력하는 접두사. {@code /scriptText}는 실패에도 200을 준다. */
     private static final String RESULT_PREFIX = "SIXMEN_RESULT:";
 
@@ -171,6 +180,110 @@ public class JenkinsClient {
     public JenkinsJobScriptResult removeJobs(String jenkinsUrl, String username, String apiKey,
                                              String credentialId, List<String> jobNames) {
         return runJobScript(jenkinsUrl, username, apiKey, "REMOVE", credentialId, "", jobNames);
+    }
+
+    /**
+     * job의 파라미터 정의를 조회한다.
+     *
+     * <p>응답의 {@code property[]}에는 파라미터와 무관한 JobProperty도 섞여 오므로
+     * {@link JenkinsJobParameters#definitions()}로 걸러서 쓴다.
+     *
+     * @throws JenkinsApiException job이 없거나(404) 호출에 실패한 경우
+     */
+    public JenkinsJobParameters fetchJobParameters(String jenkinsUrl, String username, String apiKey,
+                                                   String jobFullName) {
+        String uri = jenkinsUrl + "/" + JenkinsJobPath.of(jobFullName) + PARAMETERS_TREE_QUERY;
+        try {
+            JenkinsJobParameters parameters = restClient.get()
+                    .uri(URI.create(uri))
+                    .header(HttpHeaders.AUTHORIZATION, basicAuth(username, apiKey))
+                    .retrieve()
+                    .body(JenkinsJobParameters.class);
+            return parameters == null ? new JenkinsJobParameters(List.of()) : parameters;
+        } catch (HttpClientErrorException e) {
+            throw mapJobError(e, jobFullName);
+        } catch (HttpServerErrorException e) {
+            log.warn("Jenkins 파라미터 조회 중 서버 오류: job={}, status={}", jobFullName, e.getStatusCode());
+            throw JenkinsApiException.serverError(e);
+        } catch (ResourceAccessException e) {
+            throw JenkinsApiException.unreachable(e);
+        }
+    }
+
+    /**
+     * 파라미터 없는 job의 빌드를 트리거한다({@code /build}).
+     *
+     * <p><b>파라미터 있는 job에 쓰면 Jenkins가 400으로 거절한다</b>(실측). 어느 쪽을 쓸지는
+     * 파라미터 정의를 보고 호출부가 정한다.
+     */
+    public void triggerBuild(String jenkinsUrl, String username, String apiKey, String jobFullName) {
+        postBuild(jenkinsUrl, username, apiKey, jobFullName, "build", Map.of());
+    }
+
+    /**
+     * 파라미터 있는 job의 빌드를 트리거한다({@code /buildWithParameters}).
+     *
+     * <p><b>파라미터 없는 job에 쓰면 Jenkins가 400으로 거절한다</b>(실측). 정의에 있는데 넘기지
+     * 않은 파라미터는 Jenkins가 기본값으로 채운다.
+     *
+     * @param parameters 파라미터 이름 → 값. 정의에 없는 이름은 Jenkins가 무시한다(실측)
+     */
+    public void triggerBuildWithParameters(String jenkinsUrl, String username, String apiKey,
+                                           String jobFullName, Map<String, String> parameters) {
+        postBuild(jenkinsUrl, username, apiKey, jobFullName, "buildWithParameters", parameters);
+    }
+
+    /**
+     * 빌드 트리거 POST.
+     *
+     * <p>CSRF crumb을 받지 않는다 — API 토큰 basic auth면 Jenkins가 crumb 검사를 건너뛴다(실측).
+     *
+     * <p>파라미터는 쿼리스트링이 아니라 폼 본문으로 보낸다. 값에 {@code +}나 공백이 들어갈 때
+     * 인코딩을 직접 맞추지 않아도 되고, 한글 값도 그대로 도착하는 것을 실측으로 확인했다.
+     *
+     * @throws JenkinsApiException job이 없거나(404) 비활성이거나(409) 호출에 실패한 경우
+     */
+    private void postBuild(String jenkinsUrl, String username, String apiKey, String jobFullName,
+                           String action, Map<String, String> parameters) {
+        String uri = jenkinsUrl + "/" + JenkinsJobPath.of(jobFullName) + action;
+
+        MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
+        parameters.forEach(form::add);
+
+        try {
+            // Why: 상태코드를 성공 판정에 쓰지 않는다. 보통 201이지만, 같은 파라미터의 빌드가 이미
+            // 큐에 있으면 Jenkins가 합치면서 303을 준다(실측). 빌드 버튼 연타가 정확히 이 경우다.
+            restClient.post()
+                    .uri(URI.create(uri))
+                    .header(HttpHeaders.AUTHORIZATION, basicAuth(username, apiKey))
+                    .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                    .body(form)
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (HttpClientErrorException e) {
+            throw mapJobError(e, jobFullName);
+        } catch (HttpServerErrorException e) {
+            log.warn("Jenkins 빌드 트리거 중 서버 오류: job={}, status={}", jobFullName, e.getStatusCode());
+            throw JenkinsApiException.serverError(e);
+        } catch (ResourceAccessException e) {
+            throw JenkinsApiException.unreachable(e);
+        }
+    }
+
+    /** job 대상 REST 호출의 4xx 매핑. 조회와 트리거가 같은 의미로 쓴다. */
+    private JenkinsApiException mapJobError(HttpClientErrorException e, String jobFullName) {
+        HttpStatusCode status = e.getStatusCode();
+        if (status == HttpStatus.UNAUTHORIZED || status == HttpStatus.FORBIDDEN) {
+            return JenkinsApiException.unauthorized();
+        }
+        if (status == HttpStatus.NOT_FOUND) {
+            return JenkinsApiException.jobNotFound(jobFullName);
+        }
+        if (status == HttpStatus.CONFLICT) {
+            return JenkinsApiException.jobDisabled(jobFullName);
+        }
+        log.warn("Jenkins job 호출이 예상 밖 상태로 실패: job={}, status={}", jobFullName, status);
+        return JenkinsApiException.serverError(e);
     }
 
     /**

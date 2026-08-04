@@ -224,6 +224,64 @@ sequenceDiagram
 | Script Console 실행 실패 (admin 권한 부족 등) | 502 |
 | job 일부만 실패 | 200 — 해당 job의 `outcome`이 `FAILED` |
 
+## 수동 빌드 흐름
+
+대시보드에서 job을 직접 빌드한다. 주입과 달리 우리 DB를 건드리지 않는다 — Jenkins 큐에 넣는
+것까지가 전부이고, 완료는 위의 수신 흐름을 그대로 타고 들어와 `cicd.build`로 나간다.
+
+**파라미터 유무에 따라 Jenkins 엔드포인트가 갈리고, 잘못 고르면 양방향 모두 400이다**(실측).
+그래서 트리거 전에 파라미터 정의를 반드시 조회한다 —
+[ADR-0016](../adr/0016-jenkins-manual-build.md) 결정 1.
+
+```mermaid
+sequenceDiagram
+    participant FE as 프론트
+    participant BE as 백엔드
+    participant J as Jenkins
+
+    FE->>BE: GET /jenkins/jobs/parameters?jobName=...
+    BE->>J: GET {jobPath}api/json?tree=property[...]
+    J-->>BE: parameterDefinitions
+    BE-->>FE: 파라미터 목록 (없으면 빈 배열)
+    Note over FE: 비어 있으면 폼 없이 바로 빌드<br/>PASSWORD가 있으면 버튼 비활성
+
+    FE->>BE: POST /jenkins/jobs/build { jobName, parameters }
+    BE->>J: GET {jobPath}api/json?tree=property[...]
+    J-->>BE: parameterDefinitions
+    Note over BE: 비밀 파라미터 → 400<br/>선택지 밖의 값 → 400
+    alt 파라미터 없는 job
+        BE->>J: POST {jobPath}build
+    else 파라미터 있는 job
+        BE->>J: POST {jobPath}buildWithParameters (폼 본문)
+    end
+    J-->>BE: 201 (큐에 이미 같은 빌드가 있으면 303)
+    BE-->>FE: 202 (본문 데이터 없음)
+
+    Note over J,FE: 이후 빌드가 끝나면 수신 흐름을 타고 cicd.build SSE
+```
+
+job fullName을 URL 경로로 바꾸는 규칙은 [ADR-0015](../adr/0015-jenkins-job-path-encoding.md)
+참조. 단순 `/` → `/job/` 치환이 아니다.
+
+### 왜 빌드 번호를 응답에 담지 않는가
+
+`POST .../build`는 `Location` 헤더로 **큐 아이템** URL을 준다. 빌드 번호는 큐에서 실행으로 넘어가야
+정해지므로 이 시점에 존재하지 않는다. 진행 상황 실시간 표시는 후순위라 큐 아이템 ID를 폴링할
+소비자도 없어, 응답에 담지 않는다(ADR-0016 결정 5).
+
+### 수동 빌드 예외
+
+| 상황 | 응답 |
+|---|---|
+| `jobName` 누락 | 400 |
+| 비밀 파라미터가 있는 job | 400 |
+| 선택형 파라미터에 선택지 밖의 값 | 400 |
+| 워크스페이스 멤버 아님 | 403 |
+| Jenkins 연동 없음 | 404 |
+| Jenkins에 job이 없음 | 404 |
+| 비활성(disabled) job | 409 |
+| Jenkins 호출 실패 (인증·연결·5xx) | 502 |
+
 ## 컴포넌트
 
 ```
@@ -247,6 +305,19 @@ integration/jenkins/
 
 수신은 아직 별도 패키지로 분리하지 않았다. 연동 컨트롤러가 수신 엔드포인트를 함께 들고 있고,
 `JenkinsWebhookService`는 `JenkinsConnectionRepository`와 `OAuthTokenCipher`만 의존한다.
+
+```
+integration/jenkins/
+├── controller/JenkinsBuildController.java      — 파라미터 조회 / 수동 빌드
+├── service/JenkinsBuildTriggerService.java     — 정의 조회 → 검증 → 엔드포인트 분기
+├── client/JenkinsJobPath.java                  — fullName → URL 경로 (ADR-0015)
+├── client/JenkinsJobParameters.java            — Jenkins 파라미터 정의 응답 매핑
+├── client/JenkinsClient.java                   — fetchJobParameters / triggerBuild(WithParameters)
+├── dto/JenkinsBuildRequest.java                — jobName + 파라미터 맵
+└── dto/JenkinsJobParametersResponse.java       — 화면용 파라미터 종류로 변환
+```
+
+수동 빌드는 우리 DB를 읽기만 한다(연동 정보). 저장하는 것이 없어 도메인·리포지토리가 없다.
 
 ## 수신 예외
 
