@@ -43,10 +43,10 @@ public final class NotionApiService {
     }
 
     /** page 검색에도 다른 Notion 호출과 동일한 복구 정책을 적용한다. */
-    public NotionPageSearchResult searchPages(Long serviceWorkspaceId, String query, String cursor, int pageSize) {
+    public NotionPageSearchResult searchPages(Long serviceWorkspaceId, String cursor, int pageSize) {
         return executeWithRecovery(
                 serviceWorkspaceId,
-                accessToken -> apiClient.searchPages(accessToken, query, cursor, pageSize)
+                accessToken -> apiClient.searchPages(accessToken, cursor, pageSize)
         );
     }
 

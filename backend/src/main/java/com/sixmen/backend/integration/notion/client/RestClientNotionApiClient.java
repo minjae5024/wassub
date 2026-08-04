@@ -74,15 +74,20 @@ public final class RestClientNotionApiClient implements NotionApiClient {
     }
 
     /** Notion Search API에 Page 객체만 검색하도록 요청하고 결과 cursor를 원본 그대로 반환한다. */
+    /** 접근 가능한 일반 Page를 최근 수정 순으로 검색하고 provider cursor를 보존한다. */
     @Override
-    public NotionPageSearchResult searchPages(String accessToken, String query, String startCursor, int pageSize) {
+    public NotionPageSearchResult searchPages(String accessToken, String startCursor, int pageSize) {
         requireNonBlank(accessToken, "accessToken");
         try {
             PageSearchResponse response = restClient.post()
                     .uri(searchUri())
                     .headers(headers -> applyHeaders(headers, accessToken))
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new PageSearchRequest(query, new PageFilter("object", "page"), startCursor, pageSize))
+                    .body(new PageSearchRequest(
+                            new PageFilter("object", "page"),
+                            new PageSort("descending", "last_edited_time"),
+                            startCursor,
+                            pageSize))
                     .retrieve()
                     .onStatus(status -> status.value() >= 300, (request, providerResponse) -> {
                         throw failureFor(providerResponse.getStatusCode().value(), providerResponse.getHeaders());
@@ -311,9 +316,17 @@ public final class RestClientNotionApiClient implements NotionApiClient {
         Objects.requireNonNull(response, "response");
         List<NotionPageSummary> pages = new ArrayList<>();
         for (PageResponse page : Objects.requireNonNull(response.results(), "response.results")) {
-            pages.add(toPageSummary(page));
+            if (isGeneralPage(page)) {
+                pages.add(toPageSummary(page));
+            }
         }
         return new NotionPageSearchResult(pages, response.nextCursor());
+    }
+
+    /** Database/Data Source 행 Page를 문서 목록에서 제외한다. */
+    private boolean isGeneralPage(PageResponse page) {
+        ParentResponse parent = Objects.requireNonNull(page, "response.results.page").parent();
+        return parent != null && ("workspace".equals(parent.type()) || "page_id".equals(parent.type()));
     }
 
     /** title 타입 속성의 모든 plain_text 조각을 원래 순서대로 결합하고 icon을 표시 문자열로 바꾼다. */
@@ -481,8 +494,11 @@ public final class RestClientNotionApiClient implements NotionApiClient {
     private record PageFilter(String property, String value) {
     }
 
+    private record PageSort(String direction, String timestamp) {
+    }
+
     /** Notion Search 요청 본문을 API의 snake_case 계약에 맞춰 직렬화한다. */
-    private record PageSearchRequest(String query, PageFilter filter,
+    private record PageSearchRequest(PageFilter filter, PageSort sort,
                                      @JsonProperty("start_cursor") @JsonInclude(JsonInclude.Include.NON_NULL)
                                      String startCursor,
                                      @JsonProperty("page_size") int pageSize) {
@@ -494,7 +510,15 @@ public final class RestClientNotionApiClient implements NotionApiClient {
 
     /** Notion Page 응답 중 팀 문서 선택 화면에 표시할 원본 필드만 보존한다. */
     private record PageResponse(String id, String url, @JsonProperty("last_edited_time") String lastEditedTime,
-                                IconResponse icon, Map<String, PagePropertyResponse> properties) {
+                                IconResponse icon, ParentResponse parent,
+                                Map<String, PagePropertyResponse> properties) {
+    }
+
+    private record ParentResponse(
+            String type,
+            @JsonProperty("page_id") String pageId,
+            @JsonProperty("database_id") String databaseId,
+            @JsonProperty("data_source_id") String dataSourceId) {
     }
 
     /** Markdown 조회 응답에서 공개 계층에 필요한 원문 하나만 역직렬화한다. */

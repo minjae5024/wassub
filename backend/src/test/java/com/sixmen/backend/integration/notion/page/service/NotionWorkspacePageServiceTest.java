@@ -68,17 +68,50 @@ class NotionWorkspacePageServiceTest {
 
     @Test
     void search_memberSearch_mergesWorkspaceSharedFavoriteAndImportant() {
-        when(notionApiService.searchPages(WORKSPACE_ID, "roadmap", "cursor-0", 20)).thenReturn(
-                new NotionPageSearchResult(List.of(page("roadmap")), "cursor-1"));
+        when(notionApiService.searchPages(WORKSPACE_ID, null, 100)).thenReturn(
+                new NotionPageSearchResult(List.of(page("roadmap")), null));
         when(preferenceRepository.findAllByWorkspaceIdAndPageIdIn(WORKSPACE_ID, List.of(PAGE_ID)))
                 .thenReturn(List.of(NotionPagePreference.create(WORKSPACE_ID, page("roadmap"), true, true)));
 
-        NotionPageSearchResponse response = service.search(MEMBER_ID, WORKSPACE_ID, "roadmap", "cursor-0", 20);
+        NotionPageSearchResponse response = service.search(MEMBER_ID, WORKSPACE_ID);
 
-        assertThat(response.nextCursor()).isEqualTo("cursor-1");
+        assertThat(response.truncated()).isFalse();
         assertThat(response.pages()).containsExactly(new NotionPageResponse(
                 PAGE_ID, "roadmap", "https://www.notion.so/page-1", "🗺️", "2026-07-28T00:00:00.000Z", true, true));
         verify(authorizationService).requireMember(MEMBER_ID, WORKSPACE_ID);
+    }
+
+    @Test
+    void search_collectsNextCursorAndTruncatesAtTwentyVisiblePages() {
+        when(notionApiService.searchPages(WORKSPACE_ID, null, 100)).thenReturn(
+                new NotionPageSearchResult(pages(1, 12), "cursor-2"));
+        when(notionApiService.searchPages(WORKSPACE_ID, "cursor-2", 100)).thenReturn(
+                new NotionPageSearchResult(pages(13, 21), null));
+
+        NotionPageSearchResponse response = service.search(MEMBER_ID, WORKSPACE_ID);
+
+        assertThat(response.pages()).hasSize(20);
+        assertThat(response.pages()).extracting(NotionPageResponse::pageId)
+                .containsExactlyElementsOf(java.util.stream.IntStream.rangeClosed(1, 20)
+                        .mapToObj(index -> "page-" + index)
+                        .toList());
+        assertThat(response.truncated()).isTrue();
+    }
+
+    @Test
+    void search_deduplicatesPagesBeforeCalculatingTruncated() {
+        List<NotionPageSummary> secondPage = new java.util.ArrayList<>();
+        secondPage.add(page("page-15", "Page 15"));
+        secondPage.addAll(pages(16, 20));
+        when(notionApiService.searchPages(WORKSPACE_ID, null, 100)).thenReturn(
+                new NotionPageSearchResult(pages(1, 15), "cursor-2"));
+        when(notionApiService.searchPages(WORKSPACE_ID, "cursor-2", 100)).thenReturn(
+                new NotionPageSearchResult(secondPage, null));
+
+        NotionPageSearchResponse response = service.search(MEMBER_ID, WORKSPACE_ID);
+
+        assertThat(response.pages()).hasSize(20);
+        assertThat(response.truncated()).isFalse();
     }
 
     @Test
@@ -182,6 +215,12 @@ class NotionWorkspacePageServiceTest {
     }
 
     /** 저장소가 반환한 snapshot을 production getter 이름과 실제 값까지 갖춘 test double로 만든다. */
+    private static List<NotionPageSummary> pages(int first, int last) {
+        return java.util.stream.IntStream.rangeClosed(first, last)
+                .mapToObj(index -> page("page-" + index, "Page " + index))
+                .toList();
+    }
+
     private static NotionPagePreference storedPage(
             String pageId, String title, String url, String icon, String lastEditedTime,
             boolean favorite, boolean important) {

@@ -88,24 +88,26 @@ class RestClientNotionApiClientTest {
 
     /** Search API는 인증·버전 헤더와 페이지 전용 cursor 요청을 전달하고 표시용 페이지 목록을 변환해야 한다. */
     @Test
-    void searchPages_sendsPageSearchRequestAndMapsResult() {
+    void searchPages_sendsSortedPageSearchRequestAndExcludesDatabaseRows() {
         server.expect(once(), requestTo(SEARCH_URI))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer " + ACCESS_TOKEN))
                 .andExpect(header("Notion-Version", "2026-03-11"))
                 .andExpect(content().json("""
-                        {"query":"roadmap","filter":{"property":"object","value":"page"},
-                         "start_cursor":"cursor-1","page_size":20}
+                        {"filter":{"property":"object","value":"page"},
+                         "sort":{"direction":"descending","timestamp":"last_edited_time"},
+                         "start_cursor":"cursor-1","page_size":100}
                         """))
                 .andRespond(withSuccess(pageSearchResponse(), MediaType.APPLICATION_JSON));
 
-        NotionPageSearchResult result = client.searchPages(ACCESS_TOKEN, "roadmap", "cursor-1", 20);
+        NotionPageSearchResult result = client.searchPages(ACCESS_TOKEN, "cursor-1", 100);
 
         assertThat(result.nextCursor()).isEqualTo("cursor-2");
-        assertThat(result.pages()).singleElement().satisfies(page -> {
-            assertThat(page.id()).isEqualTo("page-id");
+        assertThat(result.pages()).extracting(NotionPageSummary::id)
+                .containsExactly("workspace-page", "child-page");
+        assertThat(result.pages().getFirst()).satisfies(page -> {
             assertThat(page.title()).isEqualTo("Roadmap 2026");
-            assertThat(page.url()).isEqualTo("https://www.notion.so/page-id");
+            assertThat(page.url()).isEqualTo("https://www.notion.so/workspace-page");
             assertThat(page.icon()).isEqualTo("\uD83D\uDE80");
             assertThat(page.lastEditedTime()).isEqualTo("2026-07-28T01:02:03.000Z");
         });
@@ -117,12 +119,15 @@ class RestClientNotionApiClientTest {
     void searchPages_omitsStartCursorFromInitialRequest() {
         server.expect(once(), requestTo(SEARCH_URI))
                 .andExpect(content().json("""
-                        {"query":"roadmap","filter":{"property":"object","value":"page"},"page_size":20}
+                        {"filter":{"property":"object","value":"page"},
+                         "sort":{"direction":"descending","timestamp":"last_edited_time"},
+                         "page_size":100}
                         """))
+                .andExpect(content().string(not(containsString("\"query\""))))
                 .andExpect(content().string(not(containsString("\"start_cursor\""))))
                 .andRespond(withSuccess(pageSearchResponse(), MediaType.APPLICATION_JSON));
 
-        client.searchPages(ACCESS_TOKEN, "roadmap", null, 20);
+        client.searchPages(ACCESS_TOKEN, null, 100);
 
         server.verify();
     }
@@ -458,8 +463,12 @@ class RestClientNotionApiClientTest {
     /** Search 응답의 results 배열과 next_cursor를 검증할 수 있는 Notion 페이지 응답을 제공한다. */
     private String pageSearchResponse() {
         return """
-                {"object":"list","results":[%s],"next_cursor":"cursor-2","has_more":true}
-                """.formatted(pageResponse());
+                {"object":"list","results":[%s,%s,%s,%s],"next_cursor":"cursor-2","has_more":true}
+                """.formatted(
+                        pageResponse("workspace-page", "{\"type\":\"workspace\",\"workspace\":true}"),
+                        pageResponse("child-page", "{\"type\":\"page_id\",\"page_id\":\"workspace-page\"}"),
+                        pageResponse("legacy-row", "{\"type\":\"database_id\",\"database_id\":\"database-id\"}"),
+                        pageResponse("data-source-row", "{\"type\":\"data_source_id\",\"data_source_id\":\"data-source-id\"}"));
     }
 
     /** title 속성, URL, emoji icon, 마지막 수정 시각을 포함한 최소 Page 응답을 제공한다. */
@@ -469,14 +478,23 @@ class RestClientNotionApiClientTest {
 
     /** icon 변형별 Client 평탄화 계약을 검증할 수 있는 최소 Page 응답을 제공한다. */
     private String pageResponse(String iconJson) {
+        return pageResponse("page-id", "{\"type\":\"workspace\",\"workspace\":true}", iconJson);
+    }
+
+    private String pageResponse(String pageId, String parentJson) {
+        return pageResponse(pageId, parentJson, "{\"type\":\"emoji\",\"emoji\":\"\uD83D\uDE80\"}");
+    }
+
+    private String pageResponse(String pageId, String parentJson, String iconJson) {
         return """
-                {"object":"page","id":"page-id","url":"https://www.notion.so/page-id",
+                {"object":"page","id":"%s","url":"https://www.notion.so/%s",
                  "last_edited_time":"2026-07-28T01:02:03.000Z",
                  "icon":%s,
+                 "parent":%s,
                  "properties":{"title":{"id":"title","type":"title",
                  "title":[{"type":"text","plain_text":"Roadmap ","text":{"content":"Roadmap "}},
                  {"type":"text","plain_text":"2026","text":{"content":"2026"}}]}}}
-                """.formatted(iconJson);
+                """.formatted(pageId, pageId, iconJson, parentJson);
     }
 
     /** 테스트 전용의 유효한 API 설정을 제공한다. */

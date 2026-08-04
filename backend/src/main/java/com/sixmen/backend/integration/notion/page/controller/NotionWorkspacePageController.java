@@ -1,6 +1,5 @@
 package com.sixmen.backend.integration.notion.page.controller;
 
-import com.sixmen.backend.global.exception.BusinessException;
 import com.sixmen.backend.global.response.ApiResponse;
 import com.sixmen.backend.integration.notion.page.domain.NotionPageCategory;
 import com.sixmen.backend.integration.notion.page.dto.NotionPagePreferenceRequest;
@@ -12,7 +11,6 @@ import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -34,18 +32,12 @@ public class NotionWorkspacePageController {
 
     private final NotionWorkspacePageService workspacePageService;
 
-    /** Notion 검색 결과에 팀 공용 분류를 합쳐 cursor 기반으로 반환한다. */
+    /** 접근 가능한 일반 Page를 최근 수정 순으로 최대 20개 반환한다. */
     @GetMapping
     public ApiResponse<NotionPageSearchResponse> search(
             @AuthenticationPrincipal Long userId,
-            @PathVariable Long workspaceId,
-            @RequestParam(defaultValue = "") String query,
-            @RequestParam(required = false) String cursor,
-            @RequestParam(defaultValue = "20") int pageSize) {
-        if (pageSize < 1 || pageSize > 100) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "pageSize는 1 이상 100 이하여야 합니다.");
-        }
-        return ApiResponse.success(workspacePageService.search(userId, workspaceId, query, cursor, pageSize));
+            @PathVariable Long workspaceId) {
+        return ApiResponse.success(workspacePageService.search(userId, workspaceId));
     }
 
     /** 특정 공용 분류에 등록된 페이지 목록을 현재 Notion 표시 정보와 함께 반환한다. */

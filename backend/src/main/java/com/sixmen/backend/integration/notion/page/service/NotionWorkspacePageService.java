@@ -11,8 +11,11 @@ import com.sixmen.backend.integration.notion.page.dto.NotionPageSearchResponse;
 import com.sixmen.backend.integration.notion.page.repository.NotionPagePreferenceRepository;
 import com.sixmen.backend.integration.notion.service.NotionApiService;
 import com.sixmen.backend.workspace.service.WorkspaceAuthorizationService;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
@@ -28,6 +31,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class NotionWorkspacePageService {
+
+    private static final int PROVIDER_PAGE_SIZE = 100;
+    private static final int RESULT_LIMIT = 20;
+    private static final int LOOKAHEAD_LIMIT = RESULT_LIMIT + 1;
 
     private final WorkspaceAuthorizationService authorizationService;
     private final NotionApiService notionApiService;
@@ -50,18 +57,46 @@ public class NotionWorkspacePageService {
      * <p>검색 결과에 없는 페이지의 분류는 조회하지 않는다. 검색 결과 단위로만 상태를 한 번에 읽어
      * N+1 DB 조회를 피하고, provider가 전달한 다음 cursor는 변경하지 않고 반환한다.
      */
-    public NotionPageSearchResponse search(Long userId, Long workspaceId, String query, String cursor, int pageSize) {
+    public NotionPageSearchResponse search(Long userId, Long workspaceId) {
         authorizationService.requireMember(userId, workspaceId);
-        NotionPageSearchResult searchResult = notionApiService.searchPages(workspaceId, query, cursor, pageSize);
-        Map<String, NotionPagePreference> preferences = searchResult.pages().isEmpty()
+        LinkedHashMap<String, NotionPageSummary> collected = collectPages(workspaceId);
+        boolean truncated = collected.size() > RESULT_LIMIT;
+        List<NotionPageSummary> visiblePages = collected.values().stream().limit(RESULT_LIMIT).toList();
+        Map<String, NotionPagePreference> preferences = visiblePages.isEmpty()
                 ? Map.of()
                 : preferenceRepository.findAllByWorkspaceIdAndPageIdIn(workspaceId,
-                                searchResult.pages().stream().map(NotionPageSummary::id).toList())
+                                visiblePages.stream().map(NotionPageSummary::id).toList())
                         .stream().collect(Collectors.toMap(NotionPagePreference::getPageId, Function.identity()));
-        List<NotionPageResponse> pages = searchResult.pages().stream()
+        List<NotionPageResponse> pages = visiblePages.stream()
                 .map(page -> NotionPageResponse.from(page, preferences.get(page.id())))
                 .toList();
-        return new NotionPageSearchResponse(pages, searchResult.nextCursor());
+        return new NotionPageSearchResponse(pages, truncated);
+    }
+
+    /** provider cursor를 내부 순회해 중복이 없는 일반 Page를 최대 21개까지 모은다. */
+    private LinkedHashMap<String, NotionPageSummary> collectPages(Long workspaceId) {
+        LinkedHashMap<String, NotionPageSummary> pages = new LinkedHashMap<>();
+        Set<String> usedCursors = new HashSet<>();
+        String cursor = null;
+        while (pages.size() < LOOKAHEAD_LIMIT) {
+            NotionPageSearchResult searchResult =
+                    notionApiService.searchPages(workspaceId, cursor, PROVIDER_PAGE_SIZE);
+            for (NotionPageSummary page : searchResult.pages()) {
+                pages.putIfAbsent(page.id(), page);
+                if (pages.size() == LOOKAHEAD_LIMIT) {
+                    break;
+                }
+            }
+            String nextCursor = searchResult.nextCursor();
+            if (pages.size() == LOOKAHEAD_LIMIT || nextCursor == null) {
+                break;
+            }
+            if (!usedCursors.add(nextCursor)) {
+                throw new IllegalStateException("Notion Search cursor가 반복되었습니다.");
+            }
+            cursor = nextCursor;
+        }
+        return pages;
     }
 
     /**
