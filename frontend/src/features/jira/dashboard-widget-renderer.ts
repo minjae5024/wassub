@@ -6,7 +6,7 @@ import { JiraDetailWidgetContent } from "@/features/jira/components/JiraDetailWi
 export const jiraDashboardWidgetRenderer = {
   compact: JiraDashboardWidgetContent,
   detail: JiraDetailWidgetContent,
-  detailActions: JiraDashboardWidgetActions,
+  detailNavigation: JiraDashboardWidgetActions,
   detailModal: {
     panelClassName:
       "h-[calc(100dvh-1.5rem)] max-w-6xl sm:h-[min(85dvh,46rem)]",

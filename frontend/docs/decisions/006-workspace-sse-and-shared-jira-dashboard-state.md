@@ -60,8 +60,9 @@ SSE 엔드포인트는 WASSUB access token을 `Authorization: Bearer` 헤더로
   `pendingRefresh` boolean을 설정한다.
 - 진행 중 작업 완료 후 pending을 지우고 후속 조회를 한 번만 실행한다. 후속
   조회 중 실제 새 신호가 온 경우에만 다시 pending을 설정한다.
-- transition 중 도착한 SSE 이벤트는 낙관적 UI와 서버 응답을 덮지 않고
-  transition 후속 재조회가 끝난 뒤 처리한다.
+- transition 중 도착한 SSE 이벤트는 pending으로 합치고 transition 응답 카드를
+  반영해 잠금을 해제한 뒤 비동기 조회한다. transition 성공 경로에서 같은
+  보드를 별도로 동기 재조회하지 않는다.
 - 탭이 다시 활성화되면 SSE 라이브러리의 재연결과 별개로 Jira 보드를 한 번
   조회한다. replay가 없는 비활성 구간의 누락을 즉시 보완한다.
 - SSE 연결 성공 여부와 무관하게 기존 30초 폴링을 상시 유지한다.

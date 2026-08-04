@@ -486,11 +486,6 @@ export function useJiraDashboard() {
               }
             : current,
         );
-        const data = await loadBoard(
-          boardId,
-          lifecycleControllerRef.current?.signal,
-        );
-        setState({ status: "ready", data });
         return { ok: true };
       } catch (error) {
         setState({ status: "ready", data: previousData });
