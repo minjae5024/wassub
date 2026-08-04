@@ -3,14 +3,14 @@ set -e
 
 # =========================================================================
 #  Nginx (Docker Container) Port-Switching Blue-Green Deployment Script
-#  Usage: ./deploy.sh [backend|frontend] [dev|prod]
+#  Usage: ./deploy.sh [backend|frontend|ai] [dev|prod]
 # =========================================================================
 
-SERVICE_TYPE=$1  # "backend" or "frontend"
+SERVICE_TYPE=$1  # "backend", "frontend", or "ai"
 ENV_TYPE=$2      # "dev" or "prod"
 
-if [[ "$SERVICE_TYPE" != "backend" && "$SERVICE_TYPE" != "frontend" ]]; then
-    echo "❌ Error: Invalid service type. Must be 'backend' or 'frontend'"
+if [[ "$SERVICE_TYPE" != "backend" && "$SERVICE_TYPE" != "frontend" && "$SERVICE_TYPE" != "ai" ]]; then
+    echo "❌ Error: Invalid service type. Must be 'backend', 'frontend', or 'ai'"
     exit 1
 fi
 
@@ -28,37 +28,47 @@ fi
 # 1. 환경 변수 로드
 ENV_FILE="infra/.env"
 if [ -f "$ENV_FILE" ]; then
-    # 주석 제외 및 윈도우 개행 문자 제거 후 환경 변수 로드
-    export $(grep -v '^#' "$ENV_FILE" | tr -d '\r' | xargs)
+    # 주석 및 인라인 주석 제외, 윈도우 개행 문자 제거 후 환경 변수 로드
+    export $(grep -v '^\s*#' "$ENV_FILE" | sed 's/#.*//' | tr -d '\r' | xargs)
 else
     echo "⚠️ Warning: .env file not found at $ENV_FILE"
 fi
 
 # 2. 환경 및 서비스별 포트 상수 정의 (Docker Compose 기동 검증용)
 if [ "$ENV_TYPE" = "prod" ]; then
-    PORT_A=${PROD_BE_PORT_A:-8082}
-    PORT_B=${PROD_BE_PORT_B:-8083}
-    PORT_ENV_VAR="PROD_BACKEND_PORT"
-    CONTAINER_PORT=8080
-
-    if [ "$SERVICE_TYPE" = "frontend" ]; then
+    if [ "$SERVICE_TYPE" = "ai" ]; then
+        PORT_A=${PROD_AI_PORT_A:-8087}
+        PORT_B=${PROD_AI_PORT_B:-8088}
+        PORT_ENV_VAR="PROD_AI_PORT"
+        CONTAINER_PORT=8000
+    elif [ "$SERVICE_TYPE" = "frontend" ]; then
         PORT_A=${PROD_FE_PORT_A:-3001}
         PORT_B=${PROD_FE_PORT_B:-3002}
         PORT_ENV_VAR="PROD_FRONTEND_PORT"
         CONTAINER_PORT=3000
+    else
+        PORT_A=${PROD_BE_PORT_A:-8082}
+        PORT_B=${PROD_BE_PORT_B:-8083}
+        PORT_ENV_VAR="PROD_BACKEND_PORT"
+        CONTAINER_PORT=8080
     fi
     COMPOSE_FILE="infra/docker-compose.prod.yml"
 else
-    PORT_A=${DEV_BE_PORT_A:-8081}
-    PORT_B=${DEV_BE_PORT_B:-8084}
-    PORT_ENV_VAR="DEV_BACKEND_PORT"
-    CONTAINER_PORT=8080
-
-    if [ "$SERVICE_TYPE" = "frontend" ]; then
+    if [ "$SERVICE_TYPE" = "ai" ]; then
+        PORT_A=${DEV_AI_PORT_A:-8085}
+        PORT_B=${DEV_AI_PORT_B:-8086}
+        PORT_ENV_VAR="DEV_AI_PORT"
+        CONTAINER_PORT=8000
+    elif [ "$SERVICE_TYPE" = "frontend" ]; then
         PORT_A=${DEV_FE_PORT_A:-3000}
         PORT_B=${DEV_FE_PORT_B:-3003}
         PORT_ENV_VAR="DEV_FRONTEND_PORT"
         CONTAINER_PORT=3000
+    else
+        PORT_A=${DEV_BE_PORT_A:-8081}
+        PORT_B=${DEV_BE_PORT_B:-8084}
+        PORT_ENV_VAR="DEV_BACKEND_PORT"
+        CONTAINER_PORT=8080
     fi
     COMPOSE_FILE="infra/docker-compose.dev.yml"
 fi

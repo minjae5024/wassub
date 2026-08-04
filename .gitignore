@@ -4,6 +4,7 @@
 .env.*.local
 infra/.env
 infra/.env.*
+!infra/.env.template
 
 # IDE / Editor
 .idea/
