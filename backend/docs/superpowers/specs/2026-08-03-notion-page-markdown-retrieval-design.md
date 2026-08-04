@@ -2,7 +2,7 @@
 
 ## 목표
 
-인증된 SSAGY 워크스페이스 멤버가 `pageId`로 Notion 페이지 본문을 조회하면,
+인증된 WASSUB 워크스페이스 멤버가 `pageId`로 Notion 페이지 본문을 조회하면,
 Notion Markdown API가 반환한 `markdown` 문자열을 변환이나 후처리 없이 전달한다.
 
 ## 범위
@@ -23,11 +23,11 @@ Notion Markdown API가 반환한 `markdown` 문자열을 변환이나 후처리 
 
 ```http
 GET /api/workspaces/{workspaceId}/integrations/notion/pages/{pageId}/markdown
-Authorization: Bearer <SSAGY JWT>
+Authorization: Bearer <WASSUB JWT>
 ```
 
-`workspaceId`는 SSAGY 워크스페이스 식별자이고 `pageId`는 Notion 페이지 식별자다.
-요청자는 해당 SSAGY 워크스페이스의 멤버여야 한다.
+`workspaceId`는 WASSUB 워크스페이스 식별자이고 `pageId`는 Notion 페이지 식별자다.
+요청자는 해당 WASSUB 워크스페이스의 멤버여야 한다.
 
 ### 성공 응답
 
@@ -78,7 +78,7 @@ access token 조회 및 첫 `401` 시 갱신 후 한 번 재시도하는 공통 
 
 ## 데이터 흐름
 
-1. 클라이언트가 SSAGY JWT, `workspaceId`, `pageId`와 함께 공개 API를 호출한다.
+1. 클라이언트가 WASSUB JWT, `workspaceId`, `pageId`와 함께 공개 API를 호출한다.
 2. Controller가 Service에 요청을 위임하고 Service가 워크스페이스 멤버십을 검증한다.
 3. Service가 해당 워크스페이스의 공유 Notion access token을 로드한다.
 4. Client가 Notion Markdown API를 호출한다.

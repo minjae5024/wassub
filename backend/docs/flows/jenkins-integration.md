@@ -2,10 +2,10 @@
 
 ## 개요
 
-Jenkins 기반 CI/CD의 진행 상황·완료·실패를 SSAGY 대시보드로 알리는 흐름을 다룬다.
-**Jenkins는 각 사용자 EC2 안의 도커에서 동작**하므로, SSAGY 서버가 직접 Jenkins API를
+Jenkins 기반 CI/CD의 진행 상황·완료·실패를 WASSUB 대시보드로 알리는 흐름을 다룬다.
+**Jenkins는 각 사용자 EC2 안의 도커에서 동작**하므로, WASSUB 서버가 직접 Jenkins API를
 호출하는 방향(서버 → 사용자 EC2)은 사설망/접근 제한 때문에 어렵다. 대신 **Jenkins가 밖으로
-웹훅을 밀어내는 방향(Jenkins → SSAGY 서버)** 을 쓴다. 알림 인프라 전체는
+웹훅을 밀어내는 방향(Jenkins → WASSUB 서버)** 을 쓴다. 알림 인프라 전체는
 [`sse-notification.md`](sse-notification.md)와 [ADR-0009](../adr/0009-sse-notification-architecture.md)를
 따른다.
 
@@ -18,13 +18,13 @@ Jenkins 빌드 결과는 **두 곳에 동시에** 기록되도록 설정한다. 
 Jenkins (사용자 EC2)
    │ 빌드 이벤트
    ├─▶ GitLab Commit Status API  — 커밋에 ✓/✗ 배지, 프론트가 GitLab API로 조회 가능
-   └─▶ SSAGY 웹훅                — 실시간 SSE 알림용
+   └─▶ WASSUB 웹훅                — 실시간 SSE 알림용
 ```
 
-- **GitLab Commit Status**는 SSAGY가 아닌 GitLab이 들고 있는 "진실"이다. 프론트는 GitLab
+- **GitLab Commit Status**는 WASSUB가 아닌 GitLab이 들고 있는 "진실"이다. 프론트는 GitLab
   API(워크스페이스 PAT 사용)로 언제든 빌드 상태를 재조회할 수 있다. 알림을 놓쳐도 여기서
   복구된다(→ "사실만 전달" 설계).
-- **SSAGY 웹훅**은 실시간 알림 트리거 전용이다. 수신·검증 후 job별 최근 빌드 상태를 갱신하고
+- **WASSUB 웹훅**은 실시간 알림 트리거 전용이다. 수신·검증 후 job별 최근 빌드 상태를 갱신하고
   이벤트 버스로 `cicd.build`를 발행한다.
 
 이 둘을 분리한 이유는 GitLab이 Jenkins CI를 직접 다루지 않기 때문이다 — GitLab Pipeline
@@ -119,14 +119,14 @@ Notification Plugin이 보내는 형태로 확정됐다(ADR-0010 결정 4). 주�
 - `buildNumber`: 빌드 번호. `jobName`과 함께 빌드를 식별한다.
 - `status`: `SUCCESS` | `FAILURE` | `UNSTABLE` | `NOT_BUILT` | `ABORTED` — Jenkins가 보낸 대문자 그대로.
 - `logUrl`: Jenkins 로그 페이지. 저장된 `jenkins_url` + 페이로드의 상대 경로로 조립한다
-  (ADR-0010 결정 10). SSAGY는 로그 본문을 저장/전달하지 않는다.
+  (ADR-0010 결정 10). WASSUB는 로그 본문을 저장/전달하지 않는다.
 
 **빌드 1회에 이벤트 1건**이다. 진행 중 상태는 오지 않는다 — 주입 엔드포인트가
 `event=finalized` 고정이고 수신 측도 `phase != FINALIZED`를 버린다(ADR-0010 결정 4).
 
 ## 로그 처리 원칙
 
-**SSAGY는 Jenkins 로그 본문을 DB에 저장하거나 SSE로 전달하지 않는다.** 이유:
+**WASSUB는 Jenkins 로그 본문을 DB에 저장하거나 SSE로 전달하지 않는다.** 이유:
 
 - 로그는 Jenkins가 갖고 있는 진실이고, 용량·수명·보안 책임이 크다.
 - MVP 범위를 벗어난다.

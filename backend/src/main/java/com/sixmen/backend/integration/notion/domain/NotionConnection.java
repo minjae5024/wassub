@@ -15,7 +15,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/** SSAGY Workspace가 공유하는 Notion Workspace 연결과 암호화 token을 보관한다. */
+/** WASSUB Workspace가 공유하는 Notion Workspace 연결과 암호화 token을 보관한다. */
 @Entity
 @Table(
         name = "notion_connection",

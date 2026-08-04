@@ -40,7 +40,7 @@ erDiagram
 
     USER_TOOL_ACCOUNTS {
         BIGSERIAL id PK "고유 ID"
-        BIGINT user_id FK "SSAGY 내부 사용자 ID"
+        BIGINT user_id FK "WASSUB 내부 사용자 ID"
         VARCHAR provider "도구 식별자 (GITLAB 등)"
         VARCHAR instance_id "도구 인스턴스 (lab.ssafy.com 등)"
         VARCHAR provider_user_id "도구 쪽 사용자 ID (문자열로 보관)"
@@ -93,7 +93,7 @@ erDiagram
 
     NOTION_CONNECTION {
         BIGSERIAL id PK "고유 ID"
-        BIGINT service_workspace_id UK "SSAGY 워크스페이스 ID"
+        BIGINT service_workspace_id UK "WASSUB 워크스페이스 ID"
         VARCHAR workspace_id "Notion 워크스페이스 ID"
         VARCHAR workspace_name "Notion 워크스페이스 이름 (nullable)"
         VARCHAR workspace_icon "Notion 워크스페이스 아이콘 (nullable)"
@@ -110,7 +110,7 @@ erDiagram
 
     NOTION_PAGE_PREFERENCES {
         BIGSERIAL id PK "고유 ID"
-        BIGINT workspace_id "SSAGY Workspace ID"
+        BIGINT workspace_id "WASSUB Workspace ID"
         VARCHAR page_id "Notion 페이지 ID"
         VARCHAR title "검증 시점 페이지 제목"
         VARCHAR url "검증 시점 페이지 URL"
@@ -122,7 +122,7 @@ erDiagram
 
     NOTION_DATABASE_MAPPINGS {
         BIGSERIAL id PK "고유 ID"
-        BIGINT workspace_id "SSAGY Workspace ID"
+        BIGINT workspace_id "WASSUB Workspace ID"
         VARCHAR purpose "고정 Database 용도"
         VARCHAR status "PENDING, CREATING, ACTIVE, FAILED, RECONCILIATION_REQUIRED"
         VARCHAR parent_page_id "부모 Notion 페이지 ID"
@@ -137,7 +137,7 @@ erDiagram
 
     NOTION_TEMPLATE_SETTINGS {
         BIGSERIAL id PK "고유 ID"
-        BIGINT workspace_id "SSAGY Workspace ID"
+        BIGINT workspace_id "WASSUB Workspace ID"
         VARCHAR purpose "문서 용도"
         BIGINT database_mapping_id "ACTIVE Database 매핑 ID"
         VARCHAR title "템플릿 제목"
@@ -205,7 +205,7 @@ erDiagram
     WORKSPACE_MEMBERS {
         BIGSERIAL id PK "고유 ID"
         BIGINT workspace_id "워크스페이스 ID"
-        BIGINT user_id "SSAGY 내부 사용자 ID"
+        BIGINT user_id "WASSUB 내부 사용자 ID"
         VARCHAR role "OWNER | MEMBER, 생성 후 불변"
         TIMESTAMP joined_at "참여 시각"
     }
@@ -283,7 +283,7 @@ erDiagram
 | `role` | 권한 문자열. 인증 시 `ROLE_` 접두사를 붙여 사용 | `NOT NULL`, DB 기본값 `'USER'` |
 | `created_at` | 생성 시각. 애플리케이션에서 `Instant`로 주입 | `NOT NULL`, `updatable = false` |
 
-- `id`가 SSAGY 내부 사용자 식별자이자 JWT `sub`다. 이메일·비밀번호 인증은 제거됐다
+- `id`가 WASSUB 내부 사용자 식별자이자 JWT `sub`다. 이메일·비밀번호 인증은 제거됐다
   ([ADR-0005](adr/0005-gitlab-id-based-login-no-password.md)).
   흐름은 [`flows/service-authentication.md`](flows/service-authentication.md) 참조.
 - `role`은 회원가입 요청으로 받지 않고 **항상 `USER`로 설정**한다.
@@ -292,7 +292,7 @@ erDiagram
 
 ### user_tool_accounts
 
-외부 도구(GitLab 등) 사용자를 SSAGY 내부 사용자(`users.id`)에 연결한다. 이메일이 아니라
+외부 도구(GitLab 등) 사용자를 WASSUB 내부 사용자(`users.id`)에 연결한다. 이메일이 아니라
 **도구가 발급한 숫자 사용자 ID**로 연결하며, OAuth access/refresh token은 이 테이블에
 저장하지 않는다 (token은 `external_oauth_tokens`가 별도 보관).
 
@@ -397,7 +397,7 @@ Notion 연동은 `external_oauth_tokens`를 쓰지 않고 **별도 테이블**�
 
 | 컬럼 | 비즈니스 의미 | 제약 |
 |---|---|---|
-| `service_workspace_id` | SSAGY 워크스페이스당 공유 Notion 연결 1개. 재연동 시 같은 row를 갱신한다 | `uk_notion_connection_service_workspace` |
+| `service_workspace_id` | WASSUB 워크스페이스당 공유 Notion 연결 1개. 재연동 시 같은 row를 갱신한다 | `uk_notion_connection_service_workspace` |
 | `workspace_id` | provider가 발급한 Notion 워크스페이스 ID. `service_workspace_id`와 다른 외부 식별자 | `NOT NULL` |
 | `workspace_name` / `workspace_icon` | Notion 워크스페이스 표시용 스냅샷 | nullable |
 | `token_type` | Notion이 내려주는 토큰 타입. 갱신 시 `bearer`인지 검증한다 | `NOT NULL` |
@@ -408,7 +408,7 @@ Notion 연동은 `external_oauth_tokens`를 쓰지 않고 **별도 테이블**�
 
 - 암호화 저장 형식은 `v1.{URL-safe Base64 IV}.{URL-safe Base64 암호문}`이며
   **목적별 AAD**가 적용된다. 두 토큰 컬럼의 암호문을 서로 바꿔 넣으면 복호화가 실패한다.
-- 동시 갱신은 SSAGY 워크스페이스별 `PESSIMISTIC_WRITE` 행 잠금으로 직렬화한다.
+- 동시 갱신은 WASSUB 워크스페이스별 `PESSIMISTIC_WRITE` 행 잠금으로 직렬화한다.
 - 연동 흐름은 [`flows/notion-integration.md`](flows/notion-integration.md) 참조.
 
 > 외부 도구 토큰 저장 방식이 두 갈래(`external_oauth_tokens` vs `notion_connection`)로
@@ -423,7 +423,7 @@ GitLab 프로젝트 하나와 워크스페이스 하나를 연결하고, 실제 
 | 컬럼 | 비즈니스 의미 | 제약 |
 |---|---|---|
 | `workspaces.status` | `ACTIVE`\|`ENDED`. `ENDED`가 되면 참여(`join`)가 거부된다 | `NOT NULL` |
-| `workspace_members.role` | `OWNER`\|`MEMBER`. 최초 연결한 사용자만 `OWNER`이며, 생성 후 **변경하는 메서드가 없다** — GitLab 권한이 바뀌어도 SSAGY role은 자동으로 따라가지 않는다 ([ADR-0006](adr/0006-workspace-role-not-synced-with-gitlab.md)) | `NOT NULL` |
+| `workspace_members.role` | `OWNER`\|`MEMBER`. 최초 연결한 사용자만 `OWNER`이며, 생성 후 **변경하는 메서드가 없다** — GitLab 권한이 바뀌어도 WASSUB role은 자동으로 따라가지 않는다 ([ADR-0006](adr/0006-workspace-role-not-synced-with-gitlab.md)) | `NOT NULL` |
 | `workspace_members.(workspace_id, user_id)` | 내부 사용자 1명이 같은 워크스페이스에 두 번 참여하는 것을 차단 | `uk_workspace_member_workspace_user` |
 | `workspace_member_candidates` | 워크스페이스 **생성 시점**의 GitLab 프로젝트 멤버 스냅샷. 이후 GitLab 쪽 멤버 변경(추가/제거/권한 변경)과 재동기화되지 않는다 | — |
 | `workspace_member_candidates.(workspace_id, provider, provider_user_id)` | 같은 워크스페이스에 같은 GitLab 사용자가 후보로 중복 등록되는 것을 차단 | `uk_workspace_candidate_external` |
@@ -555,7 +555,7 @@ RT는 DB가 아니라 Redis에 보관한다 ([ADR-0002](adr/0002-refresh-token-r
 
 - 사용자당 RT 1개. 재발급 시 rotation되며 TTL이 다시 14일로 리셋된다 (sliding).
 - `auth:oauth-login-code`는 GitLab 로그인 콜백이 발급하는 일회용 code다. `/api/auth/oauth/exchange`가
-  Lua script로 원자적 GET+DEL해 SSAGY AT/RT로 교환한다 — 재사용·만료 시 401
+  Lua script로 원자적 GET+DEL해 WASSUB AT/RT로 교환한다 — 재사용·만료 시 401
   ([`flows/service-authentication.md`](flows/service-authentication.md)).
 - `auth:gitlab-setup`은 워크스페이스 생성용 GitLab access token을 암호화해 담는 setup ticket이다.
   후보 목록 조회(`GET /api/workspaces/setup/projects`)는 반복 조회 가능하도록 삭제하지 않고

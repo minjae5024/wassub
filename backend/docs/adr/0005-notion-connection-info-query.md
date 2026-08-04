@@ -17,7 +17,7 @@ Notion OAuth 연결이 완료되면 프론트엔드는 현재 사용자가 Works
 
 ## 결정
 
-`GET /api/workspaces/{workspaceId}/integrations/notion/connection`은 JWT 사용자가 참여한 SSAGY
+`GET /api/workspaces/{workspaceId}/integrations/notion/connection`은 JWT 사용자가 참여한 WASSUB
 워크스페이스의 공유 `NotionConnection`을 DB에서만 조회한다.
 
 1. 사용자 ID는 기존 JWT Principal에서만 가져오고 path의 workspaceId에 대한 MEMBER 이상 권한을 확인한다.
@@ -71,7 +71,7 @@ REST 자원 부재로 해석할 수 있지만, 이 서비스에서 미연결은 
   - JWT Principal과 workspaceId로 멤버십을 확인하고 공통 `ApiResponse`로 반환한다.
   - DB 조회 endpoint와 실제 Notion 진단 endpoint의 HTTP 경계를 담당한다.
 - `NotionConnectionQueryService`
-  - 읽기 전용 트랜잭션에서 현재 SSAGY 워크스페이스의 연결을 조회한다.
+  - 읽기 전용 트랜잭션에서 현재 WASSUB 워크스페이스의 연결을 조회한다.
   - 유효하지 않은 워크스페이스 ID는 Repository 호출 전에 거부한다.
 - `NotionConnectionInfo`
   - 연결 유무와 공개 가능한 연결 정보를 나타내는 애플리케이션 내부 결과다.

@@ -2,7 +2,7 @@
 
 ## 1. 문서 목적
 
-이 문서는 프론트엔드에서 **SSAGY Workspace 공용 Notion 인증**을 연동하기 위한 구현 가이드다.
+이 문서는 프론트엔드에서 **WASSUB Workspace 공용 Notion 인증**을 연동하기 위한 구현 가이드다.
 
 대상 독자는 다음과 같다.
 
@@ -19,8 +19,8 @@
 ### Workspace 공용 연결
 
 - Notion 연결은 사용자 개인에게 귀속되지 않는다.
-- SSAGY Workspace 하나에 공용 Notion 연결 하나를 둔다.
-- `OWNER`가 한 번 연결하면 같은 SSAGY Workspace의 `MEMBER`도 해당 연결을 사용한다.
+- WASSUB Workspace 하나에 공용 Notion 연결 하나를 둔다.
+- `OWNER`가 한 번 연결하면 같은 WASSUB Workspace의 `MEMBER`도 해당 연결을 사용한다.
 - MEMBER 개인 OAuth는 수행하지 않는다.
 
 ### 권한
@@ -41,10 +41,10 @@
 
 | 이름 | 타입 | 의미 |
 |---|---|---|
-| SSAGY `workspaceId` | `number` | 우리 서비스 DB의 Workspace ID이며 API 경로에 사용한다. |
+| WASSUB `workspaceId` | `number` | 우리 서비스 DB의 Workspace ID이며 API 경로에 사용한다. |
 | Notion `workspaceId` | `string` | Notion provider가 반환한 Workspace ID이며 연결 정보 표시에만 사용한다. |
 
-모든 프론트 API 경로에는 반드시 SSAGY의 숫자형 `workspaceId`를 넣는다.
+모든 프론트 API 경로에는 반드시 WASSUB의 숫자형 `workspaceId`를 넣는다.
 
 ---
 
@@ -209,7 +209,7 @@ type ApiRequestOptions = {
 
 ### Active Workspace
 
-Notion API를 호출하기 전에 현재 선택된 SSAGY Workspace가 존재해야 한다.
+Notion API를 호출하기 전에 현재 선택된 WASSUB Workspace가 존재해야 한다.
 
 ```ts
 export type ActiveWorkspace = {
@@ -437,7 +437,7 @@ pnpm build
 
 ## 11. 완료 기준
 
-- OWNER가 선택한 SSAGY Workspace에 Notion을 연결·재연결·진단·해제할 수 있다.
+- OWNER가 선택한 WASSUB Workspace에 Notion을 연결·재연결·진단·해제할 수 있다.
 - MEMBER는 별도 OAuth 없이 Workspace 공용 연결을 조회할 수 있다.
 - OAuth Attempt cookie가 callback에서 한 번만 검증·소비된다.
 - 성공과 예상 가능한 실패는 `/settings/integrations`에서 처리된다.

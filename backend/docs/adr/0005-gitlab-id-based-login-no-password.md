@@ -9,7 +9,7 @@
 기존 `users`는 이메일·BCrypt 비밀번호로 자체 회원가입/로그인을 했다(`/api/auth/signup`,
 `/api/auth/login`). 그런데 실제 사용자는 SSAFY 내부 GitLab(`lab.ssafy.com`) 계정을
 이미 갖고 있고, 서비스는 GitLab API 호출 권한이 필요해 어차피 GitLab OAuth 연동을
-구현해야 했다. 두 개의 별도 자격 증명(SSAGY 비밀번호 + GitLab OAuth)을 사용자에게
+구현해야 했다. 두 개의 별도 자격 증명(WASSUB 비밀번호 + GitLab OAuth)을 사용자에게
 요구할 이유가 없었고, 이메일은 사용자가 자유롭게 입력하는 값이라 GitLab 계정과의
 연결점으로 신뢰할 수 없었다(오타, 이메일 변경, 대소문자 등으로 매칭이 깨진다).
 
@@ -17,13 +17,13 @@
 
 1. **로그인 자격 증명 전환**: 이메일·비밀번호 로그인/회원가입 API(`/api/auth/login`,
    `/api/auth/signup`)를 제거한다. 로그인은 GitLab OAuth를 통해서만 이루어진다.
-2. **join 키는 숫자 ID**: GitLab이 발급하는 숫자 사용자 `id`를 SSAGY 내부 사용자와
+2. **join 키는 숫자 ID**: GitLab이 발급하는 숫자 사용자 `id`를 WASSUB 내부 사용자와
    연결하는 유일한 키로 쓴다. `email`은 절대 join 키로 쓰지 않는다 — GitLab 쪽 이메일이
-   바뀌거나 SSAGY `users.email`과 달라도 연결이 끊기지 않아야 한다.
+   바뀌거나 WASSUB `users.email`과 달라도 연결이 끊기지 않아야 한다.
 3. **프로필은 스냅샷**: GitLab의 `username`/`name`/`email`/`avatar_url`은
    `user_tool_accounts`에 매 로그인마다 갱신되는 **스냅샷**으로만 저장한다. 이 값들은
    표시·연락용이며 어떤 조회의 키로도 쓰지 않는다.
-4. **`users`와 `user_tool_accounts` 분리**: `users.id`가 SSAGY 내부 사용자 식별자이자
+4. **`users`와 `user_tool_accounts` 분리**: `users.id`가 WASSUB 내부 사용자 식별자이자
    JWT `sub`로 남는다. 외부 도구별 식별자와 프로필은 별도 `user_tool_accounts`
    테이블에 둬서, 이후 다른 도구가 로그인 수단으로 추가돼도 `users` 자체를 건드리지
    않는다.
@@ -36,10 +36,10 @@
 
 ## 검토한 대안들
 
-### 이메일을 join 키로 사용 (GitLab 이메일 == SSAGY 이메일이면 같은 사용자로 간주)
+### 이메일을 join 키로 사용 (GitLab 이메일 == WASSUB 이메일이면 같은 사용자로 간주)
 
 - 장점: 새 테이블(`user_tool_accounts`) 없이 기존 `users.email`만으로 연결 가능.
-- 단점: 이메일은 GitLab·SSAGY 양쪽에서 각각 바뀔 수 있는 값이라 연결이 조용히
+- 단점: 이메일은 GitLab·WASSUB 양쪽에서 각각 바뀔 수 있는 값이라 연결이 조용히
   끊기거나, 두 사람이 같은 이메일을 잘못 입력해 계정이 병합되는 위험이 있다.
 - 기각 사유: "같은 사람"을 판단하는 키가 두 시스템이 독립적으로 바꿀 수 있는 값이면
   안 된다. GitLab이 발급하고 절대 바뀌지 않는 숫자 `id`가 유일하게 안전한 키다.
