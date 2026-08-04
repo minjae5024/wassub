@@ -291,3 +291,42 @@ export function postWithoutBody<TResponse>(
     options,
   );
 }
+
+export function patchJson<TRequest, TResponse>(
+  path: string,
+  body: TRequest,
+  parseData: (value: unknown) => TResponse,
+  options: ApiRequestOptions = {},
+) {
+  return requestJson(
+    path,
+    {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        ...options.headers,
+      },
+      body: JSON.stringify(body),
+      signal: options.signal,
+    },
+    parseData,
+    options,
+  );
+}
+
+export function deleteJson<TResponse>(
+  path: string,
+  parseData: (value: unknown) => TResponse,
+  options: ApiRequestOptions = {},
+) {
+  return requestJson(
+    path,
+    {
+      method: "DELETE",
+      headers: options.headers,
+      signal: options.signal,
+    },
+    parseData,
+    options,
+  );
+}
