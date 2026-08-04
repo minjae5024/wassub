@@ -122,6 +122,32 @@ public final class RestClientNotionApiClient implements NotionApiClient {
         }
     }
 
+    /** Notion Markdown endpoint가 렌더링한 문자열을 변환하지 않고 반환한다. */
+    @Override
+    public String retrievePageMarkdown(String accessToken, String pageId) {
+        requireNonBlank(accessToken, "accessToken");
+        requireNonBlank(pageId, "pageId");
+        try {
+            PageMarkdownResponse response = restClient.get()
+                    .uri(pageMarkdownUri(pageId))
+                    .headers(headers -> applyHeaders(headers, accessToken))
+                    .retrieve()
+                    .onStatus(status -> status.value() >= 300, (request, providerResponse) -> {
+                        throw failureFor(providerResponse.getStatusCode().value(), providerResponse.getHeaders());
+                    })
+                    .body(PageMarkdownResponse.class);
+            return Objects.requireNonNull(
+                    Objects.requireNonNull(response, "response").markdown(),
+                    "response.markdown");
+        } catch (NotionApiException exception) {
+            throw exception;
+        } catch (ResourceAccessException exception) {
+            throw new NotionApiException(NotionApiFailure.NETWORK_ERROR, exception);
+        } catch (RestClientException | IllegalArgumentException | NullPointerException exception) {
+            throw new NotionApiException(NotionApiFailure.INVALID_RESPONSE, exception);
+        }
+    }
+
     /** 선택한 부모 Page 아래에 용도별 고정 title과 initial Data Source 속성을 생성한다. */
     @Override
     public NotionDatabaseResource createDatabase(String accessToken, String parentPageId, NotionDatabasePurpose purpose) {
@@ -240,6 +266,14 @@ public final class RestClientNotionApiClient implements NotionApiClient {
     /** provider page ID를 단일 segment로 인코딩해 예약 문자가 URL 구조를 바꾸지 못하게 한다. */
     private URI pageUri(String pageId) {
         return UriComponentsBuilder.fromUri(apiProperties.baseUri()).pathSegment("v1", "pages", pageId).build().toUri();
+    }
+
+    /** Provider page ID를 단일 segment로 인코딩해 Markdown 조회 경로를 조립한다. */
+    private URI pageMarkdownUri(String pageId) {
+        return UriComponentsBuilder.fromUri(apiProperties.baseUri())
+                .pathSegment("v1", "pages", pageId, "markdown")
+                .build()
+                .toUri();
     }
 
     /** base URI의 path와 무관하게 users/me 경로를 segment 단위로 조합한다. */
@@ -461,6 +495,10 @@ public final class RestClientNotionApiClient implements NotionApiClient {
     /** Notion Page 응답 중 팀 문서 선택 화면에 표시할 원본 필드만 보존한다. */
     private record PageResponse(String id, String url, @JsonProperty("last_edited_time") String lastEditedTime,
                                 IconResponse icon, Map<String, PagePropertyResponse> properties) {
+    }
+
+    /** Markdown 조회 응답에서 공개 계층에 필요한 원문 하나만 역직렬화한다. */
+    private record PageMarkdownResponse(String markdown) {
     }
 
     /** title property를 type으로 구분해 이름이 변경돼도 제목을 찾을 수 있게 한다. */

@@ -55,6 +55,13 @@ public final class NotionApiService {
         return executeWithRecovery(serviceWorkspaceId, accessToken -> apiClient.retrievePage(accessToken, pageId));
     }
 
+    /** 페이지 Markdown 조회에도 공통 401·429 제한 복구 정책을 적용한다. */
+    public String retrievePageMarkdown(Long serviceWorkspaceId, String pageId) {
+        return executeWithRecovery(
+                serviceWorkspaceId,
+                accessToken -> apiClient.retrievePageMarkdown(accessToken, pageId));
+    }
+
     /** 새 Database를 만들며 401 갱신과 429 대기를 각각 한 번만 허용한다. */
     public NotionDatabaseResource createDatabase(
             Long serviceWorkspaceId,

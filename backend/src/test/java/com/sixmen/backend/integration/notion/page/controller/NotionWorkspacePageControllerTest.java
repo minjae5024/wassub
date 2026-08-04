@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sixmen.backend.global.security.JwtTokenProvider;
 import com.sixmen.backend.integration.notion.page.dto.NotionPagePreferenceRequest;
+import com.sixmen.backend.integration.notion.page.dto.NotionPageMarkdownResponse;
 import com.sixmen.backend.integration.notion.page.domain.NotionPageCategory;
 import com.sixmen.backend.integration.notion.page.dto.NotionPageResponse;
 import com.sixmen.backend.integration.notion.page.dto.NotionPageSearchResponse;
@@ -112,6 +113,34 @@ class NotionWorkspacePageControllerTest {
                         .header(HttpHeaders.AUTHORIZATION, bearer())
                         .queryParam("pageSize", pageSize))
                 .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(workspacePageService);
+    }
+
+    /** 공개 응답은 Notion Markdown 원문만 data에 담고 Provider 메타데이터를 노출하지 않는다. */
+    @Test
+    void retrieveMarkdown_returnsOnlyRawMarkdownInData() throws Exception {
+        String markdown = "\n# Agenda\n\n<unknown url=\"https://notion.so/x\"/>  \n";
+        when(workspacePageService.retrieveMarkdown(userId, 7L, "page-id"))
+                .thenReturn(new NotionPageMarkdownResponse(markdown));
+
+        mockMvc.perform(get("/api/workspaces/7/integrations/notion/pages/page-id/markdown")
+                        .header(HttpHeaders.AUTHORIZATION, bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.markdown").value(markdown))
+                .andExpect(jsonPath("$.data.truncated").doesNotExist())
+                .andExpect(jsonPath("$.data.unknownBlockIds").doesNotExist())
+                .andExpect(jsonPath("$.data.requestId").doesNotExist());
+
+        verify(workspacePageService).retrieveMarkdown(userId, 7L, "page-id");
+    }
+
+    /** JWT가 없으면 보안 필터에서 차단되어 Markdown Service를 호출하지 않는다. */
+    @Test
+    void retrieveMarkdown_withoutJwtReturnsUnauthorized() throws Exception {
+        mockMvc.perform(get("/api/workspaces/7/integrations/notion/pages/page-id/markdown"))
+                .andExpect(status().isUnauthorized());
 
         verifyNoInteractions(workspacePageService);
     }
