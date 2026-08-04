@@ -5,9 +5,10 @@ import type { DashboardWidgetContentProps } from "@/features/dashboard/component
 import { JiraBoardSelectionDialog } from "@/features/jira/components/JiraBoardSelectionDialog";
 import { JiraKanbanBoard } from "@/features/jira/components/JiraKanbanBoard";
 import { JiraConnectButton } from "@/features/jira/components/JiraConnectButton";
+import { useJiraDashboardContext } from "@/features/jira/components/JiraDashboardProvider";
 import { JiraSprintSummary } from "@/features/jira/components/JiraSprintSummary";
 import { JiraUpcomingDueIssues } from "@/features/jira/components/JiraUpcomingDueIssues";
-import { useJiraDashboard } from "@/features/jira/hooks/use-jira-dashboard";
+import type { JiraDashboardController } from "@/features/jira/hooks/use-jira-dashboard";
 import { CATEGORY_BY_STATUS } from "@/features/jira/model/jira-dashboard-mapper";
 
 export function JiraDashboardWidgetContent({
@@ -21,7 +22,7 @@ export function JiraDashboardWidgetContent({
     openBoardSelection,
     closeBoardSelection,
     selectBoard,
-  } = useJiraDashboard();
+  } = useJiraDashboardContext();
   const [transitionMessage, setTransitionMessage] = useState<string | null>(
     null,
   );
@@ -156,7 +157,7 @@ function JiraDashboardFrame({
   onSelectBoard,
 }: {
   children: React.ReactNode;
-  boardDialog: ReturnType<typeof useJiraDashboard>["boardDialog"];
+  boardDialog: JiraDashboardController["boardDialog"];
   onCloseBoardDialog: () => void;
   onSelectBoard: (boardId: number) => void;
 }) {

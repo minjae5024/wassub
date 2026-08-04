@@ -1,4 +1,5 @@
 import { DashboardEmptyState } from "@/features/dashboard/components/DashboardEmptyState";
+import { DashboardProviders } from "@/features/dashboard/components/DashboardProviders";
 import { DashboardWidgets } from "@/features/dashboard/components/DashboardWidgets";
 
 type DashboardPageProps = {
@@ -17,7 +18,13 @@ export default async function DashboardPage({
 
   return (
     <main className="flex h-full min-h-0 flex-col">
-      {connectedCount === 0 ? <DashboardEmptyState /> : <DashboardWidgets />}
+      {connectedCount === 0 ? (
+        <DashboardEmptyState />
+      ) : (
+        <DashboardProviders>
+          <DashboardWidgets />
+        </DashboardProviders>
+      )}
     </main>
   );
 }

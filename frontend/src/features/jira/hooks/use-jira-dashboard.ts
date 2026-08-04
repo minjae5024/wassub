@@ -21,9 +21,13 @@ import {
   mapMyWorkIssue,
   type JiraDashboardViewModel,
 } from "@/features/jira/model/jira-dashboard-mapper";
+import { isJiraBoardUpdatedEvent } from "@/features/jira/model/jira-sse-event";
+import { useActiveWorkspace } from "@/features/workspace/components/ActiveWorkspaceProvider";
+import { useWorkspaceEvent } from "@/features/workspace/components/WorkspaceSseProvider";
 import { ApiRequestError } from "@/lib/api/http-client";
 
 const POLLING_INTERVAL_MS = 30_000;
+const SSE_REFRESH_DEBOUNCE_MS = 250;
 
 export type JiraDashboardState =
   | { status: "loading" }
@@ -110,22 +114,30 @@ function isBoardAccessError(error: unknown) {
 }
 
 async function loadBoard(boardId: number, signal?: AbortSignal) {
-  const myWork = await jiraDashboardRepository.getMyWork(boardId, signal);
-  try {
-    const dueIssues = await jiraDashboardRepository.getDueIssues(boardId, signal);
+  const [myWork, dueIssuesResult] = await Promise.all([
+    jiraDashboardRepository.getMyWork(boardId, signal),
+    jiraDashboardRepository
+      .getDueIssues(boardId, signal)
+      .then((data) => ({ ok: true, data }) as const)
+      .catch((error: unknown) => ({ ok: false, error }) as const),
+  ]);
+
+  if (dueIssuesResult.ok) {
+    const dueIssues = dueIssuesResult.data;
     return mapJiraDashboard(boardId, myWork, dueIssues);
-  } catch (error) {
-    if (isBoardAccessError(error)) throw error;
-    return mapJiraDashboard(
-      boardId,
-      myWork,
-      [],
-      getDueIssuesErrorMessage(error),
-    );
   }
+
+  if (isBoardAccessError(dueIssuesResult.error)) throw dueIssuesResult.error;
+  return mapJiraDashboard(
+    boardId,
+    myWork,
+    [],
+    getDueIssuesErrorMessage(dueIssuesResult.error),
+  );
 }
 
 export function useJiraDashboard() {
+  const activeWorkspace = useActiveWorkspace();
   const [state, setState] = useState<JiraDashboardState>({
     status: "loading",
   });
@@ -138,7 +150,13 @@ export function useJiraDashboard() {
   stateRef.current = state;
   const requestInFlight = useRef(false);
   const transitionInFlight = useRef(false);
+  const pendingRefresh = useRef(false);
   const boardIdRef = useRef<number | null>(null);
+  const refreshRef = useRef<(signal?: AbortSignal) => Promise<void>>(
+    async () => undefined,
+  );
+  const lifecycleControllerRef = useRef<AbortController | null>(null);
+  const sseDebounceTimerRef = useRef<number | null>(null);
 
   const selectBoard = useCallback(
     async (boardId: number, signal?: AbortSignal) => {
@@ -267,36 +285,66 @@ export function useJiraDashboard() {
     [refreshBoardList],
   );
 
+  const flushPendingRefresh = useCallback(() => {
+    if (!pendingRefresh.current) return;
+    pendingRefresh.current = false;
+    queueMicrotask(() => void refreshRef.current());
+  }, []);
+
   const refresh = useCallback(
     async (signal?: AbortSignal) => {
       const boardId = boardIdRef.current;
-      if (
-        boardId === null ||
-        requestInFlight.current ||
-        transitionInFlight.current
-      ) {
+      if (boardId === null) return;
+      if (requestInFlight.current || transitionInFlight.current) {
+        pendingRefresh.current = true;
         return;
       }
+
+      const requestSignal = signal ?? lifecycleControllerRef.current?.signal;
+      if (requestSignal?.aborted) return;
+
       requestInFlight.current = true;
       try {
-        const data = await loadBoard(boardId, signal);
+        const data = await loadBoard(boardId, requestSignal);
         setState({ status: "ready", data });
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return;
         if (isBoardAccessError(error)) {
-          await recoverBoardSelection(signal);
+          await recoverBoardSelection(requestSignal);
           return;
         }
         setState({ status: "error", message: getLoadErrorMessage(error) });
       } finally {
         requestInFlight.current = false;
+        flushPendingRefresh();
       }
     },
-    [recoverBoardSelection],
+    [flushPendingRefresh, recoverBoardSelection],
   );
+  refreshRef.current = refresh;
+
+  useWorkspaceEvent("jira.board.updated", (event) => {
+    if (
+      activeWorkspace.status !== "ready" ||
+      !isJiraBoardUpdatedEvent(event) ||
+      event.workspaceId !== activeWorkspace.workspace.workspaceId ||
+      event.data.boardId !== boardIdRef.current
+    ) {
+      return;
+    }
+
+    if (sseDebounceTimerRef.current !== null) {
+      window.clearTimeout(sseDebounceTimerRef.current);
+    }
+    sseDebounceTimerRef.current = window.setTimeout(() => {
+      sseDebounceTimerRef.current = null;
+      void refreshRef.current();
+    }, SSE_REFRESH_DEBOUNCE_MS);
+  });
 
   useEffect(() => {
     const controller = new AbortController();
+    lifecycleControllerRef.current = controller;
 
     async function initialize() {
       requestInFlight.current = true;
@@ -331,6 +379,7 @@ export function useJiraDashboard() {
         setState({ status: "error", message: getLoadErrorMessage(error) });
       } finally {
         requestInFlight.current = false;
+        flushPendingRefresh();
       }
     }
 
@@ -346,11 +395,18 @@ export function useJiraDashboard() {
       void selectBoard(boardId);
     }
 
+    function handleVisibilityChange() {
+      if (document.visibilityState === "visible") {
+        void refresh(controller.signal);
+      }
+    }
+
     void initialize();
     window.addEventListener(
       JIRA_BOARD_SELECTION_CHANGED_EVENT,
       handleBoardSelectionChanged,
     );
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     const intervalId = window.setInterval(
       () => void refresh(controller.signal),
       POLLING_INTERVAL_MS,
@@ -361,9 +417,19 @@ export function useJiraDashboard() {
         JIRA_BOARD_SELECTION_CHANGED_EVENT,
         handleBoardSelectionChanged,
       );
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.clearInterval(intervalId);
+      if (lifecycleControllerRef.current === controller) {
+        lifecycleControllerRef.current = null;
+      }
     };
-  }, [recoverBoardSelection, refresh, refreshBoardList, selectBoard]);
+  }, [
+    flushPendingRefresh,
+    recoverBoardSelection,
+    refresh,
+    refreshBoardList,
+    selectBoard,
+  ]);
 
   const transitionIssue = useCallback(
     async (
@@ -420,8 +486,10 @@ export function useJiraDashboard() {
               }
             : current,
         );
-        transitionInFlight.current = false;
-        const data = await loadBoard(boardId);
+        const data = await loadBoard(
+          boardId,
+          lifecycleControllerRef.current?.signal,
+        );
         setState({ status: "ready", data });
         return { ok: true };
       } catch (error) {
@@ -434,9 +502,10 @@ export function useJiraDashboard() {
       } finally {
         transitionInFlight.current = false;
         setTransitioningIssueKey(null);
+        flushPendingRefresh();
       }
     },
-    [recoverBoardSelection, state],
+    [flushPendingRefresh, recoverBoardSelection, state],
   );
 
   function closeBoardSelection() {
@@ -457,3 +526,5 @@ export function useJiraDashboard() {
     selectBoard: (boardId: number) => void selectBoard(boardId),
   };
 }
+
+export type JiraDashboardController = ReturnType<typeof useJiraDashboard>;
