@@ -24,7 +24,7 @@ Notion 연결과 모든 파생 리소스의 서비스 소유 단위는 SSAGY `Wo
 | `GET` | `/api/workspaces/{workspaceId}/integrations/notion/connection` | MEMBER | 없음 |
 | `GET` | `/api/workspaces/{workspaceId}/integrations/notion/connection/diagnosis` | MEMBER | 현재 Bot 조회 |
 | `DELETE` | `/api/workspaces/{workspaceId}/integrations/notion/connection` | OWNER | token revoke |
-| `GET` | `/api/workspaces/{workspaceId}/integrations/notion/pages` | MEMBER | 페이지 검색 |
+| `GET` | `/api/workspaces/{workspaceId}/integrations/notion/pages` | MEMBER | 요청값 없이 일반 페이지 최대 20개 조회 |
 | `GET` | `/api/workspaces/{workspaceId}/integrations/notion/pages/registered` | MEMBER | 없음 |
 | `PUT` | `/api/workspaces/{workspaceId}/integrations/notion/pages/{pageId}/preference` | OWNER | 페이지 검증 |
 | `GET` | `/api/workspaces/{workspaceId}/integrations/notion/databases` | MEMBER | 없음 |
@@ -85,7 +85,10 @@ provider 장애·network 오류나 access token 복호화 실패 시 파생 리�
 
 ## 페이지 분류
 
-페이지 검색은 Notion Search API 결과에 Workspace가 저장한 `favorite`·`important` 상태를 합친다.
+페이지 검색은 요청 파라미터 없이 OAuth 연결에 공유된 일반 페이지를 최근 수정 순으로 최대 20개
+반환한다. Notion Search cursor는 서버가 내부에서 순회하며 Database/Data Source와 그 안의 행
+페이지는 제외한다. 조회 가능한 일반 페이지가 20개를 넘으면 응답의 `truncated`가 `true`다.
+각 페이지에는 Workspace가 저장한 `favorite`·`important` 상태를 합친다.
 OWNER가 분류를 변경할 때 provider에서 canonical 페이지 snapshot을 다시 확인해 저장하며 두 값이
 모두 `false`면 행을 삭제한다. 등록 목록은 저장 snapshot을 반환하므로 페이지별 provider 재조회가
 없다.

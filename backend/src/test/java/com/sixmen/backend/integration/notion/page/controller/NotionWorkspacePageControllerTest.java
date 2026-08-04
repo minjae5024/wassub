@@ -3,8 +3,8 @@ package com.sixmen.backend.integration.notion.page.controller;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -59,25 +59,23 @@ class NotionWorkspacePageControllerTest {
     }
 
     @Test
-    void usesUnversionedPageRoutesAndPassesPrincipalPathVariablesAndQueryToService() throws Exception {
+    void searchNeedsNoRequestParametersAndReturnsTruncationState() throws Exception {
         NotionPageResponse page = new NotionPageResponse(
                 "page-1", "Roadmap", "https://www.notion.so/page-1", "🗺️",
                 "2026-07-28T00:00:00.000Z", true, false);
-        when(workspacePageService.search(userId, 7L, "roadmap", "cursor-0", 20))
-                .thenReturn(new NotionPageSearchResponse(List.of(page), "cursor-1"));
+        when(workspacePageService.search(userId, 7L))
+                .thenReturn(new NotionPageSearchResponse(List.of(page), true));
         when(workspacePageService.updatePreference(eq(userId), eq(7L), eq("page-1"),
                 eq(new NotionPagePreferenceRequest(true, false))))
                 .thenReturn(page);
 
         mockMvc.perform(get("/api/workspaces/7/integrations/notion/pages")
-                        .header(HttpHeaders.AUTHORIZATION, bearer())
-                        .queryParam("query", "roadmap")
-                        .queryParam("cursor", "cursor-0")
-                        .queryParam("pageSize", "20"))
+                        .header(HttpHeaders.AUTHORIZATION, bearer()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.pages[0].pageId").value("page-1"))
                 .andExpect(jsonPath("$.data.pages[0].id").doesNotExist())
-                .andExpect(jsonPath("$.data.nextCursor").value("cursor-1"));
+                .andExpect(jsonPath("$.data.truncated").value(true))
+                .andExpect(jsonPath("$.data.nextCursor").doesNotExist());
 
         mockMvc.perform(put("/api/workspaces/7/integrations/notion/pages/page-1/preference")
                         .header(HttpHeaders.AUTHORIZATION, bearer())
@@ -86,7 +84,7 @@ class NotionWorkspacePageControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.favorite").value(true));
 
-        verify(workspacePageService).search(userId, 7L, "roadmap", "cursor-0", 20);
+        verify(workspacePageService).search(userId, 7L);
         verify(workspacePageService).updatePreference(userId, 7L, "page-1",
                 new NotionPagePreferenceRequest(true, false));
     }
@@ -104,17 +102,6 @@ class NotionWorkspacePageControllerTest {
 
         verify(workspacePageService).listRegistered(eq(userId), eq(7L),
                 argThat(actual -> category.equals(actual.name())));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"0", "101"})
-    void search_rejectsPageSizeOutsideProviderRange(String pageSize) throws Exception {
-        mockMvc.perform(get("/api/workspaces/7/integrations/notion/pages")
-                        .header(HttpHeaders.AUTHORIZATION, bearer())
-                        .queryParam("pageSize", pageSize))
-                .andExpect(status().isBadRequest());
-
-        verifyNoInteractions(workspacePageService);
     }
 
     /** 공개 응답은 Notion Markdown 원문만 data에 담고 Provider 메타데이터를 노출하지 않는다. */
