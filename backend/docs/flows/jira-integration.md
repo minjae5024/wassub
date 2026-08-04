@@ -131,6 +131,12 @@ sequenceDiagram
 컨트롤러는 검증 뒤 즉시 200을 반환한다. 이벤트 로그 적재나 캐시 무효화가 실패해도 TTL 만료와
 폴링으로 복구한다.
 
+**무효화 범위**: 영향받는 보드의 팀 위젯(sprint·activity·due)과 이슈 상세, 그리고 **워크스페이스 멤버
+전원의 my-work(칸반) 개인화 캐시**를 비운다. 모두 `evictIncludingStale`로 **stale 백업까지 함께**
+지운다 — 웹훅은 "이미 바뀐 걸 아는" 신호라, 뒤이은 SSE 재조회가 stale을 거쳐 두 번 왕복하지 않고
+곧바로 fresh를 받게 하기 위해서다. 동시 재조회는 팀 위젯 기준 single-flight로 Jira 호출 1회에 합쳐진다.
+직후 발행되는 `jira.board.updated` SSE는 [sse-notification.md](sse-notification.md) 참조.
+
 ## 예외
 
 | 상황 | 처리 |

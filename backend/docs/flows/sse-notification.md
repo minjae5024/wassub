@@ -213,7 +213,9 @@ sequenceDiagram
 - 메인 대시보드의 board 단위 위젯(my-work·기한)이 낡았다는 신호. 프론트는 해당 보드 데이터를 재조회한다.
 - **발행 경로 두 가지**:
   - **웹훅 기반** — `JiraWebhookReceiver`가 캐시를 evict한 보드마다 발행. `action`은 Jira `webhookEvent`
-    (예: `jira:issue_updated`).
+    (예: `jira:issue_updated`). 이때 팀 위젯과 **멤버 전원의 my-work**를 `evictIncludingStale`(stale까지
+    삭제)로 비우므로, 이 이벤트를 받은 프론트의 재조회는 stale을 거치지 않고 **1회 왕복으로 fresh**를
+    받는다(칸반이 45초 TTL을 기다리지 않고 갱신).
   - **revalidate 기반** — SWR 백그라운드 재적재(`SingleFlightCache.loadStaleWhileRevalidate`)가 값 변경을
     감지하면 발행하며 `action`은 `"revalidated"`. Jira 동적 웹훅이 off·만료 등으로 누락돼도 TTL 만료마다
     화면이 최신으로 수렴하게 하는 자가 치유 경로다.

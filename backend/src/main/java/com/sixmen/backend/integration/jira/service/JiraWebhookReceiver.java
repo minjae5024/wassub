@@ -26,9 +26,10 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>이벤트 페이로드로 DB를 고치지 않고 <b>캐시를 비우는 신호</b>로만 쓴다. 데이터는 다음 요청 때
  * REST로 다시 가져온다. 이벤트가 유실돼도 폴백 폴링으로 자동 복구된다.
  *
- * <p><b>무효화 대상</b>은 팀 공유 캐시다 — 팀 위젯(sprint·activity·due)은 workspace 키로, 이슈 상세는
- * workspace+issueKey로 비운다. <b>my-work는 개인화(멤버별 accountId)</b>라 웹훅으로 어느 멤버 것을
- * 비울지 특정할 수 없어 여기서 건드리지 않는다 — 짧은 TTL(45초)과 전이 시 evict로 처리한다.
+ * <p><b>무효화 대상</b>: 팀 위젯(sprint·activity·due)은 workspace 키로, 이슈 상세는 workspace+issueKey로,
+ * <b>my-work는 워크스페이스 멤버 전원의 개인화 키</b>({@code jira:w:{userId}:{boardId}:my-work})를 각각
+ * 비운다. 모두 <b>stale 백업까지 함께 지운다</b>({@code evictIncludingStale}) — 웹훅은 "이미 바뀐 걸
+ * 아는" 신호라, 다음 SSE 재조회가 stale을 거쳐 두 번 왕복하지 않고 곧바로 fresh를 받게 한다.
  */
 @Slf4j
 @Service
@@ -105,14 +106,22 @@ public class JiraWebhookReceiver {
                 cache.evict(JiraIssueDetailService.cacheKey(workspaceId, eventIssueKey));
             }
 
+            // my-work는 개인화 키라 멤버 userId를 알아야 비운다. 대량 편집이 아니면 멤버 수는 작다.
+            List<Long> memberIds = memberRepository.findAllByWorkspaceId(workspaceId).stream()
+                    .map(member -> member.getUserId())
+                    .toList();
+
             for (TrackedBoard board : trackedBoards(workspaceId)) {
                 if (!affects(board, eventProjectKey)) {
                     continue;
                 }
                 for (String widget : WIDGETS) {
-                    cache.evict("jira:w:" + workspaceId + ":" + board.boardId() + ":" + widget);
+                    cache.evictIncludingStale("jira:w:" + workspaceId + ":" + board.boardId() + ":" + widget);
                 }
-                // my-work는 개인화라 여기서 비우지 않는다(TTL·전이 evict로 처리).
+                // my-work(칸반)를 멤버별로 비운다 → SSE 재조회 때 45초 TTL을 기다리지 않고 최신을 받는다.
+                for (Long memberId : memberIds) {
+                    cache.evictIncludingStale(JiraMyWorkService.cacheKey(memberId, board.boardId()));
+                }
                 affectedBoards.add(board.boardId());
             }
             if (affectedBoards.isEmpty()) {

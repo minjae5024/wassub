@@ -66,6 +66,7 @@ class JiraWebhookReceiverTest {
         WorkspaceMember principal = mock(WorkspaceMember.class);
         when(principal.getUserId()).thenReturn(PRINCIPAL_USER);
         when(memberRepository.findFirstByWorkspaceId(WORKSPACE_ID)).thenReturn(Optional.of(principal));
+        when(memberRepository.findAllByWorkspaceId(WORKSPACE_ID)).thenReturn(List.of(principal));
 
         apiClient = mock(JiraApiClient.class);
         when(apiClient.boards(anyLong())).thenReturn(boardsResponse());
@@ -202,13 +203,15 @@ class JiraWebhookReceiverTest {
     }
 
     @Test
-    @DisplayName("★ my-work는 개인화라 웹훅이 비우지 않는다 (TTL·전이 evict로 처리)")
-    void doesNotEvictMyWork() {
+    @DisplayName("★ my-work(칸반)는 워크스페이스 멤버별로 비운다 (SSE 재조회가 최신을 받도록)")
+    void evictsMyWorkForMembers() {
         primeWidgetCaches();
 
         receiver.handle(TOKEN, payload("TEAM"));
 
-        assertThat(myWorkCached(TEAM_BOARD)).isTrue();
+        // 멤버(PRINCIPAL_USER)의 my-work 캐시가 stale 백업까지 비워진다.
+        assertThat(myWorkCached(TEAM_BOARD)).isFalse();
+        assertThat(store.containsKey(JiraMyWorkService.cacheKey(PRINCIPAL_USER, TEAM_BOARD) + ":stale")).isFalse();
     }
 
     @Test
