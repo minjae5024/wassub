@@ -41,32 +41,40 @@ pipeline {
         stage('Check Changes') {
             steps {
                 script {
-                    // MR 빌드인 경우에만 타겟 브랜치와 비교하고, 일반 Push 빌드는 최근 커밋의 변경사항만 감지하도록 개선
-                    def isMergeRequest = env.gitlabMergeRequestIid ? true : false
+                    boolean isManualBuild = currentBuild.buildCauses.toString().contains('UserIdCause') ||
+                                            currentBuild.buildCauses.toString().contains('UserCause') ||
+                                            currentBuild.buildCauses.toString().contains('Manual')
 
-                    if (isMergeRequest && env.gitlabTargetBranch) {
-                        sh "git fetch origin ${env.gitlabTargetBranch} --prune || true"
-                    }
-
-                    def diffCmd = (isMergeRequest && env.gitlabTargetBranch) ?
-                        "git diff --name-only origin/${env.gitlabTargetBranch}...HEAD" :
-                        "git diff-tree --no-commit-id --name-only -r -m HEAD"
-
-                    def changedFiles = sh(
-                        script: diffCmd,
-                        returnStdout: true
-                    ).trim()
-
-                    echo "📝 이번 Push로 변경된 파일 목록:\n${changedFiles}"
-
-                    boolean feChanged = changedFiles.contains('frontend/')
-                    boolean infraChanged = changedFiles.contains('infra/')
-
-                    if (!feChanged && !infraChanged) {
-                        echo "⏩ [SKIP] frontend/ 또는 infra/ 변경 사항이 없습니다. 배포를 건너뜁니다."
-                        env.SKIP_PIPELINE = 'true'
-                    } else {
+                    if (isManualBuild) {
+                        echo "🛠️ 수동 기동(Manual Build)이 감지되었습니다. 변경 사항 체크를 생략하고 배포를 진행합니다."
                         env.SKIP_PIPELINE = 'false'
+                    } else {
+                        def isMergeRequest = env.gitlabMergeRequestIid ? true : false
+
+                        if (isMergeRequest && env.gitlabTargetBranch) {
+                            sh "git fetch origin ${env.gitlabTargetBranch} --prune || true"
+                        }
+
+                        def diffCmd = (isMergeRequest && env.gitlabTargetBranch) ?
+                            "git diff --name-only origin/${env.gitlabTargetBranch}...HEAD" :
+                            "git diff-tree --no-commit-id --name-only -r -m HEAD"
+
+                        def changedFiles = sh(
+                            script: diffCmd,
+                            returnStdout: true
+                        ).trim()
+
+                        echo "📝 이번 Push로 변경된 파일 목록:\n${changedFiles}"
+
+                        boolean feChanged = changedFiles.contains('frontend/')
+                        boolean infraChanged = changedFiles.contains('infra/')
+
+                        if (!feChanged && !infraChanged) {
+                            echo "⏩ [SKIP] frontend/ 또는 infra/ 변경 사항이 없습니다. 배포를 건너뜁니다."
+                            env.SKIP_PIPELINE = 'true'
+                        } else {
+                            env.SKIP_PIPELINE = 'false'
+                        }
                     }
                 }
             }

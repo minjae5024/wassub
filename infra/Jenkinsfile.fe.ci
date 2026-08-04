@@ -19,34 +19,43 @@ pipeline {
         stage('Check Changes') {
             steps {
                 script {
-                    if (env.gitlabTargetBranch) {
-                        sh "git fetch origin ${env.gitlabTargetBranch} --prune || true"
-                        echo "🔍 GitLab MR 감지 (Target: ${env.gitlabTargetBranch})"
-                        echo "📝 이번 MR에 포함된 커밋 목록:"
-                        sh "git log --oneline origin/${env.gitlabTargetBranch}..HEAD"
-                    } else if (!env.gitlabMergeRequestIid) {
-                        echo "ℹ️ [RUNNING] 일반 Push 또는 수동 빌드입니다."
-                    }
+                    boolean isManualBuild = currentBuild.buildCauses.toString().contains('UserIdCause') ||
+                                            currentBuild.buildCauses.toString().contains('UserCause') ||
+                                            currentBuild.buildCauses.toString().contains('Manual')
 
-                    def diffCmd = env.gitlabTargetBranch ?
-                        "git diff --name-only origin/${env.gitlabTargetBranch}...HEAD" :
-                        "git diff-tree --no-commit-id --name-only -r -m HEAD"
-
-                    def changedFiles = sh(
-                        script: diffCmd,
-                        returnStdout: true
-                    ).trim()
-
-                    echo "📝 이번 Push로 변경된 파일 목록:\n${changedFiles}"
-
-                    boolean feChanged = changedFiles.contains('frontend/')
-                    boolean infraChanged = changedFiles.contains('infra/')
-
-                    if (!feChanged && !infraChanged) {
-                        echo "⏩ [SKIP] frontend/ 또는 infra/ 변경 사항이 없습니다. 파이프라인을 종료합니다."
-                        env.SKIP_PIPELINE = 'true'
-                    } else {
+                    if (isManualBuild) {
+                        echo "🛠️ 수동 기동(Manual Build)이 감지되었습니다. 변경 사항 체크를 생략하고 테스트 및 빌드를 수행합니다."
                         env.SKIP_PIPELINE = 'false'
+                    } else {
+                        if (env.gitlabTargetBranch) {
+                            sh "git fetch origin ${env.gitlabTargetBranch} --prune || true"
+                            echo "🔍 GitLab MR 감지 (Target: ${env.gitlabTargetBranch})"
+                            echo "📝 이번 MR에 포함된 커밋 목록:"
+                            sh "git log --oneline origin/${env.gitlabTargetBranch}..HEAD"
+                        } else if (!env.gitlabMergeRequestIid) {
+                            echo "ℹ️ [RUNNING] 일반 Push 또는 수동 빌드입니다."
+                        }
+
+                        def diffCmd = env.gitlabTargetBranch ?
+                            "git diff --name-only origin/${env.gitlabTargetBranch}...HEAD" :
+                            "git diff-tree --no-commit-id --name-only -r -m HEAD"
+
+                        def changedFiles = sh(
+                            script: diffCmd,
+                            returnStdout: true
+                        ).trim()
+
+                        echo "📝 이번 Push로 변경된 파일 목록:\n${changedFiles}"
+
+                        boolean feChanged = changedFiles.contains('frontend/')
+                        boolean infraChanged = changedFiles.contains('infra/')
+
+                        if (!feChanged && !infraChanged) {
+                            echo "⏩ [SKIP] frontend/ 또는 infra/ 변경 사항이 없습니다. 파이프라인을 종료합니다."
+                            env.SKIP_PIPELINE = 'true'
+                        } else {
+                            env.SKIP_PIPELINE = 'false'
+                        }
                     }
                 }
             }
