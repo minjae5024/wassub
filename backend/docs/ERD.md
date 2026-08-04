@@ -21,6 +21,7 @@ erDiagram
     WORKSPACES ||--o{ NOTION_PAGE_PREFERENCES : "공용 페이지 분류"
     WORKSPACES ||--o{ NOTION_DATABASE_MAPPINGS : "기본 Database 매핑"
     WORKSPACES ||--o{ NOTION_TEMPLATE_SETTINGS : "저장 Markdown 템플릿"
+    WORKSPACES ||--o{ WORKSPACE_LINKS : "대시보드 외부 링크"
 
     WORKSPACES ||--o{ NOTION_DOCUMENT_CREATIONS : "Notion document creation"
     USERS ||--o{ NOTION_DOCUMENT_CREATIONS : "document creation request"
@@ -187,6 +188,15 @@ erDiagram
         BIGINT user_id "SSAGY 내부 사용자 ID"
         VARCHAR role "OWNER | MEMBER, 생성 후 불변"
         TIMESTAMP joined_at "참여 시각"
+    }
+
+    WORKSPACE_LINKS {
+        BIGSERIAL id PK "고유 ID"
+        BIGINT workspace_id "워크스페이스 ID (FK 아님)"
+        VARCHAR label "표시 이름 (최대 100자)"
+        VARCHAR url "외부 URL, http/https (최대 2048자)"
+        INT sort_order "표시 순서 (오름차순)"
+        TIMESTAMP created_at "생성 시각"
     }
 
     WORKSPACE_MEMBER_CANDIDATES {
@@ -410,6 +420,20 @@ GitLab 프로젝트 하나와 워크스페이스 하나를 연결하고, 실제 
 - PAT 관련 3개 컬럼은 **nullable**이다 — 기존 행(PAT 도입 전 생성된 연결)과 GitLab 외 provider를
   같은 테이블에 담기 때문이다. 대시보드는 `encrypted_access_token`이 없으면
   `GITLAB_NOT_CONNECTED`로 처리한다.
+
+### workspace_links
+
+워크스페이스가 저장해 대시보드 상단 바에 표시하는 팀 공용 외부 링크. 멤버 전원이 추가/수정/삭제한다.
+
+| 컬럼 | 비즈니스 의미 | 제약 |
+|---|---|---|
+| `workspace_id` | 소속 워크스페이스 ID. FK 아님(관례) | `NOT NULL` |
+| `label` | 대시보드 표시 이름 | `NOT NULL`, `VARCHAR(100)` |
+| `url` | 이동할 외부 URL. **http/https만** 허용(서비스에서 scheme 검증) | `NOT NULL`, `VARCHAR(2048)` |
+| `sort_order` | 표시 순서. 추가 시 맨 뒤, `PATCH /links/order`로 재정렬 | `NOT NULL` |
+
+- 사용자 단위가 아니라 **워크스페이스 단위**라 `user_id`를 두지 않는다(팀 공용).
+- 워크스페이스당 개수 상한(현재 20)을 서비스에서 강제한다.
 
 ### notice_analyses
 
