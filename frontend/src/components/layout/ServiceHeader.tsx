@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { logout } from "@/features/auth/api/auth-api";
 import { authTokenStore } from "@/features/auth/storage/auth-token-store";
 import { workspaceSetupStore } from "@/features/workspace/storage/workspace-setup-store";
+import { WorkspaceLinksMenu } from "@/features/workspace/components/WorkspaceLinksMenu";
 
 export function ServiceHeader() {
   const router = useRouter();
+  const pathname = usePathname();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const handleLogout = async () => {
@@ -27,11 +29,12 @@ export function ServiceHeader() {
 
   return (
     <header className="relative z-40 flex h-14 shrink-0 items-center justify-between border-b-2 border-line bg-surface-subtle px-4 sm:px-6">
-      <Link
-        href="/dashboard"
-        className="group flex min-w-0 items-center gap-3 font-mono font-black tracking-[-0.06em]"
-        aria-label="WASSUB 대시보드"
-      >
+      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+        <Link
+          href="/dashboard"
+          className="group flex min-w-0 items-center gap-3 font-mono font-black tracking-[-0.06em]"
+          aria-label="WASSUB 대시보드"
+        >
         <span className="grid size-8 shrink-0 grid-cols-2 gap-0.5 border-2 border-line bg-surface p-1 shadow-[3px_3px_0_var(--theme-line)] transition-transform group-hover:-translate-y-0.5">
           <span className="bg-accent-bright" />
           <span className="bg-line" />
@@ -39,7 +42,10 @@ export function ServiceHeader() {
           <span className="bg-highlight" />
         </span>
         <span className="hidden text-base sm:inline">WASSUB</span>
-      </Link>
+        </Link>
+        <span className="hidden h-6 border-l-2 border-line sm:block" aria-hidden="true" />
+        <WorkspaceLinksMenu />
+      </div>
 
       <div className="flex min-w-0 items-center gap-2">
         <div className="group relative">
@@ -115,6 +121,12 @@ export function ServiceHeader() {
       </div>
     </header>
   );
+}
+
+function getServiceName(pathname: string) {
+  if (pathname.startsWith("/settings")) return "Settings";
+  if (pathname.startsWith("/guidelines")) return "Guidelines";
+  return "Dashboard";
 }
 
 function WorkspaceIcon() {
