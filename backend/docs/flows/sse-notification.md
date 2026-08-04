@@ -2,8 +2,8 @@
 
 ## 개요
 
-외부 도구(GitLab · Jenkins)에서 발생한 이벤트를 브라우저 대시보드로 실시간 전달하는 흐름을
-다룬다. **단일 SSE 채널**에 **도구 무관 이벤트 버스**를 결합한 구조이고, 그 설정 근거는
+외부 도구(Jira · Jenkins, 예정 GitLab)에서 발생한 이벤트를 브라우저 대시보드로 실시간 전달하는
+흐름을 다룬다. **단일 SSE 채널**에 **도구 무관 이벤트 버스**를 결합한 구조이고, 그 설정 근거는
 [ADR-0009](../adr/0009-sse-notification-architecture.md)에 있다.
 
 핵심 원칙 세 가지:
@@ -21,7 +21,7 @@
 ```mermaid
 flowchart TB
     subgraph Browser[브라우저 - 대시보드]
-        ES[EventSource 연결]
+        ES[SSE 연결 - fetch 기반]
     end
 
     subgraph Backend[백엔드 - 단일 인스턴스]
@@ -29,7 +29,7 @@ flowchart TB
         Reg[SseEmitterRegistry<br/>Map&lt;workspaceId, List&lt;SseEmitter&gt;&gt;]
         Bus["DashboardEventBus (인터페이스)<br/>구현: SpringDashboardEventBus<br/>(ApplicationEventPublisher)"]
         Listener["SseEventListener<br/>@EventListener"]
-        HB[SseHeartbeatScheduler<br/>주기적 빈 메시지]
+        HB[SseHeartbeatScheduler<br/>25초 주석 하트비트]
 
         SSECtl --> Reg
         Bus --> Listener
@@ -37,30 +37,47 @@ flowchart TB
         HB -.감지.-> Reg
     end
 
-    subgraph Publishers[발행자들]
-        GLR[GitLabWebhookReceiver<br/>MR ACCEPTED 시 publish]
-        JR[JenkinsWebhookReceiver<br/>빌드 상태 publish]
+    subgraph Publishers[발행자들 - 구현됨: Jira · Jenkins]
+        JIR["JiraWebhookReceiver / JiraCacheRevalidator<br/>웹훅 evict · SWR 재적재 변경 시 publish"]
+        JK2["JenkinsWebhookService<br/>빌드 완료 publish"]
+        GLR["GitLabWebhookReceiver<br/>(예정 - 아직 publish 안 함)"]
     end
 
-    GLR --> Bus
-    JR --> Bus
+    JIR --> Bus
+    JK2 --> Bus
+    GLR -.예정.-> Bus
     Reg -.send.-> ES
 ```
+
+> 실제 구현된 발행자는 **Jira**(`jira.board.updated`)와 **Jenkins**(`cicd.build`)다. GitLab은
+> 수신·검증까지만 있고 아직 publish하지 않는다(아래 "발행 — GitLab MR" 참고).
 
 ## 구독 — 브라우저가 연결을 여는 흐름
 
 ```
-1. 브라우저: 대시보드 진입 → new EventSource("/api/workspaces/5/sse/events")
-2. SseController: JWT 인증 → workspaceId 멤버십 확인(WorkspaceGitLabContextService 재사용)
-3. SseController: 새 SseEmitter(timeout 0 또는 긴 값) 생성
+1. 브라우저: 대시보드 진입 → fetch 기반 SSE 클라이언트로 GET /api/workspaces/5/sse/events
+   - 네이티브 EventSource는 커스텀 헤더를 못 실으므로 쓰지 않는다.
+     @microsoft/fetch-event-source 등으로 Authorization: Bearer <AT> 헤더를 보낸다.
+2. SseController: JWT 인증(일반 REST와 동일 필터) → 멤버십 확인
+   - workspaceRepository.existsById(없으면 404) + memberRepository.existsByWorkspaceIdAndUserId
+     (비멤버면 403). 둘 다 ToolContextException으로 처리한다.
+3. SseController: 새 SseEmitter(timeout 0 = 무제한) 생성
 4. SseEmitterRegistry.register(workspaceId, emitter)
-   - onCompletion / onTimeout / onError 콜백 → registry.remove(emitter)
-5. 컨트롤러가 emitter 반환 → 연결이 열린 채 유지(장수명)
-6. SseHeartbeatScheduler: 주기적으로(예: 25초) 모든 emitter에 빈 heartbeat 이벤트 send
-   → 끊긴 연결은 send 시 IOException → 콜백 → 자동 정리
+   - onCompletion / onTimeout / onError 콜백 → registry.remove(workspaceId, emitter)
+5. 연결 직후 event:connected 를 1회 보내 열림을 알린다. 컨트롤러가 emitter 반환 → 장수명 유지
+6. SseHeartbeatScheduler: 25초마다 모든 emitter에 SSE 주석(: hb) send
+   → 끊긴 연결은 send 시 IOException → registry에서 자동 정리
 ```
 
-## 발행 — GitLab MR 웹훅 한 번에 벌어지는 일
+> 멤버십 검증은 GitLab 대시보드용 `WorkspaceGitLabContextService`를 쓰지 않는다 — 그건 GitLab
+> 연결·PAT까지 요구하므로, GitLab 미연동 워크스페이스의 SSE 구독을 잘못 막는다. SSE는 도구 무관
+> 이므로 순수 멤버십만 확인한다.
+
+## 발행 — GitLab MR 웹훅 (예정 · 미구현)
+
+> **아직 구현되지 않았다.** `GitLabWebhookReceiver`는 수신·검증·중복제거까지만 하고 결과를
+> 버린다(validate-and-discard). 아래는 합류 시 흐름 설계다 — `ACCEPTED` 분기에
+> `eventBus.publish(...)` 한 줄과 `GitLabMergeRequestEvent` 레코드를 추가하면 된다.
 
 ```mermaid
 sequenceDiagram
@@ -95,7 +112,7 @@ sequenceDiagram
 > 것은 `ACCEPTED` 분기의 `eventBus.publish(...)` 한 줄뿐**이다. Push 이벤트는 알림 발행
 > 대상이 아니므로 publish하지 않는다(MR과 중복, 노이즈 — ADR-0009 대안 E).
 
-## 발행 — Jenkins 빌드 웹훅
+## 발행 — Jenkins 빌드 웹훅 (구현됨)
 
 ```mermaid
 sequenceDiagram
@@ -119,10 +136,14 @@ sequenceDiagram
     B->>B: status=SUCCESS → GitLab API로 Commit Status 재조회
 ```
 
-**Jenkins의 라우팅 키**: URL에 `workspaceId`가 박혀 있어(`POST /api/workspaces/{id}/jenkins/webhooks`)
+**Jenkins의 라우팅 키**: URL에 `workspaceId`가 박혀 있어(`POST /api/workspaces/{id}/jenkins/webhook/{secret}`)
 별도 매핑 테이블 없이 어느 워크스페이스인지 안다. GitLab은 `WorkspaceToolConnection` 역조회가
-필요한 반면, Jenkins는 URL 자체가 키다. 단, URL 노출 시 위변조 가능하므로 **토큰 검증이
-필수**다.
+필요한 반면, Jenkins는 URL 자체가 키다. 단, URL 노출 시 위변조 가능하므로 **경로 마지막 세그먼트의
+토큰 검증이 필수**다(워크스페이스별 `jenkins_connections.webhook_secret`와 상수시간 비교).
+
+**진행 중 상태(running)는 오지 않는다** — 주입 엔드포인트가 `event=finalized` 고정이고 수신 측도
+`phase != FINALIZED`를 버린다. 빌드 1회에 완료 이벤트 1건뿐이다. 상세 흐름·검증은
+[jenkins-integration.md](jenkins-integration.md)가 정본이다.
 
 **로그는 전달하지 않는다** — Jenkins 로그 본문을 우리 DB에 저장하지 않는다. `logUrl`
 (Jenkins 로그 페이지)만 메시지에 싣고, 상세는 프론트가 그 링크로 본다.
@@ -144,7 +165,9 @@ sequenceDiagram
 어떤 REST를 칠지는 프론트가 자기 상태에 맞춰 결정한다(아래 매핑은 프론트 내부 구현의 예시일
 뿐, 백엔드가 지시하지 않는다).
 
-### `gitlab.merge_request` (MVP)
+### `gitlab.merge_request` (예정 · 미구현)
+
+> 스키마 설계만 있고 아직 발행하지 않는다(위 "발행 — GitLab MR" 참고). 합류 시 아래 형태로 보낸다.
 
 ```json
 {
@@ -234,14 +257,15 @@ sequenceDiagram
 
 ## 알림의 두 종류 (같은 채널, type 필드로 구분)
 
-- **종류 A — 단발 알림** (상태 없음, 한 번 쏘고 끝): `gitlab.merge_request`. 받은 쪽이
-  REST로 재조회.
-- **종류 B — 진행 스트림** (상태 전이, 한 작업이 여러 메시지): `cicd.build`의
-  `running` → ... → `success/failed`. 같은 `jobId`에 대해 시간 흐름에 따라 여러 메시지가 온다.
+- **종류 A — 단발 알림** (상태 없음, 한 번 쏘고 끝): **현재 구현된 이벤트는 모두 여기에 속한다.**
+  `jira.board.updated`, `cicd.build`(FINALIZED 완료 1건), (예정)`gitlab.merge_request`. 받은 쪽이
+  "무엇이 바뀌었다"는 사실만 받고 REST로 재조회한다.
+- **종류 B — 진행 스트림** (상태 전이, 한 작업이 여러 메시지): **아직 없다(미래).** 예를 들어
+  CI 단계별 진행(`running` → `success/failed`)을 실시간으로 보이려면 여러 메시지를 시간 순으로
+  보내야 한다. 현재 `cicd.build`는 완료 시점 1건만 발행하므로 종류 A다.
 
-두 종류 모두 같은 SSE 채널을 탄다. 종류 B는 같은 `jobId`의 메시지들이 시간 순으로 도달하며,
-작업이 끝나면 서버가 더 이상 그 `jobId`의 메시지를 보내지 않는다(MVP는 서버主导 종료;
-프론트 구독/구독해제 제어는 필요 시 추가).
+두 종류 모두 같은 SSE 채널을 탄다. 종류 B가 도입되면 같은 작업 식별자의 메시지들이 시간 순으로
+도달하고, 작업이 끝나면 서버가 더 보내지 않는 형태가 된다(프론트 구독/구독해제 제어는 필요 시 추가).
 
 ## 컴포넌트와 패키지 위치
 
@@ -249,7 +273,9 @@ sequenceDiagram
 backend/src/main/java/com/sixmen/backend/
 ├── notification/                          (도구 무관 인프라)
 │   ├── event/
-│   │   └── WorkspaceEvent.java            (sealed interface + 레코드들)
+│   │   ├── WorkspaceEvent.java            (sealed interface: permits JiraBoardUpdated, CicdBuildEvent)
+│   │   ├── JiraBoardUpdated.java          (type=jira.board.updated)
+│   │   └── CicdBuildEvent.java            (type=cicd.build)
 │   ├── eventbus/
 │   │   ├── DashboardEventBus.java         (인터페이스)
 │   │   └── SpringDashboardEventBus.java   (ApplicationEvent 구현체)
@@ -258,17 +284,17 @@ backend/src/main/java/com/sixmen/backend/
 │       ├── SseEmitterRegistry.java        (Map<workspaceId, List<SseEmitter>>)
 │       ├── SseEventListener.java          (@EventListener → emitter send)
 │       └── SseHeartbeatScheduler.java     (주기적 하트비트)
-├── integration/
-│   ├── jira/                              (첫 구현 발행자)
+├── integration/                          (발행자 — notification/만 의존)
+│   ├── jira/                              (구현됨)
 │   │   ├── service/JiraWebhookReceiver.java   (evict한 보드마다 publish)
 │   │   ├── service/JiraMyWorkService.java     (SWR 재적재 변경 시 publish)
 │   │   ├── service/JiraWidgetService.java     (SWR 재적재 변경 시 publish)
 │   │   └── cache/JiraCacheRevalidator.java    (@Async 재적재 + change-detection)
-│   ├── gitlab/webhook/
-│   │   └── GitLabWebhookReceiver.java     (예정: ACCEPTED 시 publish 추가)
-│   └── jenkins/webhook/                   (예정)
-│       ├── JenkinsWebhookController.java
-│       └── JenkinsWebhookReceiver.java
+│   ├── jenkins/                           (구현됨)
+│   │   ├── controller/JenkinsConnectionController.java  (POST .../jenkins/webhook/{secret})
+│   │   └── service/JenkinsWebhookService.java           (토큰 검증 + 파싱 + 상태 저장 + publish)
+│   └── gitlab/webhook/                    (예정 — 아직 publish 안 함)
+│       └── GitLabWebhookReceiver.java     (예정: ACCEPTED 시 publish 한 줄 추가)
 ```
 
 - `notification/`은 도구 패키지를 의존하지 않는다(도구 무관).
@@ -283,17 +309,18 @@ backend/src/main/java/com/sixmen/backend/
 | 정상 종료(탭 닫기·네비게이션) | `SseEmitter.onCompletion` → registry에서 제거 |
 | 타임아웃 | `onTimeout` → 제거 |
 | 네트워크 끊김 / send 실패 | `onError` 또는 하트비트 send 시 IOException → 제거 |
-| 좀비 연결 탐지 | `SseHeartbeatScheduler`가 25초마다 빈 메시지 send → 끊긴 연결은 예외로 드러남 |
-| 다중 탭(같은 워크스페이스) | 각 탭마다 emitter가 등록되어 메시지가 중복 도달 가능 → 프론트가 메시지 `id`로 중복 제거(권장) |
+| 좀비 연결 탐지 | `SseHeartbeatScheduler`가 25초마다 SSE 주석(`: hb`) send → 끊긴 연결은 예외로 드러남 |
+| 다중 탭(같은 워크스페이스) | 각 탭마다 emitter가 등록되어 메시지가 중복 도달 가능 → 프론트가 메시지 내용(`occurredAt` 등)으로 중복 제거(권장). **현재 백엔드는 SSE `id`를 실지 않는다** |
 
 ## 예외
 
 | 상황 | 응답 / 동작 |
 |---|---|
 | SSE 연결 시 미인증 | 401 (JWT 필터) |
-| SSE 연결 시 워크스페이스 비멤버 | 403 (멤버십 확인) |
-| 웹훅 시크릿 불일치 (GitLab) | 401 (`INVALID_SECRET`) — 기존과 동일 |
-| Jenkins 웹훅 토큰 불일치 | 401 |
+| SSE 연결 시 없는 워크스페이스 | 404 (`ToolContextException.WORKSPACE_NOT_FOUND`) |
+| SSE 연결 시 워크스페이스 비멤버 | 403 (`ToolContextException.NOT_MEMBER`) |
+| 웹훅 시크릿 불일치 (GitLab, 예정) | 401 (`INVALID_SECRET`) |
+| Jenkins 웹훅 토큰 불일치 / 누락 / 미연동 | 401 (사유 구분 없음 — 발신자에 힌트 안 줌) |
 | 발행 중 특정 emitter로 send 실패 | 해당 emitter만 제거, 다른 emitter에는 계속 전달 |
 | 중복 웹훅 (GitLab) | `DUPLICATE` → 204, publish하지 않음 |
 
@@ -304,20 +331,21 @@ backend/src/main/java/com/sixmen/backend/
 ## 보안
 
 - **SSE 엔드포인트는 인증 영역**: `/api/workspaces/{id}/sse/events`는 JWT로 인증하고
-  워크스페이스 멤버십을 확인한다. 웹훅 수신(`/api/gitlab/webhooks`,
-  `/api/workspaces/{id}/jenkins/webhooks`)은 `permitAll` + 각 도구 토큰 검증이다.
+  워크스페이스 멤버십을 확인한다. 웹훅 수신(Jira `/api/jira/webhooks/{token}`,
+  Jenkins `/api/workspaces/{id}/jenkins/webhook/{secret}`, 예정 GitLab `/api/gitlab/webhooks`)은
+  `permitAll` + 각 도구 토큰 검증이다.
 - **Jenkins 웹훅 URL 노출 주의**: `workspaceId`가 URL에 박혀 있으므로, 토큰 검증이 없으면
   URL을 아는 누구나 그 워크스페이스에 SSE 알림을 쏠 수 있다. 별도 시크릿 토큰 검증 필수.
 - **SSE 메시지에 민감값 최소화**: PAT, 토큰, 사용자 PII를 메시지에 싣지 않는다. 식별자
   정도만. 로그 본문도 싣지 않고 `logUrl`만.
 
-## 설정 (예정)
+## 설정
 
 | 키 | 값 | 비고 |
 |---|---|---|
-| `app.notification.sse.heartbeat-interval` | `25s` | 하트비트 주기 |
-| `app.notification.sse.emitter-timeout` | `0` (무제한) 또는 긴 값 | emitter 타임아웃 |
-| `app.integration.jenkins.webhook.secret` | (환경변수) | Jenkins 웹훅 검증 토큰 |
+| `app.notification.sse.heartbeat-interval-ms` | 기본 `25000` | 하트비트 주기(ms). `SseHeartbeatScheduler`의 `@Scheduled(fixedRateString=...)` |
+| (emitter 타임아웃) | `0`(무제한) 하드코딩 | `SseController`의 상수. 별도 프로퍼티 없음 |
+| Jenkins 웹훅 secret | DB 저장 | 전역 env 아님 — 워크스페이스별 `jenkins_connections.webhook_secret`(암호화). URL에 박혀 발급된다 |
 
 ## 관련 문서
 

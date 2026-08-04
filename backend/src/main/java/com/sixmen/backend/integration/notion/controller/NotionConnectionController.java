@@ -50,7 +50,7 @@ public class NotionConnectionController {
     }
 
     /**
-     * JWT 필터가 검증한 principal이 해당 SSAGY Workspace OWNER일 때만 공유 연결을 해제한다.
+     * JWT 필터가 검증한 principal이 해당 WASSUB Workspace OWNER일 때만 공유 연결을 해제한다.
      * Service가 정상 해제와 기존 미연결 상태를 모두 멱등성 성공으로 처리하므로, 외부에는 정보를 반환하지 않는 204만 제공한다.
      */
     @DeleteMapping

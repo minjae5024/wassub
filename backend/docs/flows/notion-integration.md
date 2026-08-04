@@ -2,11 +2,11 @@
 
 ## 현재 계약
 
-Notion 연결과 모든 파생 리소스의 서비스 소유 단위는 SSAGY `Workspace`다. 별도의
+Notion 연결과 모든 파생 리소스의 서비스 소유 단위는 WASSUB `Workspace`다. 별도의
 `NotionTeam`·Notion 전용 멤버십·초대 모델은 사용하지 않는다. `Workspace`의 `OWNER`가 OAuth
 연결과 설정 변경을 관리하고 `OWNER`와 `MEMBER`가 같은 연결을 조회·사용한다.
 
-`NotionConnection.serviceWorkspaceId`는 SSAGY Workspace ID이고,
+`NotionConnection.serviceWorkspaceId`는 WASSUB Workspace ID이고,
 `NotionConnection.workspaceId`는 provider가 발급한 Notion Workspace ID다. 둘을 같은 의미의
 `workspaceId`로 혼용하지 않는다. 자세한 결정은
 [ADR-0009](../adr/0009-notion-workspace-owned-shared-connection.md), legacy 전환은

@@ -2,7 +2,7 @@
 
 이 문서는 Docker 기반 PostgreSQL·Redis 실행부터 서비스 JWT 발급, Notion OAuth 승인, callback 처리, 연결 저장과 실제 Notion API 진단까지 순서대로 확인하는 방법을 설명한다.
 
-SSAGY `workspaceId`와 해당 워크스페이스 OWNER의 JWT가 필요하다. OWNER가 연결하면 MEMBER는
+WASSUB `workspaceId`와 해당 워크스페이스 OWNER의 JWT가 필요하다. OWNER가 연결하면 MEMBER는
 별도 OAuth 없이 같은 연결을 사용한다.
 
 ## 1. 사전 준비
@@ -246,7 +246,7 @@ Postman 우측 상단의 `Cookies`를 열고 `localhost` 도메인에 `notion_oa
 - 로컬에서는 `Secure=false`
 - 최대 5분의 짧은 유효시간
 
-쿠키값은 암호문이므로 state, 사용자 ID, SSAGY 워크스페이스 ID와 returnPath 원문이 직접
+쿠키값은 암호문이므로 state, 사용자 ID, WASSUB 워크스페이스 ID와 returnPath 원문이 직접
 보이면 안 된다.
 
 ## 8. 브라우저에서 Notion 승인

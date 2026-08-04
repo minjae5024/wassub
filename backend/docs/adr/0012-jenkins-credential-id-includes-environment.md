@@ -13,7 +13,7 @@
 String credentialId = "ssafy-dashboard-" + workspaceId;   // → ssafy-dashboard-1
 ```
 
-이 규칙은 **"하나의 Jenkins에는 하나의 SSAGY 인스턴스만 연결된다"** 를 전제한다. 우리 환경은 그
+이 규칙은 **"하나의 Jenkins에는 하나의 WASSUB 인스턴스만 연결된다"** 를 전제한다. 우리 환경은 그
 전제를 만족하지 않는다.
 
 - `docker-compose.dev.yml`과 `docker-compose.prod.yml`이 **같은 Postgres의 다른 스키마**를 쓴다
@@ -62,7 +62,7 @@ String credentialId = "ssafy-dashboard-" + workspaceId;   // → ssafy-dashboard
 
 ### 수신 base URL을 해시해 붙이기
 
-- 장점: 환경 식별자로 가장 정확하다. base URL이 곧 SSAGY 인스턴스의 정체성이므로, 같은 URL이면
+- 장점: 환경 식별자로 가장 정확하다. base URL이 곧 WASSUB 인스턴스의 정체성이므로, 같은 URL이면
   같은 인스턴스인 것이 정의상 참이다. 프로파일 이름이 겹쳐도 안전하다.
 - 단점: ID가 `ssafy-dashboard-a3f9c1d2-1`처럼 불투명해진다. 사용자가 Jenkins Credential 목록에서
   어느 것이 무엇인지 알 수 없고, 장애 대응 때 사람이 읽고 판단하기 어렵다.
@@ -89,7 +89,7 @@ String credentialId = "ssafy-dashboard-" + workspaceId;   // → ssafy-dashboard
 - **기존 연동은 재연동해야 새 ID를 쓴다.** 재연동 전까지 dev·prod 충돌은 그대로 남는다.
 - **재연동하면 옛 Credential이 Jenkins에 고아로 남는다.** 연동 해제가 Jenkins Credential을 지우지
   않는 기존 성질과 같은 유형이며, 사용자가 직접 정리해야 한다.
-- **프로파일 이름이 같은 두 SSAGY 인스턴스가 같은 Jenkins를 쓰면 여전히 충돌한다.** 예를 들어 서로
+- **프로파일 이름이 같은 두 WASSUB 인스턴스가 같은 Jenkins를 쓰면 여전히 충돌한다.** 예를 들어 서로
   다른 서버의 두 `prod`가 한 Jenkins를 공유하는 경우다. 현재 구조에서는 발생하지 않으며, 발생하면
   base URL 기반 식별자로 옮겨야 한다.
 - **Credential ID가 API 응답(`jenkinsCredentialId`)에 그대로 노출되므로 프론트가 이 값을 파싱해

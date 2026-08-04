@@ -122,15 +122,16 @@ WebSocket 스타터 모두 없음).
 - **새 패키지 `notification/`** 가 도구 무관 인프라를 갖는다 — `event/WorkspaceEvent`,
   `eventbus/DashboardEventBus` + `SpringDashboardEventBus`,
   `sse/SseController`·`SseEmitterRegistry`·`SseEventListener`·`SseHeartbeatScheduler`.
-  **현재 발행자는 `integration/jira`**(첫 구현)이고 `integration/gitlab`·`integration/jenkins`는
-  예정이다. 도구 패키지는 `notification/`만 알고 서로는 모른다.
+  **현재 발행자는 `integration/jira`와 `integration/jenkins`**(둘 다 구현됨)이고
+  `integration/gitlab`은 예정이다. 도구 패키지는 `notification/`만 알고 서로는 모른다.
 - **(예정 — 미구현) `GitLabWebhookReceiver`의 `ACCEPTED` 분기가
   `eventBus.publish(new GitLabMergeRequestEvent(...))`를 호출**하도록 수정한다. 검증·중복제거
   로직은 그대로 두고 Push는 알림 발행 대상에서 뺀다(수신은 유지). Jira와 동일하게 `publish`
   한 줄로 합류한다.
-- **(예정 — 미구현) `integration/jenkins/` 패키지 신설.** Jenkins 웹훅은
-  `POST /api/workspaces/{workspaceId}/jenkins/webhooks`(`permitAll` + 토큰 검증)로 받고,
-  URL의 `workspaceId`가 라우팅 키 역할을 한다(GitLab처럼 매핑 테이블을 둘 필요 없이).
+- **`integration/jenkins/` 패키지(구현됨).** Jenkins 웹훅은
+  `POST /api/workspaces/{workspaceId}/jenkins/webhook/{secret}`(`permitAll` + 경로 토큰 검증)를
+  `JenkinsConnectionController` + `JenkinsWebhookService`로 받는다. URL의 `workspaceId`가 라우팅
+  키다(GitLab처럼 매핑 테이블 불필요). 빌드 완료(FINALIZED) 시 `CicdBuildEvent`(`cicd.build`)를 발행한다.
 - **다중 인스턴스 전환은 구현체 교체로 끝난다.** `SpringDashboardEventBus` 빈을
   `RedisDashboardEventBus`로 바꾸면 된다. 발행자·SSE 리스너 코드는 변경 없다.
 - **SSE 이벤트 명세가 계약이 된다.** [`flows/sse-notification.md`](../flows/sse-notification.md)가
@@ -139,8 +140,8 @@ WebSocket 스타터 모두 없음).
 - **첫 구현 소비자는 GitLab이 아니라 Jira다.** Jira가 이미 workspace-scoped로 리팩터링돼
   (`JiraWorkspaceConnection.workspaceId` 1:1, `S15P11A502-153`) `JiraWebhookReceiver`가 이미
   `workspaceId`를 쥐고 있으므로, user→workspace 멤버 매핑 없이 evict한 보드마다
-  `eventBus.publish(JiraBoardUpdated)` 한 줄로 끼어든다(`jira.board.updated`). GitLab/Jenkins
-  발행은 예정대로 같은 방식으로 추가한다.
+  `eventBus.publish(JiraBoardUpdated)` 한 줄로 끼어든다(`jira.board.updated`). **Jenkins도 같은
+  방식으로 이미 합류**했고(`cicd.build`), GitLab만 예정이다.
 - **발행 경로가 두 갈래다 — 웹훅 + SWR 재적재.** 위 웹훅 기반에 더해, 위젯 캐시의 SWR 백그라운드
   재적재(`SingleFlightCache.loadStaleWhileRevalidate`)가 값 변경을 감지하면 같은 이벤트를 발행한다.
   이는 Jira 동적 웹훅이 off·30일 만료 등으로 누락돼도 화면이 최신으로 수렴하게 하는 **자가 치유**

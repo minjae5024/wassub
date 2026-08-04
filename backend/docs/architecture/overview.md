@@ -33,7 +33,12 @@ com.sixmen.backend/
 │   ├── gitlab/                      — GitLab 연동
 │   ├── jira/                        — Jira 연동
 │   ├── mattermost/                  — Mattermost 연동
-│   └── notion/                      — Notion 연동
+│   ├── notion/                      — Notion 연동
+│   └── jenkins/                     — Jenkins 빌드 웹훅 수신·주입 (cicd.build 발행)
+├── notification/                    — 실시간 알림 인프라 (도구 무관: SSE + 이벤트 버스)
+│   ├── event/                       — WorkspaceEvent(sealed) + JiraBoardUpdated·CicdBuildEvent
+│   ├── eventbus/                    — DashboardEventBus + SpringDashboardEventBus
+│   └── sse/                         — SseController·SseEmitterRegistry·SseEventListener·SseHeartbeatScheduler
 ├── workspace/                       — GitLab 프로젝트 ↔ 워크스페이스
 │   ├── domain/                      — Workspace/WorkspaceMember 등 엔티티
 │   ├── repository/
@@ -57,7 +62,7 @@ com.sixmen.backend/
 
 ### 워크스페이스 도메인
 
-`workspace/`는 GitLab 프로젝트 하나와 SSAGY 워크스페이스 하나를 연결하고, 실제 참여자와
+`workspace/`는 GitLab 프로젝트 하나와 WASSUB 워크스페이스 하나를 연결하고, 실제 참여자와
 GitLab에서 발견한 미참여 후보를 분리해 관리한다. 워크스페이스 생성은 `integration/gitlab/`이
 제공하는 프로젝트 발견·재검증(`GitLabProjectDiscoveryService`)과 setup ticket
 (`GitLabSetupAuthorizationService`)에 의존한다 — GitLab 관련 호출은 여전히 `integration/gitlab/`
@@ -147,8 +152,9 @@ controller/domain/dto/repository/service로 도메인 응집한다. 새 AI 기�
   (`auth/` 안에 controller + service + dto가 함께).
 - 새 도메인은 `global/`이 아니라 최상위 패키지로 추가한다.
 
-대시보드, 인프라, 알림, 스크럼 기능은 요구사항 확정 후 별도 모듈로 추가한다. AI 기능은
-공지 분석(`ai/notice/`)부터 시작됐다 — 배치 규칙은 위 "AI 어시스턴스 도메인" 참조.
+대시보드, 인프라, 스크럼 기능은 요구사항 확정 후 별도 모듈로 추가한다. **알림은 `notification/`
+으로 이미 구현됐다**(도구 무관 SSE + 이벤트 버스, Jira·Jenkins가 발행 — [`../flows/sse-notification.md`](../flows/sse-notification.md)).
+AI 기능은 공지 분석(`ai/notice/`)부터 시작됐다 — 배치 규칙은 위 "AI 어시스턴스 도메인" 참조.
 (최종 목표 기능은 [`../project-overview.md`](../project-overview.md) 참조.)
 
 
