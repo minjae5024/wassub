@@ -18,11 +18,13 @@ import com.sixmen.backend.integration.jenkins.domain.JenkinsConnection;
 import com.sixmen.backend.integration.jenkins.domain.JenkinsConnectionStatus;
 import com.sixmen.backend.integration.jenkins.exception.JenkinsApiException;
 import com.sixmen.backend.integration.jenkins.repository.JenkinsConnectionRepository;
+import com.sixmen.backend.integration.jenkins.repository.JenkinsJobInjectionRepository;
 import com.sixmen.backend.integration.oauth.OAuthTokenCipher;
 import com.sixmen.backend.workspace.exception.ToolContextException;
 import com.sixmen.backend.workspace.exception.ToolContextException.Reason;
 import com.sixmen.backend.workspace.service.WorkspaceToolContextService;
 import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -31,7 +33,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class JenkinsConnectionServiceTest {
@@ -47,6 +51,9 @@ class JenkinsConnectionServiceTest {
     private JenkinsConnectionRepository repository;
 
     @Mock
+    private JenkinsJobInjectionRepository injectionRepository;
+
+    @Mock
     private JenkinsClient jenkinsClient;
 
     @Mock
@@ -55,8 +62,20 @@ class JenkinsConnectionServiceTest {
     @Mock
     private WorkspaceToolContextService toolContextService;
 
+    @Spy
+    private JenkinsWebhookUrlFactory webhookUrlFactory = new JenkinsWebhookUrlFactory(BASE_URL);
+
     @InjectMocks
     private JenkinsConnectionService service;
+
+    /**
+     * {@code @Value} 필드는 {@code @InjectMocks}가 채우지 않는다. Credential ID에 환경이
+     * 들어가므로(ADR-0012) 테스트에서 명시적으로 주입한다.
+     */
+    @BeforeEach
+    void setActiveProfile() {
+        ReflectionTestUtils.setField(service, "activeProfile", "test");
+    }
 
     private JenkinsConnectRequest request() {
         return new JenkinsConnectRequest(JENKINS_URL, "admin", DUMMY_API_KEY);
@@ -91,7 +110,7 @@ class JenkinsConnectionServiceTest {
         stubSuccessfulSetup(true);
 
         // when
-        JenkinsConnectionResponse response = service.connect(USER_ID, WORKSPACE_ID, request(), BASE_URL);
+        JenkinsConnectionResponse response = service.connect(USER_ID, WORKSPACE_ID, request());
 
         // then
         assertThat(response.connected()).isTrue();
@@ -107,10 +126,60 @@ class JenkinsConnectionServiceTest {
         stubSuccessfulSetup(false);
 
         // when
-        JenkinsConnectionResponse response = service.connect(USER_ID, WORKSPACE_ID, request(), BASE_URL);
+        JenkinsConnectionResponse response = service.connect(USER_ID, WORKSPACE_ID, request());
 
         // then
         assertThat(response.connectionStatus()).isEqualTo(JenkinsConnectionStatus.PENDING_PLUGIN.name());
+    }
+
+    @Test
+    @DisplayName("Credential ID에 실행 환경을 넣어 dev·prod가 같은 Jenkins를 써도 충돌하지 않는다")
+    void connect_credentialIdIncludesActiveProfile() {
+        // given
+        stubSuccessfulSetup(true);
+        ArgumentCaptor<String> credentialId = ArgumentCaptor.forClass(String.class);
+
+        // when
+        service.connect(USER_ID, WORKSPACE_ID, request());
+
+        // then — 환경이 없으면 dev와 prod의 1번 워크스페이스가 같은 ID를 놓고 덮어쓴다.
+        verify(jenkinsClient).setup(anyString(), anyString(), anyString(),
+                credentialId.capture(), anyString());
+        assertThat(credentialId.getValue()).isEqualTo("ssafy-dashboard-test-1");
+    }
+
+    @Test
+    @DisplayName("프로파일이 여럿이면 첫 번째만 Credential ID에 쓴다")
+    void connect_whenMultipleProfiles_usesFirstOnly() {
+        // given
+        ReflectionTestUtils.setField(service, "activeProfile", "prod,metrics");
+        stubSuccessfulSetup(true);
+        ArgumentCaptor<String> credentialId = ArgumentCaptor.forClass(String.class);
+
+        // when
+        service.connect(USER_ID, WORKSPACE_ID, request());
+
+        // then
+        verify(jenkinsClient).setup(anyString(), anyString(), anyString(),
+                credentialId.capture(), anyString());
+        assertThat(credentialId.getValue()).isEqualTo("ssafy-dashboard-prod-1");
+    }
+
+    @Test
+    @DisplayName("프로파일이 비어 있으면 local로 떨어진다")
+    void connect_whenNoProfile_fallsBackToLocal() {
+        // given
+        ReflectionTestUtils.setField(service, "activeProfile", "");
+        stubSuccessfulSetup(true);
+        ArgumentCaptor<String> credentialId = ArgumentCaptor.forClass(String.class);
+
+        // when
+        service.connect(USER_ID, WORKSPACE_ID, request());
+
+        // then
+        verify(jenkinsClient).setup(anyString(), anyString(), anyString(),
+                credentialId.capture(), anyString());
+        assertThat(credentialId.getValue()).isEqualTo("ssafy-dashboard-local-1");
     }
 
     @Test
@@ -122,12 +191,12 @@ class JenkinsConnectionServiceTest {
         ArgumentCaptor<String> webhookUrl = ArgumentCaptor.forClass(String.class);
 
         // when
-        service.connect(USER_ID, WORKSPACE_ID, request(), BASE_URL);
+        service.connect(USER_ID, WORKSPACE_ID, request());
 
         // then
         verify(jenkinsClient).setup(anyString(), anyString(), anyString(),
                 credentialId.capture(), webhookUrl.capture());
-        assertThat(credentialId.getValue()).isEqualTo("ssafy-dashboard-1");
+        assertThat(credentialId.getValue()).isEqualTo("ssafy-dashboard-test-1");
         assertThat(webhookUrl.getValue())
                 .startsWith("https://api.example.com/api/workspaces/1/jenkins/webhook/")
                 // 마지막 세그먼트가 secret이며 base64url이라 경로 구분자를 포함하지 않는다.
@@ -141,17 +210,18 @@ class JenkinsConnectionServiceTest {
         stubSuccessfulSetup(true);
 
         // when
-        JenkinsConnectionResponse response = service.connect(USER_ID, WORKSPACE_ID, request(), BASE_URL);
+        JenkinsConnectionResponse response = service.connect(USER_ID, WORKSPACE_ID, request());
 
         // then — Credential ID만 준다. 사용자는 Jenkins에서 이 ID를 고른다.
-        assertThat(response.jenkinsCredentialId()).isEqualTo("ssafy-dashboard-1");
+        assertThat(response.jenkinsCredentialId()).isEqualTo("ssafy-dashboard-test-1");
     }
 
     @Test
     @DisplayName("서버 공개 주소가 설정되지 않으면 Jenkins를 건드리기 전에 실패한다")
     void connect_whenPublicBaseUrlMissing_failsBeforeCallingJenkins() {
         // when & then
-        assertThatThrownBy(() -> service.connect(USER_ID, WORKSPACE_ID, request(), ""))
+        ReflectionTestUtils.setField(service, "webhookUrlFactory", new JenkinsWebhookUrlFactory(""));
+        assertThatThrownBy(() -> service.connect(USER_ID, WORKSPACE_ID, request()))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("public-base-url");
 
@@ -168,7 +238,7 @@ class JenkinsConnectionServiceTest {
                 .when(toolContextService).requireOwner(USER_ID, WORKSPACE_ID);
 
         // when & then
-        assertThatThrownBy(() -> service.connect(USER_ID, WORKSPACE_ID, request(), BASE_URL))
+        assertThatThrownBy(() -> service.connect(USER_ID, WORKSPACE_ID, request()))
                 .isInstanceOf(ToolContextException.class)
                 .extracting(exception -> ((ToolContextException) exception).reason())
                 .isEqualTo(Reason.NOT_OWNER);
@@ -191,7 +261,7 @@ class JenkinsConnectionServiceTest {
         JenkinsConnectRequest request = new JenkinsConnectRequest(rawUrl, "admin", DUMMY_API_KEY);
 
         // when & then
-        assertThatThrownBy(() -> service.connect(USER_ID, WORKSPACE_ID, request, BASE_URL))
+        assertThatThrownBy(() -> service.connect(USER_ID, WORKSPACE_ID, request))
                 .isInstanceOf(JenkinsApiException.class);
 
         verify(jenkinsClient, never()).validateConnection(anyString(), anyString(), anyString());
@@ -212,7 +282,7 @@ class JenkinsConnectionServiceTest {
         when(repository.save(any(JenkinsConnection.class))).thenAnswer(call -> call.getArgument(0));
 
         // when
-        JenkinsConnectionResponse response = service.connect(USER_ID, WORKSPACE_ID, request, BASE_URL);
+        JenkinsConnectionResponse response = service.connect(USER_ID, WORKSPACE_ID, request);
 
         // then — 끝의 슬래시가 제거된 상태로 저장된다
         assertThat(response.jenkinsUrl()).isEqualTo("http://host.docker.internal:8088");
@@ -252,13 +322,14 @@ class JenkinsConnectionServiceTest {
     }
 
     @Test
-    @DisplayName("연동 해제 시 해당 워크스페이스의 Jenkins 연동을 삭제한다")
+    @DisplayName("연동 해제 시 해당 워크스페이스의 Jenkins 연동과 웹훅 주입 기록을 함께 삭제한다")
     void disconnect_deletesConnection() {
         // when
         service.disconnect(USER_ID, WORKSPACE_ID);
 
         // then
         verify(toolContextService).requireOwner(USER_ID, WORKSPACE_ID);
+        verify(injectionRepository).deleteByWorkspaceId(WORKSPACE_ID);
         verify(repository).deleteByWorkspaceId(WORKSPACE_ID);
     }
 
@@ -274,5 +345,6 @@ class JenkinsConnectionServiceTest {
                 .isInstanceOf(ToolContextException.class);
 
         verify(repository, never()).deleteByWorkspaceId(WORKSPACE_ID);
+        verify(injectionRepository, never()).deleteByWorkspaceId(WORKSPACE_ID);
     }
 }

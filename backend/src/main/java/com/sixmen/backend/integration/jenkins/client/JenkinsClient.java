@@ -40,6 +40,7 @@ import org.springframework.web.client.RestClientException;
 public class JenkinsClient {
 
     private static final String SETUP_SCRIPT_PATH = "scripts/jenkins-setup.groovy";
+    private static final String JOB_SCRIPT_PATH = "scripts/jenkins-job-notification.groovy";
     private static final String PARAMS_PLACEHOLDER = "__PARAMS_BASE64__";
     /** 스크립트가 성공했을 때만 출력하는 접두사. {@code /scriptText}는 실패에도 200을 준다. */
     private static final String RESULT_PREFIX = "SIXMEN_RESULT:";
@@ -122,6 +123,74 @@ public class JenkinsClient {
                 result.path("pluginActive").asBoolean(false),
                 result.path("pluginAction").asText(""),
                 result.path("credentialAction").asText(""));
+    }
+
+    /**
+     * job 목록과 우리 엔드포인트 주입 여부를 조회한다. Jenkins 상태를 바꾸지 않는다.
+     *
+     * @param credentialId 우리 엔드포인트를 식별하는 Credential ID
+     */
+    public JenkinsJobScriptResult listJobs(String jenkinsUrl, String username, String apiKey,
+                                           String credentialId) {
+        return runJobScript(jenkinsUrl, username, apiKey, "LIST", credentialId, "", List.of());
+    }
+
+    /**
+     * Credential을 현재 수신 URL로 맞추면서 job 목록을 조회한다. 주입 흐름의 첫 호출이다.
+     *
+     * <p><b>Why: 동기화를 주입이 아니라 조회에 붙인다.</b> 주소가 바뀌어도 job 설정은 Credential
+     * 이름만 참조하므로 그대로다. 그래서 "모든 job이 이미 주입됨" 상태가 되고 주입 대상이 0건이
+     * 된다. 동기화를 주입 호출에 두면 정작 고쳐야 할 그 상황에서 실행되지 않는다(ADR-0013).
+     *
+     * @param webhookUrl Credential에 써넣을 수신 URL 전체. 갱신이 실패하면 스크립트가 예외를 던진다
+     */
+    public JenkinsJobScriptResult syncCredentialAndListJobs(
+            String jenkinsUrl, String username, String apiKey,
+            String credentialId, String webhookUrl) {
+        return runJobScript(jenkinsUrl, username, apiKey, "LIST", credentialId, webhookUrl, List.of());
+    }
+
+    /**
+     * 지정한 job에만 우리 엔드포인트를 주입한다. 목록에 없는 job은 건드리지 않는다.
+     *
+     * <p>이미 주입된 job은 {@code unchanged}로 돌아온다 — 같은 요청을 두 번 보내도 엔드포인트가
+     * 중복되지 않는다(ADR-0010 결정 8).
+     *
+     * <p>Credential은 {@link #syncCredentialAndListJobs}가 앞서 맞춰둔다.
+     */
+    public JenkinsJobScriptResult injectJobs(String jenkinsUrl, String username, String apiKey,
+                                             String credentialId, List<String> jobNames) {
+        return runJobScript(jenkinsUrl, username, apiKey, "ADD", credentialId, "", jobNames);
+    }
+
+    /**
+     * 지정한 job에서 우리 엔드포인트만 제거한다. 팀이 직접 설정한 다른 엔드포인트는 남긴다.
+     *
+     * <p>Credential은 건드리지 않는다 — 제거하려는 참조를 굳이 최신으로 맞출 이유가 없다.
+     */
+    public JenkinsJobScriptResult removeJobs(String jenkinsUrl, String username, String apiKey,
+                                             String credentialId, List<String> jobNames) {
+        return runJobScript(jenkinsUrl, username, apiKey, "REMOVE", credentialId, "", jobNames);
+    }
+
+    /**
+     * job 주입 스크립트를 실행한다.
+     *
+     * <p>Why: 결과를 {@code path().asText()}로 하나씩 꺼내지 않고 {@code convertValue}로 매핑한다.
+     * job 목록은 길이가 가변인 배열이라 수동 파싱이 길어지고, 필드가 늘 때마다 빠뜨리기 쉽다.
+     */
+    private JenkinsJobScriptResult runJobScript(String jenkinsUrl, String username, String apiKey,
+                                                String action, String credentialId,
+                                                String webhookUrl, List<String> jobNames) {
+        JsonNode result = runScript(jenkinsUrl, username, apiKey, JOB_SCRIPT_PATH,
+                Map.of("action", action, "credentialId", credentialId,
+                        "webhookUrl", webhookUrl, "jobNames", jobNames));
+        try {
+            return objectMapper.convertValue(result, JenkinsJobScriptResult.class);
+        } catch (IllegalArgumentException exception) {
+            log.error("Jenkins job 스크립트 결과 매핑 실패. action={}, result={}", action, result, exception);
+            throw JenkinsApiException.scriptFailed("스크립트 결과를 해석할 수 없습니다.");
+        }
     }
 
     /**

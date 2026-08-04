@@ -24,8 +24,8 @@ Jenkins (사용자 EC2)
 - **GitLab Commit Status**는 SSAGY가 아닌 GitLab이 들고 있는 "진실"이다. 프론트는 GitLab
   API(워크스페이스 PAT 사용)로 언제든 빌드 상태를 재조회할 수 있다. 알림을 놓쳐도 여기서
   복구된다(→ "사실만 전달" 설계).
-- **SSAGY 웹훅**은 실시간 알림 트리거 전용이다. 수신 즉시 이벤트 버스로 `cicd.build`를
-  발행한다.
+- **SSAGY 웹훅**은 실시간 알림 트리거 전용이다. 현재는 수신·검증 후 로깅까지만 구현돼 있고,
+  이벤트 버스 발행은 SSE 인프라와 함께 후속 작업이다.
 
 이 둘을 분리한 이유는 GitLab이 Jenkins CI를 직접 다루지 않기 때문이다 — GitLab Pipeline
 웹훅은 GitLab 자체 CI를 쓸 때만 발생하고, Jenkins를 쓰면 GitLab은 "누군가 커밋에 상태를
@@ -36,21 +36,18 @@ Jenkins (사용자 EC2)
 ```mermaid
 sequenceDiagram
     participant JK as Jenkins
-    participant Ctl as JenkinsWebhookController
-    participant Rcv as JenkinsWebhookReceiver
-    participant Bus as DashboardEventBus
-    participant Lst as SseEventListener
-    participant B as 브라우저
+    participant Ctl as JenkinsConnectionController
+    participant Svc as JenkinsWebhookService
+    participant Repo as JenkinsConnectionRepository
 
-    JK->>Ctl: POST /api/workspaces/5/jenkins/webhooks<br/>(X-Jenkins-Token, payload)
-    Ctl->>Rcv: receive(workspaceId=5, token, payload)
-    Rcv->>Rcv: 토큰 상수시간 비교
-    Rcv->>Rcv: payload 파싱 (status, stage, jobId, logUrl)
-    Rcv->>Bus: publish(CicdBuildEvent(5, jobId, status, stage, logUrl))
-    Bus->>Lst: ApplicationEvent
-    Lst->>B: SSE "cicd.build" 전달
-    Rcv-->>Ctl: Receipt
-    Ctl-->>JK: 204
+    JK->>Ctl: POST /api/workspaces/5/jenkins/webhook/{secret}<br/>(payload)
+    Ctl->>Svc: receive(workspaceId=5, secret, payload)
+    Svc->>Repo: findByWorkspaceId(5)
+    Repo-->>Svc: JenkinsConnection
+    Svc->>Svc: 저장된 secret 복호화 → 상수시간 비교
+    Svc->>Svc: payload 로깅
+    Svc-->>Ctl: void
+    Ctl-->>JK: 200
 ```
 
 ### 라우팅 키 — URL에 박힌 workspaceId
@@ -59,34 +56,47 @@ GitLab 웹훅은 payload의 `projectId`로 `WorkspaceToolConnection`을 역조�
 얻는다. **Jenkins 웹훅은 URL에 workspaceId를 박아 넣어 이 과정을 생략한다.**
 
 ```
-POST /api/workspaces/{workspaceId}/jenkins/webhooks
+POST /api/workspaces/{workspaceId}/jenkins/webhook/{webhookSecret}
 ```
 
-Jenkins 잡 설정 시점에 SSAGY가 이 URL을 생성해서 알려주면, Jenkins 플러그인이 그 URL로
-POST한다. 별도 매핑 테이블 없이 URL 자체가 라우팅 키다. **단, URL이 노출되면 누구나 그
-워크스페이스에 알림을 쏠 수 있으므로 토큰 검증이 필수**다.
+이 URL은 연동 시점에 조립돼 Jenkins Credential에 저장된다. 별도 매핑 테이블 없이 URL 자체가
+라우팅 키다. **단, URL이 노출되면 누구나 그 워크스페이스에 알림을 쏠 수 있으므로 토큰 검증이
+필수**다.
 
 ### 토큰 검증
 
-`POST /api/workspaces/{id}/jenkins/webhooks`는 `permitAll`이고, 헤더(`X-Jenkins-Token` 등)의
-비밀 값을 `${app.integration.jenkins.webhook.secret}`과 상수시간(`MessageDigest.isEqual`)으로
-비교한다. GitLab 웹훅 검증 패턴과 동일하게 가져간다.
+경로가 `SecurityConfig`에서 POST만 `permitAll`이고, **마지막 경로 세그먼트의 토큰**을
+`jenkins_connections.webhook_secret`(암호화 저장)과 비교한다. 복호화한 평문끼리
+`MessageDigest.isEqual`로 상수시간 비교한다.
 
-### payload 매핑 (예정)
+헤더가 아니라 경로를 쓰는 이유는 Notification 플러그인이 커스텀 `Authorization` 헤더를 보낼 수
+없기 때문이다 — 근거는 [ADR-0010](../adr/0010-jenkins-webhook-url-path-token.md) 결정 1 참조.
+워크스페이스마다 secret이 다르므로 전역 설정값은 쓰지 않는다.
 
-Jenkins가 어떤 플러그인으로 웹훅을 쏘느냐에 따라 payload 구조가 다르다. MVP 후보:
+### payload
 
-- **Notification Plugin** / **Generic Webhook Trigger Plugin**: 빌드 시작/완료/실패 시 POST.
-  payload에서 `status`, `stage`(또는 빌드 단계), `jobName`/`buildNumber`를 뽑아
-  `CicdBuildEvent`로 매핑.
-- **Pipeline post block 직접 호출**: `post { success { ... } }`에서 SSAGY로 POST —
-  단계별 알림을 세밀하게 보낼 수 있음(종류 B 진행 스트림).
+Notification Plugin이 보내는 형태로 확정됐다(ADR-0010 결정 4). 주입되는 엔드포인트가
+`event=finalized`, `loglines=0`으로 고정되므로 **빌드 1회에 1건**이 오고 `log`는 비어 있다.
 
-`logUrl`은 payload에 포함되거나 `jobName`+`buildNumber`로 SSAGY 쪽에서 조합한다.
+```json
+{"name":"be-ci","url":"job/be-ci/",
+ "build":{"full_url":"http://localhost:8088/job/be-ci/1/","number":1,"queue_id":103,
+          "phase":"FINALIZED","status":"SUCCESS","url":"job/be-ci/1/","log":""}}
+```
 
-## `cicd.build` 이벤트 (SSE 명세)
+`full_url`은 Jenkins 자신의 설정값이라 우리 사용자가 열 수 없는 주소로 온다. 딥링크는 저장된
+`jenkins_url`과 상대 경로 `build.url`로 조립해야 한다(ADR-0010 결정 10). 실측 근거는
+[ADR-0011](../adr/0011-jenkins-webhook-injection-state.md) 참조.
 
-[`sse-notification.md`](sse-notification.md)의 명세를 따른다:
+**현재 `JenkinsWebhookService`는 payload를 로깅만 하고 파싱·저장하지 않는다.** 저장 스키마는
+ADR-0010 결정 11에 따라 대시보드 요구사항이 정해진 뒤 다룬다.
+
+## `cicd.build` 이벤트 (SSE 명세) — 미구현
+
+> **아직 코드가 없다.** SSE 인프라(`notification/sse`, `DashboardEventBus`)와 payload 파싱이
+> 모두 미구현이라 이 절은 **설계 명세**다. 현재 수신 흐름은 로깅에서 끝난다.
+
+구현되면 [`sse-notification.md`](sse-notification.md)의 명세를 따른다:
 
 ```json
 {
@@ -117,34 +127,136 @@ Jenkins가 어떤 플러그인으로 웹훅을 쏘느냐에 따라 payload 구�
 
 "실데이터는 외부에서" 원칙을 따른다(`sse-notification.md` 개요 참조).
 
-## 컴포넌트
+## 웹훅 주입 흐름
+
+연동만 하면 알림이 오지 않는다. Jenkins가 우리 서버를 호출하려면 **job마다** Notification
+엔드포인트가 설정돼 있어야 한다. 이 설정을 Groovy Script Console로 심는 것이 "주입"이다.
+진입점은 네 개다.
 
 ```
-integration/jenkins/webhook/
-├── JenkinsWebhookController.java   — POST /api/workspaces/{id}/jenkins/webhooks (permitAll)
-└── JenkinsWebhookReceiver.java     — 토큰 검증 + payload 파싱 → eventBus.publish(CicdBuildEvent)
+GET  /api/workspaces/{id}/jenkins/jobs             목록·주입 현황 (멤버 전원)
+POST /api/workspaces/{id}/jenkins/jobs/inject      주입 (OWNER)
+POST /api/workspaces/{id}/jenkins/jobs/remove      제거 (OWNER)
 ```
 
-- `JenkinsWebhookReceiver`는 `notification/eventbus/DashboardEventBus`만 의존한다.
-- SSE 인프라(`notification/sse/*`)는 Jenkins를 모른다.
+`inject`·`remove` 본문은 `{"all": true}` 또는 `{"jobNames": ["be-ci"]}` 중 하나다
+(둘 다 주면 400 — [ADR-0011](../adr/0011-jenkins-webhook-injection-state.md) 결정 4).
 
-## 예외
+```mermaid
+sequenceDiagram
+    participant C as 클라이언트
+    participant Ctl as JenkinsJobController
+    participant Svc as JenkinsJobInjectionService
+    participant Repo as JenkinsJobInjectionRepository
+    participant Cli as JenkinsClient
+    participant JK as Jenkins Script Console
+
+    C->>Ctl: POST /jenkins/jobs/inject {all:true}
+    Ctl->>Svc: inject(userId, workspaceId, request)
+    Svc->>Svc: requireOwner
+    Svc->>Cli: syncCredentialAndListJobs(credentialId, webhookUrl)
+    Cli->>JK: POST /scriptText (action=LIST + Credential upsert)
+    JK-->>Cli: jobs[] + containers[]
+    Svc->>Repo: findByWorkspaceId
+    Repo-->>Svc: 주입 기록
+    Svc->>Svc: 기록과 실제 상태 대조 → 주입 대상 결정
+    Svc->>Cli: injectJobs(대상 job만)
+    Cli->>JK: POST /scriptText (action=ADD)
+    JK-->>Cli: job별 outcome
+    Svc->>Repo: save / reinjected
+    Svc-->>Ctl: job별 Outcome
+    Ctl-->>C: 200 { results: [...] }
+```
+
+### 단계
+
+1. **권한 확인** — 주입·제거는 `requireOwner`, 목록 조회는 `requireMember`.
+2. **Credential 동기화 + 실제 상태 조회** — 한 번의 호출로 Credential을 현재 수신 URL로 맞추고
+   job 설정을 읽는다. DB 기록만으로 판단하지 않는 이유는
+   [ADR-0011](../adr/0011-jenkins-webhook-injection-state.md) 결정 1, 동기화를 주입이 아니라
+   조회에 얹은 이유는 [ADR-0013](../adr/0013-jenkins-credential-resync-on-inject.md) 결정 2에 있다.
+3. **대상 결정** — 기록과 실제 상태를 대조해 주입할 job만 고른다. 이미 양쪽에 있으면 Jenkins를
+   호출하지 않고, Jenkins에만 있으면 기록만 복구한다.
+4. **주입 실행** — `ADD`로 대상 job에만 심는다. 우리 엔드포인트는 Credential ID로 식별하며
+   팀이 직접 설정한 다른 엔드포인트는 건드리지 않는다.
+5. **기록 갱신** — 성공한 job만 저장한다. 실패한 job은 기록하지 않는다.
+
+### job별 outcome
+
+| outcome | 의미 |
+|---|---|
+| `INJECTED` | 새로 주입 |
+| `REINJECTED` | 기록은 있었지만 Jenkins에 없어 다시 주입 |
+| `ALREADY_INJECTED` | 양쪽에 이미 있어 건너뜀 |
+| `RECORD_RESTORED` | Jenkins에만 있어 기록만 복구 |
+| `REMOVED` / `NOT_INJECTED` | 제거됨 / 제거 요청이지만 주입돼 있지 않음 |
+| `FAILED` | 해당 job만 실패. 다른 job은 영향 없음 |
+| `NOT_FOUND` | 요청한 이름의 job이 Jenkins에 없음 |
+
+### 주입 대상이 되는 아이템
+
+`HudsonNotificationProperty`는 `JobProperty<Job>`이므로 **`Job`인 아이템만** 대상이다.
+
+| 아이템 종류 | 응답 위치 |
+|---|---|
+| Freestyle / Pipeline / Multi-configuration / Maven | `jobs[]` |
+| Multibranch 하위 브랜치 job | `jobs[]` (`recomputed=true`) |
+| Folder / Multibranch / Organization Folder 자체 | `containers[]` — 주입 대상 아님 |
+
+아이템 종류(New Item에서 고르는 것)와 Jenkinsfile 문법(Declarative / Scripted)은 다른 축이다.
+전자가 대상 여부를, 후자가 주입 지속 여부를 가른다 — 실측 결과와 근거는
+[ADR-0011](../adr/0011-jenkins-webhook-injection-state.md) 참조.
+
+### 예외
 
 | 상황 | 응답 |
 |---|---|
-| 토큰 불일치 / 누락 | 401 |
-| payload 파싱 실패 | 400 |
-| 정상 수신 | 204 (publish 성공 여부와 무관 — SSE는 best-effort) |
+| `all`과 `jobNames`를 함께 지정 / 둘 다 없음 | 400 |
+| OWNER 아님 (주입·제거) | 403 |
+| Jenkins 연동 없음 | 404 |
+| Script Console 실행 실패 (admin 권한 부족 등) | 502 |
+| job 일부만 실패 | 200 — 해당 job의 `outcome`이 `FAILED` |
 
-> GitLab과 마찬가지로, 수신 즉시 204를 반환하고 publish는 동기/비동기로 처리한다. SSE 전달
-> 실패가 웹훅 응답에 영향을 주지 않는다.
+## 컴포넌트
+
+```
+integration/jenkins/
+├── controller/JenkinsJobController.java              — job 목록 / inject / remove
+├── service/JenkinsJobInjectionService.java           — 상태 대조 + 기록 관리
+├── domain/JenkinsJobInjection.java                   — 주입 기록
+├── client/JenkinsClient.java                         — syncCredentialAndListJobs / injectJobs / removeJobs
+└── resources/scripts/jenkins-job-notification.groovy — LIST / SYNC / ADD / REMOVE
+```
+
+```
+integration/jenkins/
+├── controller/JenkinsConnectionController.java — POST .../jenkins/webhook/{secret} (permitAll)
+└── service/JenkinsWebhookService.java          — 경로 토큰 검증 + payload 로깅
+```
+
+수신은 아직 별도 패키지로 분리하지 않았다. 연동 컨트롤러가 수신 엔드포인트를 함께 들고 있고,
+`JenkinsWebhookService`는 `JenkinsConnectionRepository`와 `OAuthTokenCipher`만 의존한다.
+
+## 수신 예외
+
+| 상황 | 응답 |
+|---|---|
+| 연동 없음 / 토큰 불일치 / 토큰 누락 | 401 — 사유를 구분하지 않는다. 발신자에게 힌트를 주지 않기 위함이며 원인은 로그에만 남긴다 |
+| 정상 수신 | 200 |
+
+> 거부 사유는 백엔드 로그로만 구분된다.
+> `Jenkins webhook received for unknown workspace {}` / `Jenkins webhook rejected for workspace {}: {사유}`
 
 ## 미해결 / 이후 과제
 
-- **Jenkins 웹훅 설정 자동화**: SSAGY가 워크스페이스 생성/설정 시점에 Jenkins 잡에 웹훅을
-  등록해주는 흐름(현재는 수동 설정 가정).
-- **payload 스키마 확정**: 어떤 Jenkins 플러그인을 표준으로 쓸지 정하면 payload 매핑을
-  고정한다. ([decisions-later.md](../decisions-later.md) 참조)
+- **수신 payload 파싱·저장**: 현재는 로깅만 한다. 저장 스키마는 대시보드 요구사항 확정 후
+  ([ADR-0010](../adr/0010-jenkins-webhook-url-path-token.md) 결정 11).
+- **실시간 화면 반영**: SSE 인프라가 없어 빌드 알림을 브라우저로 밀 수 없다
+  ([ADR-0009](../adr/0009-sse-notification-architecture.md)).
+- **Multibranch 브랜치 job의 재인덱싱 생존**: 주입은 되지만 재인덱싱 후에도 남는지 미검증이다.
+  ([decisions-later.md](../decisions-later.md) 참조)
+- **job 추가 시 재주입 필요**: 자동 감지·자동 주입은 하지 않는다
+  ([ADR-0011](../adr/0011-jenkins-webhook-injection-state.md) 결정 4).
 - **Jenkins 잡 ↔ GitLab 프로젝트 연결**: 현재는 URL에 workspaceId만 박아넣지만, "이 빌드가
   어느 MR/커밋에 대한 것인지"를 알려면 payload에 GitLab projectId/SHA를 포함시키는 매핑이
   필요할 수 있다.
@@ -153,4 +265,6 @@ integration/jenkins/webhook/
 
 - [sse-notification.md](sse-notification.md) — SSE 알림 전체 흐름과 `cicd.build` 명세
 - [ADR-0009](../adr/0009-sse-notification-architecture.md) — 알림 아키텍처 결정 근거
+- [ADR-0010](../adr/0010-jenkins-webhook-url-path-token.md) — 수신 검증과 주입 계약
+- [ADR-0011](../adr/0011-jenkins-webhook-injection-state.md) — 주입 상태 판단과 실측 근거
 - [gitlab-integration.md](gitlab-integration.md) — GitLab Commit Status / 웹훅 수신 대비

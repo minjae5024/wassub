@@ -8,13 +8,16 @@ import com.sixmen.backend.integration.jenkins.domain.JenkinsConnection;
 import com.sixmen.backend.integration.jenkins.domain.JenkinsConnectionStatus;
 import com.sixmen.backend.integration.jenkins.exception.JenkinsApiException;
 import com.sixmen.backend.integration.jenkins.repository.JenkinsConnectionRepository;
+import com.sixmen.backend.integration.jenkins.repository.JenkinsJobInjectionRepository;
 import com.sixmen.backend.integration.oauth.OAuthTokenCipher;
 import com.sixmen.backend.workspace.service.WorkspaceToolContextService;
 import java.net.URI;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,14 +39,26 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class JenkinsConnectionService {
 
-    /** Jenkins Credential ID 접두사. workspaceId와 조합해 유일하게 만든다. */
+    /** Jenkins Credential ID 접두사. 실행 환경·workspaceId와 조합해 유일하게 만든다. */
     private static final String CREDENTIAL_ID_PREFIX = "ssafy-dashboard-";
 
+    /** 프로파일이 지정되지 않은 로컬 실행에서 쓰는 환경 식별자. */
+    private static final String DEFAULT_PROFILE = "local";
+
     private final JenkinsConnectionRepository repository;
+    private final JenkinsJobInjectionRepository injectionRepository;
     private final JenkinsClient jenkinsClient;
     private final OAuthTokenCipher cipher;
     private final WorkspaceToolContextService toolContextService;
+    private final JenkinsWebhookUrlFactory webhookUrlFactory;
     private final SecureRandom secureRandom = new SecureRandom();
+
+    /**
+     * 실행 환경 식별자. Credential ID에 넣어 dev·prod가 같은 Jenkins를 쓸 때 충돌을 막는다
+     * (ADR-0012). 배포에서는 compose가 {@code SPRING_PROFILES_ACTIVE}로 주입한다.
+     */
+    @Value("${spring.profiles.active:" + DEFAULT_PROFILE + "}")
+    private String activeProfile;
 
     /**
      * Jenkins 연동을 등록한다.
@@ -59,12 +74,11 @@ public class JenkinsConnectionService {
      * @param userId      호출자 ID. OWNER여야 한다
      * @param workspaceId 워크스페이스 ID
      * @param request     {jenkinsUrl, username, apiKey}
-     * @param webhookBaseUrl 우리 서버의 외부 접근 가능 URL. Jenkins Credential에 등록할 수신 URL 조립에 쓴다(응답에는 포함하지 않는다)
      * @return 연동 결과 (API Key 미포함)
      */
     @Transactional
     public JenkinsConnectionResponse connect(
-            Long userId, Long workspaceId, JenkinsConnectRequest request, String webhookBaseUrl) {
+            Long userId, Long workspaceId, JenkinsConnectRequest request) {
         // Why: Jenkins admin API Key는 워크스페이스 공용 특권 자격증명이다. 등록·교체는 OWNER만 한다.
         toolContextService.requireOwner(userId, workspaceId);
 
@@ -78,8 +92,8 @@ public class JenkinsConnectionService {
         // webhookSecret은 여기서는 평문이다 — Jenkins Credential에는 평문 그대로 담긴 URL을 등록해야
         // Jenkins가 실제로 호출할 수 있다. DB에는 아래 ④에서 암호화해 저장한다.
         String webhookSecret = generateWebhookSecret();
-        String credentialId = CREDENTIAL_ID_PREFIX + workspaceId;
-        String webhookUrl = buildWebhookUrl(webhookBaseUrl, workspaceId, webhookSecret);
+        String credentialId = buildCredentialId(workspaceId);
+        String webhookUrl = webhookUrlFactory.create(workspaceId, webhookSecret);
 
         // ② 연결 검증
         jenkinsClient.validateConnection(url, username, apiKey);
@@ -157,6 +171,11 @@ public class JenkinsConnectionService {
     @Transactional
     public void disconnect(Long userId, Long workspaceId) {
         toolContextService.requireOwner(userId, workspaceId);
+        // Why: 주입 기록을 남기면 재연동 후 "DB에는 주입됨, Jenkins에는 없음"으로 시작한다.
+        // 그 상태에서도 재주입은 되지만(실제 상태와 대조하므로), 사용자에게는 해제하지 않은 job이
+        // 남아 있는 것처럼 보인다. Jenkins 쪽 엔드포인트는 연동 해제로 지워지지 않으므로
+        // 사용자가 먼저 /jobs/remove를 호출하는 것이 정상 경로다.
+        injectionRepository.deleteByWorkspaceId(workspaceId);
         repository.deleteByWorkspaceId(workspaceId);
     }
 
@@ -208,27 +227,41 @@ public class JenkinsConnectionService {
                 || normalized.equals("metadata");
     }
 
+    /**
+     * Jenkins Credential ID를 만든다 — {@code ssafy-dashboard-{환경}-{workspaceId}}.
+     *
+     * <p>Why: 환경 식별자가 없으면 dev와 prod가 같은 Jenkins를 쓸 때 같은 ID를 놓고 서로
+     * 덮어쓴다. 두 환경의 DB 스키마가 분리돼 워크스페이스 ID 시퀀스가 독립이므로 1번 워크스페이스가
+     * 양쪽에 존재하기 때문이다(ADR-0012).
+     *
+     * <p>이미 저장된 연동은 자기 레코드의 ID를 계속 쓴다. 이 메서드는 연동 시점에만 호출되므로
+     * 새 형식은 재연동한 워크스페이스부터 적용된다.
+     */
+    private String buildCredentialId(Long workspaceId) {
+        return CREDENTIAL_ID_PREFIX + normalizedProfile() + "-" + workspaceId;
+    }
+
+    /**
+     * 프로파일 값을 Credential ID에 넣을 수 있는 형태로 정리한다.
+     *
+     * <p>프로파일이 여럿이면({@code dev,local}) 첫 번째만 쓰고, Jenkins Credential ID로 안전한
+     * 문자만 남긴다. 결과가 비면 {@link #DEFAULT_PROFILE}로 떨어진다.
+     */
+    private String normalizedProfile() {
+        if (activeProfile == null || activeProfile.isBlank()) {
+            return DEFAULT_PROFILE;
+        }
+        String sanitized = activeProfile.split(",")[0].trim()
+                .toLowerCase(Locale.ROOT)
+                .replaceAll("[^a-z0-9-]", "");
+        return sanitized.isBlank() ? DEFAULT_PROFILE : sanitized;
+    }
+
     /** 32바이트 랜덤 Webhook 검증 토큰을 생성한다. */
     private String generateWebhookSecret() {
         byte[] bytes = new byte[32];
         secureRandom.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-    }
-
-    /**
-     * Jenkins가 호출할 수신 URL을 조립한다.
-     *
-     * <p>Why: 값이 비어 있으면 Jenkins가 호출할 수 없는 URL을 사용자에게 그대로 돌려주게 되고,
-     * 연동은 성공한 것처럼 보이지만 빌드 이벤트가 영원히 도착하지 않는다. 조용히 넘기지 않고
-     * 설정 누락으로 즉시 실패시킨다.
-     */
-    private String buildWebhookUrl(String webhookBaseUrl, Long workspaceId, String webhookSecret) {
-        if (webhookBaseUrl == null || webhookBaseUrl.isBlank()) {
-            throw new IllegalStateException(
-                    "app.integration.jenkins.webhook.public-base-url이 설정되지 않았습니다.");
-        }
-        return stripTrailingSlash(webhookBaseUrl)
-                + "/api/workspaces/" + workspaceId + "/jenkins/webhook/" + webhookSecret;
     }
 
     /** 우리 서버의 설정값이므로 검증 없이 슬래시만 정리한다. */
