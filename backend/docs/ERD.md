@@ -17,6 +17,7 @@ erDiagram
     WORKSPACES ||--o{ WORKSPACE_MEMBER_CANDIDATES : "GitLab 발견 후보"
     WORKSPACES ||--|| WORKSPACE_TOOL_CONNECTIONS : "GitLab 프로젝트 연결"
     WORKSPACES ||--o| JENKINS_CONNECTIONS : "Jenkins CI/CD 연동"
+    WORKSPACES ||--o{ JENKINS_JOB_INJECTIONS : "웹훅을 주입한 Jenkins job"
     WORKSPACES ||--o| NOTION_CONNECTION : "공동 Notion 연결"
     WORKSPACES ||--o{ NOTION_PAGE_PREFERENCES : "공용 페이지 분류"
     WORKSPACES ||--o{ NOTION_DATABASE_MAPPINGS : "기본 Database 매핑"
@@ -172,6 +173,14 @@ erDiagram
         VARCHAR connection_status "연동 상태 (PENDING_PLUGIN / ACTIVE / FAILED)"
         TIMESTAMP created_at "생성 시각"
         TIMESTAMP updated_at "갱신 시각"
+    }
+
+    JENKINS_JOB_INJECTIONS {
+        BIGSERIAL id PK "고유 ID"
+        BIGINT workspace_id "워크스페이스 ID (job_full_name과 복합 UK)"
+        VARCHAR job_full_name "Jenkins job fullName (폴더 안이면 folder/job)"
+        VARCHAR item_type "아이템 종류 (FREESTYLE / PIPELINE / MATRIX / MAVEN / OTHER)"
+        TIMESTAMP injected_at "주입·재주입 시각"
     }
 
     WORKSPACES {

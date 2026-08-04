@@ -38,6 +38,12 @@
 | 이메일 매칭 실패 사용자의 수동 짝짓기 | GitLab 이메일과 Jira 이메일이 다르게 설정된 사용자(SSAFY 발급 계정 vs 개인 Atlassian 계정), 또는 Atlassian에서 이메일을 비공개로 둔 사용자는 자동 매칭이 실패한다. 보완 경로가 없다 — "내 Jira 계정은 이것" 선택 UI와 저장 위치가 필요 | P2 | [ADR-0008](adr/0008-cross-tool-user-matching-by-email.md) |
 | Jira 연동을 온보딩 필수로 둘지 | 도구 간 지표에는 본인 Jira 연동이 필요하지만 단일 도구 화면은 연동 없이 동작한다. 온보딩에서 필수로 요구할지, 도구 간 지표를 볼 때만 유도할지 미정 | P2 | [ADR-0008](adr/0008-cross-tool-user-matching-by-email.md) |
 | 도구 간 매칭 결과 저장 여부 | 조회 시점에 이메일로 매칭할지, 별도 테이블에 결과를 저장할지. 저장하면 이메일 변경 시 갱신 경로가 필요하고, 조회 시점 계산은 사람 수만큼 비교가 반복된다 | P3 | [ADR-0008](adr/0008-cross-tool-user-matching-by-email.md) |
+| **SSE 이벤트 버스 → Redis Pub/Sub 전환** | 현재 `SpringDashboardEventBus`(`ApplicationEvent`)는 단일 JVM 안에서만 동작한다. 인스턴스가 2대 이상이 되면 다른 인스턴스로 이벤트가 가지 않아 그 인스턴스에 연결된 브라우저가 알림을 못 받는다. `DashboardEventBus` 인터페이스를 끼워뒀으므로 `RedisDashboardEventBus` 구현체만 추가하면 발행자·SSE 리스너 코드는 안 바꿔도 된다. 다중 인스턴스 전환 **전에 반드시 선행** | P1 | [ADR-0009](adr/0009-sse-notification-architecture.md) |
+| SSE 다중 탭 중복 메시지 처리 | 같은 워크스페이스를 여러 탭에서 열면 탭마다 emitter가 등록돼 같은 메시지가 중복 도달한다. SSE `id` 필드로 프론트가 중복을 잡거나, 한 탭만 연결을 유지하는 전략이 필요 | P2 | [ADR-0009](adr/0009-sse-notification-architecture.md) |
+| Jenkins 웹훅 payload 스키마 확정 | Notification Plugin / Generic Webhook Trigger / Pipeline post 직접 호출 중 어느 것을 표준으로 쓸지 정해지지 않았다. 표준이 정해지면 `JenkinsWebhookReceiver`의 payload 매핑을 고정한다 | P2 | [flows/jenkins-integration.md](flows/jenkins-integration.md) |
+| Jenkins 웹훅 자동 등록 | 현재는 Jenkins 잡에 웹훅 URL·토큰을 수동 설정한다고 가정한다. 워크스페이스 설정 시점에 SSAGY가 Jenkins에 웹훅을 자동 등록하는 흐름이 필요 | P3 | [flows/jenkins-integration.md](flows/jenkins-integration.md) |
+| Jenkins 빌드 ↔ GitLab MR/커밋 매핑 | Jenkins payload에 GitLab projectId/SHA를 포함시키면 "이 빌드가 어느 MR에 대한 것인지" 연결할 수 있다. 현재는 workspaceId까지만 연결 | P3 | [flows/jenkins-integration.md](flows/jenkins-integration.md) |
+| **Jenkins 플러그인 설치 경로 미검증** | 실측 환경(notification 1.18 기설치)에서 `installNotificationPlugin` 분기가 실행되지 않았다. `uc.updateAllSites()` 호출을 포함하므로 소요 시간과 실패 모드가 확인되지 않았다. 깨끗한 Jenkins 인스턴스에서 검증해야 한다 | P1 | [ADR-0010](adr/0010-jenkins-webhook-url-path-token.md) |
 | **Jenkins Groovy 스크립트 내부 실행 실패 미검증** | 2026-07-31 실측으로 플러그인 설치 분기(`plugin=installed`)와 인증·연결 실패(502) 경로는 확인됐으나, 인증 통과 후 스크립트 내부(Credential upsert 등)에서 예외가 나는 경우는 재현하지 못했다. 재현하려면 읽기는 되지만 admin 권한은 없는 Jenkins 계정이 필요한데 지금 없다. `parseScriptResult`의 `SIXMEN_RESULT:` 누락 시 `scriptFailed()` 처리는 코드 검토로는 정상이나 라이브 실행 확인은 아니다 | P3 | [ADR-0010](adr/0010-jenkins-webhook-url-path-token.md) |
 | **Jenkins 연동 부분 실패 시 부작용 잔존** | `connect()`에서 플러그인 설치가 성공한 뒤 Credential 등록이나 DB 저장이 실패하면, Jenkins에는 플러그인이 남고 우리 DB에는 기록이 없다. 보상 트랜잭션이 없어 수동 정리가 필요하다. GitLab 고아 PAT와 같은 유형이다 | P2 | [ADR-0010](adr/0010-jenkins-webhook-url-path-token.md) |
 | **Jenkins API 토큰과 비밀번호 구분 없음** | 비밀번호를 입력하면 연결 검증(GET)은 통과하고 플러그인 설치·Credential 등록(POST)에서 CSRF crumb 때문에 403이 된다. 에러 메시지가 "Admin 권한 필요"로 나와 원인을 오인하게 한다 | P2 | [ADR-0010](adr/0010-jenkins-webhook-url-path-token.md) |
@@ -49,6 +55,8 @@
 | Jenkins 웹훅 자동 등록 | 현재는 Jenkins 잡에 웹훅 URL·토큰을 수동 설정한다고 가정한다. 워크스페이스 설정 시점에 SSAGY가 Jenkins에 웹훅을 자동 등록하는 흐름이 필요 | P3 | [flows/jenkins-integration.md](flows/jenkins-integration.md) |
 | Jenkins 빌드 ↔ GitLab MR/커밋 매핑 | Jenkins payload에 GitLab projectId/SHA를 포함시키면 "이 빌드가 어느 MR에 대한 것인지" 연결할 수 있다. 현재는 workspaceId까지만 연결 | P3 | [flows/jenkins-integration.md](flows/jenkins-integration.md) |
 | Jenkins Credential 원격 삭제(연동 해제·워크스페이스 삭제 시) | 연동 해제·워크스페이스 삭제는 우리 DB의 `jenkins_connections`만 지우고 Jenkins에 등록된 Credential은 남긴다. 추가 API 호출·실패 처리 비용을 피한 MVP 방침(`JenkinsConnectionService.disconnect`·`JenkinsWorkspaceCleaner`) | P3 | [flows/account-deletion.md](flows/account-deletion.md) |
+| **Multibranch 브랜치 job의 재인덱싱 생존 미검증** | 2026-07-31 실측에서 Declarative·Scripted·`properties()` 스텝 모두 주입이 유지됨을 확인했으나, Multibranch 하위 브랜치 job은 측정하지 못했다. 로컬 경로를 SCM remote로 쓴 Multibranch가 브랜치 탐색 단계에서 실패했다(인덱싱은 SUCCESS인데 브랜치가 잡히지 않음). 컨테이너 자체가 `Job`이 아니라는 것만 확인됐다. 재현하려면 접근 가능한 git remote가 필요하다. 브랜치 job은 주입 대상에 포함하되 `recomputed=true`로 표시하고 있으며, 소실되더라도 ADR-0010 결정 13의 DB↔Jenkins 대조가 재주입 경로를 제공한다 | P2 | [ADR-0010](adr/0010-jenkins-webhook-url-path-token.md) |
+| **연동 상태 응답에 주입된 job 수 없음** | `GET /jenkins/jobs`로는 주입 현황을 볼 수 있으나 `GET /jenkins/connection` 응답에는 없다. 연동 성공이 알림 동작을 보장하지 않으므로, 연동 화면만 보는 사용자는 "연동했는데 알림이 안 온다"의 원인을 알 수 없다 | P2 | [ADR-0010](adr/0010-jenkins-webhook-url-path-token.md) |
 
 ## ⚠️ 보류/조율 (지금 갈등이거나 미정인 것)
 

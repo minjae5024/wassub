@@ -45,6 +45,18 @@ public class JenkinsApiException extends BusinessException {
                 "Jenkins Script 실행에 실패했습니다. Admin 권한 API Key가 필요합니다. 오류: " + detail);
     }
 
+    /**
+     * Jenkins 연동이 등록되지 않은 워크스페이스에 job 조회·주입을 요청한 경우.
+     *
+     * <p>연동 여부 자체는 {@code GET /connection}으로 확인할 수 있는 정보이므로 숨기지 않는다.
+     * 웹훅 수신 경로가 연동 부재를 401로 응답하는 것과 다른데, 그쪽은 인증 없이 열려 있어
+     * 워크스페이스 존재 여부가 새는 것을 막아야 하기 때문이다.
+     */
+    public static JenkinsApiException notConnected() {
+        return new JenkinsApiException(HttpStatus.NOT_FOUND,
+                "Jenkins 연동이 없습니다. 먼저 Jenkins 연동을 등록해 주세요.");
+    }
+
     /** 연동 요청의 Jenkins URL이 허용되지 않는 형태. 사용자 입력 오류이므로 4xx다. */
     public static JenkinsApiException invalidUrl(String reason) {
         return new JenkinsApiException(HttpStatus.BAD_REQUEST, "Jenkins URL이 올바르지 않습니다. " + reason);

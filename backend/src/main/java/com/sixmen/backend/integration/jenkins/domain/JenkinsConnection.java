@@ -108,11 +108,6 @@ public class JenkinsConnection {
         this.connectionStatus = JenkinsConnectionStatus.ACTIVE;
     }
 
-    /** 연동 실패로 표시한다. */
-    public void markFailed() {
-        this.connectionStatus = JenkinsConnectionStatus.FAILED;
-    }
-
     @PreUpdate
     void touch() {
         updatedAt = Instant.now();

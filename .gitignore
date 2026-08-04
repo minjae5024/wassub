@@ -10,6 +10,9 @@ infra/.env.*
 *.iml
 .vscode/
 .claude/
+.classpath
+.project
+.settings/
 
 # OS
 .DS_Store

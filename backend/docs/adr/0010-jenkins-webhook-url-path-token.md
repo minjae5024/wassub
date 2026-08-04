@@ -194,4 +194,6 @@ Host / Accept / Connection / Content-Length
 - 빌드 결과 영속화 스키마 — 대시보드 요구사항 확정 후 별도 ADR
 - 로그 정제·상한 정책과 AI 전달 시 실명 처리
 - job 주입이 불가능한 환경을 위한 폴링 대비책
+- **주입 상태를 무엇으로 판단하고 어디에 저장할지** → [ADR-0011](0011-jenkins-webhook-injection-state.md)
+  에서 결정했다. 결정 7(대상 선택 방식)과 8(엔드포인트 교체)의 범위도 그 ADR이 보강한다.
 - 그 밖의 미결 항목은 [`decisions-later.md`](../decisions-later.md)에 있다

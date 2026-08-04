@@ -9,7 +9,6 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -37,15 +36,6 @@ public class JenkinsConnectionController {
     private final JenkinsConnectionService connectionService;
     private final JenkinsWebhookService webhookService;
 
-    /**
-     * 우리 서버의 외부 접근 가능 base URL. Webhook URL 조립에 사용한다.
-     *
-     * <p>프론트엔드 주소가 아니라 <b>Jenkins가 호출할 수 있는 우리 서버 주소</b>다.
-     * Jira 웹훅의 {@code public-base-url}과 같은 목적이며 localhost는 쓸 수 없다.
-     */
-    @Value("${app.integration.jenkins.webhook.public-base-url:}")
-    private String webhookPublicBaseUrl;
-
     @Operation(summary = "Jenkins 연동 등록",
             description = "Jenkins URL, username, API Key를 검증하고 Notification 플러그인을 설치한다. "
                     + "Admin 권한 API Key가 필요하며, 워크스페이스 OWNER만 호출할 수 있다.")
@@ -57,7 +47,7 @@ public class JenkinsConnectionController {
             @Valid @RequestBody JenkinsConnectRequest request
     ) {
         JenkinsConnectionResponse response =
-                connectionService.connect(userId, workspaceId, request, webhookPublicBaseUrl);
+                connectionService.connect(userId, workspaceId, request);
         return ApiResponse.success(201, "Jenkins 연동이 완료되었습니다.", response);
     }
 

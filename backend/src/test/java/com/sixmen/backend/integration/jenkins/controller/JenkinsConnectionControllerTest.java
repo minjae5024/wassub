@@ -99,7 +99,7 @@ class JenkinsConnectionControllerTest {
     @Test
     @DisplayName("유효한 Jenkins 접속 정보를 전달하면 연동 등록에 성공하고 201 응답을 돌려준다")
     void connect_success() throws Exception {
-        when(connectionService.connect(eq(userId), eq(WORKSPACE_ID), any(JenkinsConnectRequest.class), anyString()))
+        when(connectionService.connect(eq(userId), eq(WORKSPACE_ID), any(JenkinsConnectRequest.class)))
                 .thenReturn(response());
 
         mockMvc.perform(post("/api/workspaces/{workspaceId}/jenkins/connect", WORKSPACE_ID)
@@ -124,7 +124,7 @@ class JenkinsConnectionControllerTest {
                 .andExpect(status().isUnauthorized());
 
         verify(connectionService, never())
-                .connect(any(), any(), any(JenkinsConnectRequest.class), anyString());
+                .connect(any(), any(), any(JenkinsConnectRequest.class));
     }
 
     @Test
@@ -132,7 +132,7 @@ class JenkinsConnectionControllerTest {
     void connect_whenNotOwner_isForbidden() throws Exception {
         doThrow(new ToolContextException(Reason.NOT_OWNER))
                 .when(connectionService)
-                .connect(eq(userId), eq(WORKSPACE_ID), any(JenkinsConnectRequest.class), anyString());
+                .connect(eq(userId), eq(WORKSPACE_ID), any(JenkinsConnectRequest.class));
 
         mockMvc.perform(post("/api/workspaces/{workspaceId}/jenkins/connect", WORKSPACE_ID)
                         .header("Authorization", "Bearer " + accessToken)
