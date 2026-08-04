@@ -18,6 +18,7 @@ erDiagram
     WORKSPACES ||--|| WORKSPACE_TOOL_CONNECTIONS : "GitLab 프로젝트 연결"
     WORKSPACES ||--o| JENKINS_CONNECTIONS : "Jenkins CI/CD 연동"
     WORKSPACES ||--o{ JENKINS_JOB_INJECTIONS : "웹훅을 주입한 Jenkins job"
+    WORKSPACES ||--o{ JENKINS_BUILD_STATUSES : "job별 최근 빌드 결과"
     WORKSPACES ||--o| NOTION_CONNECTION : "공동 Notion 연결"
     WORKSPACES ||--o{ NOTION_PAGE_PREFERENCES : "공용 페이지 분류"
     WORKSPACES ||--o{ NOTION_DATABASE_MAPPINGS : "기본 Database 매핑"
@@ -181,6 +182,16 @@ erDiagram
         VARCHAR job_full_name "Jenkins job fullName (폴더 안이면 folder/job)"
         VARCHAR item_type "아이템 종류 (FREESTYLE / PIPELINE / MATRIX / MAVEN / OTHER)"
         TIMESTAMP injected_at "주입·재주입 시각"
+    }
+
+    JENKINS_BUILD_STATUSES {
+        BIGSERIAL id PK "고유 ID"
+        BIGINT workspace_id UK "워크스페이스 ID (job_full_name과 복합 유니크)"
+        VARCHAR job_full_name UK "Jenkins job full name (폴더 포함, 예: my-folder/be-ci)"
+        INT build_number "최근 빌드 번호 (역행 수신 무시 기준)"
+        VARCHAR build_status "SUCCESS | FAILURE | UNSTABLE | ABORTED (Jenkins 값 그대로)"
+        TIMESTAMP created_at "생성 시각"
+        TIMESTAMP updated_at "갱신 시각"
     }
 
     WORKSPACES {
