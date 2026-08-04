@@ -52,7 +52,7 @@ String webhookUrl = params.webhookUrl ?: ''
 def jenkins = Jenkins.get()
 
 /** Multibranch가 계산해 만든 브랜치 job에 붙는 property. */
-final String BRANCH_JOB_PROPERTY = 'jenkins.branch.BranchJobProperty'
+final String BRANCH_JOB_PROPERTY = 'org.jenkinsci.plugins.workflow.multibranch.BranchJobProperty'
 
 /**
  * 아이템 클래스를 우리가 쓰는 종류 이름으로 분류한다.

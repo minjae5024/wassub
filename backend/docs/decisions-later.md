@@ -63,7 +63,6 @@
 | Jenkins 웹훅 자동 등록 | 현재는 Jenkins 잡에 웹훅 URL·토큰을 수동 설정한다고 가정한다. 워크스페이스 설정 시점에 SSAGY가 Jenkins에 웹훅을 자동 등록하는 흐름이 필요 | P3 | [flows/jenkins-integration.md](flows/jenkins-integration.md) |
 | Jenkins 빌드 ↔ GitLab MR/커밋 매핑 | Jenkins payload에 GitLab projectId/SHA를 포함시키면 "이 빌드가 어느 MR에 대한 것인지" 연결할 수 있다. 현재는 workspaceId까지만 연결 | P3 | [flows/jenkins-integration.md](flows/jenkins-integration.md) |
 | Jenkins Credential 원격 삭제(연동 해제·워크스페이스 삭제 시) | 연동 해제·워크스페이스 삭제는 우리 DB의 `jenkins_connections`만 지우고 Jenkins에 등록된 Credential은 남긴다. 추가 API 호출·실패 처리 비용을 피한 MVP 방침(`JenkinsConnectionService.disconnect`·`JenkinsWorkspaceCleaner`) | P3 | [flows/account-deletion.md](flows/account-deletion.md) |
-| **Multibranch 브랜치 job의 재인덱싱 생존 미검증** | 2026-07-31 실측에서 Declarative·Scripted·`properties()` 스텝 모두 주입이 유지됨을 확인했으나, Multibranch 하위 브랜치 job은 측정하지 못했다. 로컬 경로를 SCM remote로 쓴 Multibranch가 브랜치 탐색 단계에서 실패했다(인덱싱은 SUCCESS인데 브랜치가 잡히지 않음). 컨테이너 자체가 `Job`이 아니라는 것만 확인됐다. 재현하려면 접근 가능한 git remote가 필요하다. 브랜치 job은 주입 대상에 포함하되 `recomputed=true`로 표시하고 있으며, 소실되더라도 ADR-0010 결정 13의 DB↔Jenkins 대조가 재주입 경로를 제공한다 | P2 | [ADR-0010](adr/0010-jenkins-webhook-url-path-token.md) |
 | **연동 상태 응답에 주입된 job 수 없음** | `GET /jenkins/jobs`로는 주입 현황을 볼 수 있으나 `GET /jenkins/connection` 응답에는 없다. 연동 성공이 알림 동작을 보장하지 않으므로, 연동 화면만 보는 사용자는 "연동했는데 알림이 안 온다"의 원인을 알 수 없다 | P2 | [ADR-0010](adr/0010-jenkins-webhook-url-path-token.md) |
 
 ## ⚠️ 보류/조율 (지금 갈등이거나 미정인 것)
