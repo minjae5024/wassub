@@ -36,7 +36,7 @@ public record JenkinsBuildPayload(String url, Build build) {
     /**
      * @param number 빌드 번호
      * @param phase  {@code QUEUED} | {@code STARTED} | {@code COMPLETED} | {@code FINALIZED}
-     * @param status {@code SUCCESS} | {@code FAILURE} | {@code UNSTABLE} | {@code ABORTED}.
+     * @param status {@code SUCCESS} | {@code FAILURE} | {@code UNSTABLE} | {@code NOT_BUILT} | {@code ABORTED}.
      *               대문자 그대로 다룬다 — 소문자로 매핑하면 표현할 수 없는 값이 생긴다
      * @param url    빌드의 상대 경로. 예: {@code job/my-folder/job/be-ci/42/}
      */

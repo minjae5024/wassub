@@ -283,6 +283,26 @@ class JenkinsWebhookServiceTest {
         assertThat(capturePublishedEvent().jobName()).isEqualTo("probe-mb/plus+br");
     }
 
+    /**
+     * Jenkins는 job 이름 길이를 제한하지 않는다(실측: 300자도 통과). 컬럼 길이를 넘기면 insert가
+     * 실패해 500이 되고, {@code retries=3} 때문에 같은 요청이 네 번 오며 그 500 응답 경로에는
+     * 검증 토큰이 실려 있다.
+     */
+    @Test
+    @DisplayName("job full name이 컬럼 길이를 넘으면 저장하지 않고 무시한다")
+    void receive_whenJobFullNameTooLong_isIgnored() {
+        // given
+        stubAuthorized();
+        String tooLong = "x".repeat(JenkinsBuildStatus.JOB_FULL_NAME_MAX_LENGTH + 1);
+
+        // when & then
+        assertThatCode(() -> service.receive(WORKSPACE_ID, SECRET,
+                payload("job/" + tooLong + "/", 1, "FINALIZED", "SUCCESS")))
+                .doesNotThrowAnyException();
+        verify(buildStatusRepository, never()).save(any());
+        verify(eventBus, never()).publish(any());
+    }
+
     @Test
     @DisplayName("FINALIZED가 아닌 phase는 저장도 발행도 하지 않고 무시한다")
     void receive_nonFinalizedPhase_isIgnored() {

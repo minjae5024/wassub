@@ -182,9 +182,9 @@ sequenceDiagram
 
 - `jobName`: Jenkins job **full name**. 폴더 안이면 `my-folder/be-ci` 형태다. 웹훅 페이로드의
   `name`은 폴더 경로가 빠진 leaf 이름이라 쓰지 않는다([ADR-0014](../adr/0014-jenkins-build-status-storage.md) 결정 1).
-- `status`: `SUCCESS` | `FAILURE` | `UNSTABLE` | `ABORTED`. **Jenkins가 보낸 대문자 그대로**다.
-  네 값 모두 실제 빌드로 확인했다. 다만 플러그인이 이 넷만 보낸다는 보장은 없으므로 프론트는
-  모르는 값이 와도 깨지지 않게 다룬다(ADR-0014 결정 5).
+- `status`: `SUCCESS` | `FAILURE` | `UNSTABLE` | `NOT_BUILT` | `ABORTED`. **Jenkins가 보낸
+  대문자 그대로**다(`hudson.model.Result`의 다섯 값). 플러그인이 이 다섯만 보낸다는 보장은
+  없으므로 프론트는 모르는 값이 와도 깨지지 않게 다룬다(ADR-0014 결정 5).
 - `logUrl`: Jenkins 콘솔 로그 페이지. 실패 시 프론트가 링크로 노출. 로그 **본문**은 싣지 않는다
   (ADR-0009 결정 9).
 - 프론트 예시 매핑: `FAILURE` → 실패 알림 + logUrl, `SUCCESS` → GitLab API로 Commit Status 최종 확인.

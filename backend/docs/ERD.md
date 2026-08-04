@@ -189,7 +189,7 @@ erDiagram
         BIGINT workspace_id UK "워크스페이스 ID (job_full_name과 복합 유니크)"
         VARCHAR job_full_name UK "Jenkins job full name (폴더 포함, 예: my-folder/be-ci)"
         INT build_number "최근 빌드 번호 (역행 수신 무시 기준)"
-        VARCHAR build_status "SUCCESS | FAILURE | UNSTABLE | ABORTED (Jenkins 값 그대로)"
+        VARCHAR build_status "SUCCESS | FAILURE | UNSTABLE | NOT_BUILT | ABORTED (Jenkins 값 그대로)"
         TIMESTAMP created_at "생성 시각"
         TIMESTAMP updated_at "갱신 시각"
     }
