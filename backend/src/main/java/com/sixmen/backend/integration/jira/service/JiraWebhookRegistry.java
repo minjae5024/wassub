@@ -5,15 +5,16 @@ import com.sixmen.backend.integration.jira.config.JiraProperties;
 import com.sixmen.backend.integration.jira.entity.JiraWorkspaceConnection;
 import com.sixmen.backend.integration.jira.entity.WebhookStatus;
 import com.sixmen.backend.integration.jira.repository.JiraWorkspaceConnectionRepository;
-import java.security.SecureRandom;
-import java.time.Duration;
-import java.time.Instant;
-import java.util.Base64;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
 
 /**
  * 동적 웹훅의 등록·갱신 관리. <b>팀(workspace) 단위</b>다.
@@ -31,6 +32,10 @@ public class JiraWebhookRegistry {
 
     private static final Duration REFRESH_THRESHOLD = Duration.ofDays(7);
     private static final int TOKEN_BYTES = 32;
+
+    // Why: 동적 웹훅은 이슈 계열 이벤트에 jqlFilter가 필수다(빈 값은 "Empty JQL search not supported"로
+    // 거부됨). "모든 이슈"를 뜻하도록 모든 이슈가 만족하는 조건을 준다.
+    private static final String MATCH_ALL_JQL = "created >= \"1970-01-01\"";
 
     private final JiraProperties properties;
     private final JiraWebhookClient webhookClient;
@@ -83,8 +88,8 @@ public class JiraWebhookRegistry {
                 context,
                 properties.webhookUrl(connection.getWebhookToken()),
                 properties.webhook().events(),
-                // 필터 없음 = 팀 토큰이 볼 수 있는 모든 이슈 이벤트. 팀 프로젝트로 좁히려면 별도 저장 필요.
-                "");
+                // 팀 토큰이 볼 수 있는 모든 이슈 이벤트. 팀 프로젝트로 좁히려면 별도 저장 필요.
+                MATCH_ALL_JQL);
 
         if (webhookId == null) {
             connection.changeWebhook(null, null, WebhookStatus.FAILED);
