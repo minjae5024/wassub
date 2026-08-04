@@ -10,7 +10,7 @@ import java.time.Instant;
  * SSE 인프라({@code notification/sse})는 이 인터페이스만 알고 구체 타입을 모른다 — {@code type}/
  * {@code data}만 그대로 실어 전달하므로, 발행자/이벤트가 늘어도 인프라는 바뀌지 않는다.
  */
-public sealed interface WorkspaceEvent permits JiraBoardUpdated {
+public sealed interface WorkspaceEvent permits CicdBuildEvent, JiraBoardUpdated {
 
     /** SSE {@code event:} 이름이자 프론트 분기 키(예: {@code jira.board.updated}). */
     String type();

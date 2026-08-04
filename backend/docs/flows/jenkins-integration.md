@@ -24,8 +24,8 @@ Jenkins (사용자 EC2)
 - **GitLab Commit Status**는 SSAGY가 아닌 GitLab이 들고 있는 "진실"이다. 프론트는 GitLab
   API(워크스페이스 PAT 사용)로 언제든 빌드 상태를 재조회할 수 있다. 알림을 놓쳐도 여기서
   복구된다(→ "사실만 전달" 설계).
-- **SSAGY 웹훅**은 실시간 알림 트리거 전용이다. 현재는 수신·검증 후 로깅까지만 구현돼 있고,
-  이벤트 버스 발행은 SSE 인프라와 함께 후속 작업이다.
+- **SSAGY 웹훅**은 실시간 알림 트리거 전용이다. 수신·검증 후 job별 최근 빌드 상태를 갱신하고
+  이벤트 버스로 `cicd.build`를 발행한다.
 
 이 둘을 분리한 이유는 GitLab이 Jenkins CI를 직접 다루지 않기 때문이다 — GitLab Pipeline
 웹훅은 GitLab 자체 CI를 쓸 때만 발생하고, Jenkins를 쓰면 GitLab은 "누군가 커밋에 상태를
@@ -39,13 +39,17 @@ sequenceDiagram
     participant Ctl as JenkinsConnectionController
     participant Svc as JenkinsWebhookService
     participant Repo as JenkinsConnectionRepository
+    participant DB as jenkins_build_statuses
+    participant Bus as DashboardEventBus
 
     JK->>Ctl: POST /api/workspaces/5/jenkins/webhook/{secret}<br/>(payload)
     Ctl->>Svc: receive(workspaceId=5, secret, payload)
     Svc->>Repo: findByWorkspaceId(5)
     Repo-->>Svc: JenkinsConnection
     Svc->>Svc: 저장된 secret 복호화 → 상수시간 비교
-    Svc->>Svc: payload 로깅
+    Svc->>Svc: payload 파싱 · phase≠FINALIZED면 여기서 종료
+    Svc->>DB: job full name 기준 upsert<br/>(빌드 번호가 저장값 이하면 무시)
+    Svc->>Bus: publish(CicdBuildEvent)
     Svc-->>Ctl: void
     Ctl-->>JK: 200
 ```
@@ -88,15 +92,13 @@ Notification Plugin이 보내는 형태로 확정됐다(ADR-0010 결정 4). 주�
 `jenkins_url`과 상대 경로 `build.url`로 조립해야 한다(ADR-0010 결정 10). 실측 근거는
 [ADR-0011](../adr/0011-jenkins-webhook-injection-state.md) 참조.
 
-**현재 `JenkinsWebhookService`는 payload를 로깅만 하고 파싱·저장하지 않는다.** 저장 스키마는
-ADR-0010 결정 11에 따라 대시보드 요구사항이 정해진 뒤 다룬다.
+파싱은 우리가 쓰는 필드만 한다 — 최상위 `url`, `build.number`, `build.phase`, `build.status`,
+`build.url`. `name`은 폴더 경로가 빠져 있고 `full_url`은 신뢰할 수 없어 매핑조차 하지 않는다
+([ADR-0014](../adr/0014-jenkins-build-status-storage.md) 결정 1·7).
 
-## `cicd.build` 이벤트 (SSE 명세) — 미구현
+## `cicd.build` 이벤트 (SSE 명세)
 
-> **아직 코드가 없다.** SSE 인프라(`notification/sse`, `DashboardEventBus`)와 payload 파싱이
-> 모두 미구현이라 이 절은 **설계 명세**다. 현재 수신 흐름은 로깅에서 끝난다.
-
-구현되면 [`sse-notification.md`](sse-notification.md)의 명세를 따른다:
+[`sse-notification.md`](sse-notification.md)의 명세를 따른다:
 
 ```json
 {
@@ -104,18 +106,23 @@ ADR-0010 결정 11에 따라 대시보드 요구사항이 정해진 뒤 다룬�
   "workspaceId": 5,
   "occurredAt": "...",
   "data": {
-    "jobId": "wassub-build-99",
-    "status": "running",
-    "stage": "test",
-    "logUrl": "http://user-ec2:8080/job/wassub-build/99/console"
+    "jobName": "my-folder/be-ci",
+    "buildNumber": 42,
+    "status": "SUCCESS",
+    "logUrl": "http://user-ec2:8080/job/my-folder/job/be-ci/42/console"
   }
 }
 ```
 
-- `status`: `running` | `success` | `failed` | `aborted`
-- `stage`: `build` | `test` | `deploy` | null
-- `jobId`: 같은 빌드의 여러 단계 메시지를 묶는 키(종류 B 진행 스트림 식별자)
-- `logUrl`: Jenkins 로그 페이지. SSAGY는 로그 본문을 저장/전달하지 않는다.
+- `jobName`: Jenkins job **full name**. 페이로드의 `name`은 폴더 경로가 빠진 leaf 이름이라
+  쓰지 않는다([ADR-0014](../adr/0014-jenkins-build-status-storage.md) 결정 1).
+- `buildNumber`: 빌드 번호. `jobName`과 함께 빌드를 식별한다.
+- `status`: `SUCCESS` | `FAILURE` | `UNSTABLE` | `ABORTED` — Jenkins가 보낸 대문자 그대로.
+- `logUrl`: Jenkins 로그 페이지. 저장된 `jenkins_url` + 페이로드의 상대 경로로 조립한다
+  (ADR-0010 결정 10). SSAGY는 로그 본문을 저장/전달하지 않는다.
+
+**빌드 1회에 이벤트 1건**이다. 진행 중 상태는 오지 않는다 — 주입 엔드포인트가
+`event=finalized` 고정이고 수신 측도 `phase != FINALIZED`를 버린다(ADR-0010 결정 4).
 
 ## 로그 처리 원칙
 
@@ -231,7 +238,11 @@ integration/jenkins/
 ```
 integration/jenkins/
 ├── controller/JenkinsConnectionController.java — POST .../jenkins/webhook/{secret} (permitAll)
-└── service/JenkinsWebhookService.java          — 경로 토큰 검증 + payload 로깅
+├── service/JenkinsWebhookService.java          — 경로 토큰 검증 + 파싱 + 상태 저장 + 이벤트 발행
+├── dto/JenkinsBuildPayload.java                — 우리가 쓰는 필드만 매핑
+├── domain/JenkinsBuildStatus.java              — job별 최근 빌드 결과
+├── service/JenkinsBuildStatusCleaner.java      — 워크스페이스 삭제 시 상태 행 정리
+└── exception/JenkinsWebhookExceptionHandler.java — 401 응답·로그에서 경로 토큰 마스킹
 ```
 
 수신은 아직 별도 패키지로 분리하지 않았다. 연동 컨트롤러가 수신 엔드포인트를 함께 들고 있고,
@@ -241,18 +252,36 @@ integration/jenkins/
 
 | 상황 | 응답 |
 |---|---|
-| 연동 없음 / 토큰 불일치 / 토큰 누락 | 401 — 사유를 구분하지 않는다. 발신자에게 힌트를 주지 않기 위함이며 원인은 로그에만 남긴다 |
-| 정상 수신 | 200 |
+| 연동 없음 / 토큰 불일치 / 토큰 누락 | 401 — 사유를 구분하지 않는다. 발신자에게 힌트를 주지 않기 위함이며 원인은 로그에만 남긴다. 응답 `path`와 로그에서 경로의 토큰을 `***`로 가린다 |
+| payload 파싱 실패 | 200 (무시하고 경고 로그) |
+| 본문 없음 / 빈 본문 | 200 (무시하고 경고 로그) |
+| `phase=FINALIZED`지만 필수값 누락 | 200 (무시하고 경고 로그) |
+| 처리하지 않는 phase / 역행한 빌드 번호 | 200 (무시) |
+| 정상 수신 | 200 (publish 성공 여부와 무관 — SSE는 best-effort) |
 
 > 거부 사유는 백엔드 로그로만 구분된다.
 > `Jenkins webhook received for unknown workspace {}` / `Jenkins webhook rejected for workspace {}: {사유}`
 
+**왜 파싱 실패가 400이 아닌가**: 주입하는 엔드포인트가 `retries=3`이라 4xx를 주면 같은
+페이로드가 세 번 더 온다. 재시도해도 결과가 같은 실패는 알릴 이유가 없다
+([ADR-0014](../adr/0014-jenkins-build-status-storage.md) 결정 6).
+
+**필수값**은 job을 식별하고 딥링크를 만들기 위한 최소 집합이다 — 최상위 `url`,
+`build.number`, `build.status`, `build.url`. 하나라도 없으면 저장도 발행도 하지 않는다.
+
+**401 응답의 경로 마스킹**: 수신 URL은 마지막 세그먼트가 검증 토큰이므로(ADR-0010 결정 1)
+경로를 그대로 남기면 로그와 응답 본문에 토큰이 실린다. 이 컨트롤러 전용
+`JenkinsWebhookExceptionHandler`가 `/webhook/` 뒤를 가린다. 토큰이 없는 연동 등록·조회·해제
+경로는 그대로 남는다.
+
 ## 미해결 / 이후 과제
 
-- **수신 payload 파싱·저장**: 현재는 로깅만 한다. 저장 스키마는 대시보드 요구사항 확정 후
-  ([ADR-0010](../adr/0010-jenkins-webhook-url-path-token.md) 결정 11).
-- **실시간 화면 반영**: SSE 인프라가 없어 빌드 알림을 브라우저로 밀 수 없다
-  ([ADR-0009](../adr/0009-sse-notification-architecture.md)).
+- **빌드 이력·상세 조회**: job별 최근 1건만 저장한다. 최근 N개 이력과 상세(누가·브랜치·소요시간)는
+  필요할 때 Jenkins API로 조회한다 — 별도 티켓
+  ([ADR-0014](../adr/0014-jenkins-build-status-storage.md) 결정 2).
+- **프론트 SSE 클라이언트**: 백엔드 발행은 동작하지만 브라우저에서 구독하는 코드가 없다.
+  네이티브 `EventSource`는 헤더를 실을 수 없어 쓸 수 없다
+  ([decisions-later.md](../decisions-later.md) 참조).
 - **Multibranch 브랜치 job의 재인덱싱 생존**: 주입은 되지만 재인덱싱 후에도 남는지 미검증이다.
   ([decisions-later.md](../decisions-later.md) 참조)
 - **job 추가 시 재주입 필요**: 자동 감지·자동 주입은 하지 않는다

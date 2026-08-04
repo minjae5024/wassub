@@ -100,21 +100,23 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     participant JK as Jenkins (사용자 EC2)
-    participant Ctl as JenkinsWebhookController
-    participant Rcv as JenkinsWebhookReceiver
+    participant Ctl as JenkinsConnectionController
+    participant Svc as JenkinsWebhookService
+    participant DB as jenkins_build_statuses
     participant GL as GitLab
     participant Bus as DashboardEventBus
     participant B as 브라우저
 
-    JK->>Ctl: POST /api/workspaces/5/jenkins/webhooks (token, payload)
+    JK->>Ctl: POST /api/workspaces/5/jenkins/webhook/{secret} (payload)
     Note over JK,GL: 동시에 Jenkins가 GitLab Commit Status API로<br/>커밋에 빌드 결과 기록 (✓/✗)
-    Ctl->>Rcv: receive(workspaceId, token, payload)
-    Rcv->>Rcv: 토큰 검증 · payload 파싱(상태/단계/logUrl)
-    Rcv->>Bus: publish(CicdBuildEvent(workspaceId, jobId, status, stage, logUrl))
+    Ctl->>Svc: receive(workspaceId, secret, payload)
+    Svc->>Svc: 경로 토큰 상수시간 비교 (불일치 → 401)
+    Svc->>Svc: payload 파싱 · phase≠FINALIZED면 여기서 종료
+    Svc->>DB: job full name 기준 upsert<br/>(빌드 번호가 저장값 이하면 무시)
+    Svc->>Bus: publish(CicdBuildEvent(workspaceId, jobName, buildNumber, status, logUrl))
     Bus->>B: SSE "cicd.build" 이벤트 전달
-    B->>B: status=running → 스피너 표시
-    B->>B: status=failed → logUrl 링크 노출
-    B->>B: status=success → GitLab API로 Commit Status 재조회
+    B->>B: status=FAILURE → 실패 알림 + logUrl 링크
+    B->>B: status=SUCCESS → GitLab API로 Commit Status 재조회
 ```
 
 **Jenkins의 라우팅 키**: URL에 `workspaceId`가 박혀 있어(`POST /api/workspaces/{id}/jenkins/webhooks`)
@@ -162,7 +164,7 @@ sequenceDiagram
 - 프론트 예시 매핑: MR 상세 화면이면 상세 재조회, 목록 화면이면 목록(현재 필터 유지) 재조회,
   항상 토스트.
 
-### `cicd.build` (MVP — Jenkins)
+### `cicd.build` (구현됨 — Jenkins)
 
 ```json
 {
@@ -170,19 +172,29 @@ sequenceDiagram
   "workspaceId": 5,
   "occurredAt": "...",
   "data": {
-    "jobId": "wassub-build-99",
-    "status": "running",
-    "stage": "test",
-    "logUrl": "http://user-ec2:8080/job/wassub-build/99/console"
+    "jobName": "my-folder/be-ci",
+    "buildNumber": 42,
+    "status": "SUCCESS",
+    "logUrl": "http://user-ec2:8080/job/my-folder/job/be-ci/42/console"
   }
 }
 ```
 
-- `status`: `running` | `success` | `failed` | `aborted`
-- `stage`: `build` | `test` | `deploy` | null(전체 완료 등)
-- `logUrl`: Jenkins 로그 페이지. 실패 시 프론트가 링크로 노출.
-- 프론트 예시 매핑: `running` → 단계 스피너, `failed` → 실패 알림 + logUrl, `success` →
-  GitLab API로 Commit Status 최종 확인.
+- `jobName`: Jenkins job **full name**. 폴더 안이면 `my-folder/be-ci` 형태다. 웹훅 페이로드의
+  `name`은 폴더 경로가 빠진 leaf 이름이라 쓰지 않는다([ADR-0014](../adr/0014-jenkins-build-status-storage.md) 결정 1).
+- `status`: `SUCCESS` | `FAILURE` | `UNSTABLE` | `ABORTED`. **Jenkins가 보낸 대문자 그대로**다.
+  네 값 모두 실제 빌드로 확인했다. 다만 플러그인이 이 넷만 보낸다는 보장은 없으므로 프론트는
+  모르는 값이 와도 깨지지 않게 다룬다(ADR-0014 결정 5).
+- `logUrl`: Jenkins 콘솔 로그 페이지. 실패 시 프론트가 링크로 노출. 로그 **본문**은 싣지 않는다
+  (ADR-0009 결정 9).
+- 프론트 예시 매핑: `FAILURE` → 실패 알림 + logUrl, `SUCCESS` → GitLab API로 Commit Status 최종 확인.
+
+**빌드 1회에 이벤트 1건이다.** 우리가 주입하는 엔드포인트는 `event=finalized` 고정이고,
+수신 측도 `phase != FINALIZED`는 버린다(ADR-0010 결정 4). 진행 중(`running`) 상태는 오지 않으므로
+단계별 스피너는 이 이벤트로 만들 수 없다. Notification 플러그인은 `stage`(build/test/deploy)를
+주지 않는다 — 초기 명세에 있던 `stage`·`jobId` 필드는 실데이터 확인 후 삭제했다.
+
+같은 빌드가 재전송되거나 빌드 번호가 역순으로 도착하면 이벤트를 발행하지 않는다(ADR-0014 결정 4).
 
 ### `jira.board.updated` (구현됨 — Jira)
 
