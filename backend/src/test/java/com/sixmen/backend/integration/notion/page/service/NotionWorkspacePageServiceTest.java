@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.inOrder;
 
 import com.sixmen.backend.global.exception.BusinessException;
 import com.sixmen.backend.integration.notion.client.NotionPageSearchResult;
@@ -18,6 +19,7 @@ import com.sixmen.backend.integration.notion.page.domain.NotionPageCategory;
 import com.sixmen.backend.integration.notion.page.dto.NotionPagePreferenceRequest;
 import com.sixmen.backend.integration.notion.page.dto.NotionPageResponse;
 import com.sixmen.backend.integration.notion.page.dto.NotionPageSearchResponse;
+import com.sixmen.backend.integration.notion.page.dto.NotionPageMarkdownResponse;
 import com.sixmen.backend.integration.notion.page.repository.NotionPagePreferenceRepository;
 import com.sixmen.backend.integration.notion.service.NotionApiService;
 import com.sixmen.backend.workspace.service.WorkspaceAuthorizationService;
@@ -30,6 +32,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.InjectMocks;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
@@ -48,6 +51,20 @@ class NotionWorkspacePageServiceTest {
     @Mock private NotionApiService notionApiService;
     @Mock private NotionPagePreferenceRepository preferenceRepository;
     @InjectMocks private NotionWorkspacePageService service;
+
+    /** 멤버 권한 검사가 Provider 조회보다 먼저 실행되고 Markdown 원문은 그대로 응답 DTO에 담긴다. */
+    @Test
+    void retrieveMarkdown_memberAuthorizationPrecedesProviderLookupAndPreservesMarkdown() {
+        String markdown = "\n# Raw\n  ";
+        when(notionApiService.retrievePageMarkdown(WORKSPACE_ID, PAGE_ID)).thenReturn(markdown);
+
+        NotionPageMarkdownResponse response = service.retrieveMarkdown(MEMBER_ID, WORKSPACE_ID, PAGE_ID);
+
+        assertThat(response).isEqualTo(new NotionPageMarkdownResponse(markdown));
+        InOrder order = inOrder(authorizationService, notionApiService);
+        order.verify(authorizationService).requireMember(MEMBER_ID, WORKSPACE_ID);
+        order.verify(notionApiService).retrievePageMarkdown(WORKSPACE_ID, PAGE_ID);
+    }
 
     @Test
     void search_memberSearch_mergesWorkspaceSharedFavoriteAndImportant() {

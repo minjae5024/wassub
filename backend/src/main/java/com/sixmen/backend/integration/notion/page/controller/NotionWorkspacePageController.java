@@ -4,6 +4,7 @@ import com.sixmen.backend.global.exception.BusinessException;
 import com.sixmen.backend.global.response.ApiResponse;
 import com.sixmen.backend.integration.notion.page.domain.NotionPageCategory;
 import com.sixmen.backend.integration.notion.page.dto.NotionPagePreferenceRequest;
+import com.sixmen.backend.integration.notion.page.dto.NotionPageMarkdownResponse;
 import com.sixmen.backend.integration.notion.page.dto.NotionPageResponse;
 import com.sixmen.backend.integration.notion.page.dto.NotionPageSearchResponse;
 import com.sixmen.backend.integration.notion.page.service.NotionWorkspacePageService;
@@ -54,6 +55,15 @@ public class NotionWorkspacePageController {
             @PathVariable Long workspaceId,
             @RequestParam NotionPageCategory category) {
         return ApiResponse.success(workspacePageService.listRegistered(userId, workspaceId, category));
+    }
+
+    /** Notion이 렌더링한 페이지 Markdown을 후처리 없이 반환한다. */
+    @GetMapping("/{pageId}/markdown")
+    public ApiResponse<NotionPageMarkdownResponse> retrieveMarkdown(
+            @AuthenticationPrincipal Long userId,
+            @PathVariable Long workspaceId,
+            @PathVariable String pageId) {
+        return ApiResponse.success(workspacePageService.retrieveMarkdown(userId, workspaceId, pageId));
     }
 
     /** OWNER가 하나의 Notion 페이지에 대한 favorite·important 공용 상태를 교체한다. */

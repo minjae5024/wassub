@@ -5,6 +5,7 @@ import com.sixmen.backend.integration.notion.client.NotionPageSummary;
 import com.sixmen.backend.integration.notion.page.domain.NotionPageCategory;
 import com.sixmen.backend.integration.notion.page.domain.NotionPagePreference;
 import com.sixmen.backend.integration.notion.page.dto.NotionPagePreferenceRequest;
+import com.sixmen.backend.integration.notion.page.dto.NotionPageMarkdownResponse;
 import com.sixmen.backend.integration.notion.page.dto.NotionPageResponse;
 import com.sixmen.backend.integration.notion.page.dto.NotionPageSearchResponse;
 import com.sixmen.backend.integration.notion.page.repository.NotionPagePreferenceRepository;
@@ -76,6 +77,13 @@ public class NotionWorkspacePageService {
                 .filter(preference -> hasCategory(preference, category))
                 .map(NotionPageResponse::from)
                 .toList();
+    }
+
+    /** 멤버 권한을 검증한 뒤 Notion이 반환한 Markdown을 변경 없이 전달한다. */
+    public NotionPageMarkdownResponse retrieveMarkdown(Long userId, Long workspaceId, String pageId) {
+        authorizationService.requireMember(userId, workspaceId);
+        return new NotionPageMarkdownResponse(
+                notionApiService.retrievePageMarkdown(workspaceId, pageId));
     }
 
     /**

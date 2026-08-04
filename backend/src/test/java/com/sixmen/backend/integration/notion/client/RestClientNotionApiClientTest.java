@@ -41,6 +41,7 @@ class RestClientNotionApiClientTest {
     private static final URI USERS_ME_URI = URI.create("https://api.notion.com/v1/users/me");
     private static final URI SEARCH_URI = URI.create("https://api.notion.com/v1/search");
     private static final URI PAGE_URI = URI.create("https://api.notion.com/v1/pages/page-id");
+    private static final URI PAGE_MARKDOWN_URI = URI.create("https://api.notion.com/v1/pages/page-id/markdown");
     private static final URI PAGES_URI = URI.create("https://api.notion.com/v1/pages");
     private static final String ACCESS_TOKEN = "secret-access-token";
 
@@ -240,6 +241,39 @@ class RestClientNotionApiClientTest {
         assertThat(result.url()).isEqualTo("https://www.notion.so/page-id");
         assertThat(result.icon()).isEqualTo("\uD83D\uDE80");
         assertThat(result.lastEditedTime()).isEqualTo("2026-07-28T01:02:03.000Z");
+        server.verify();
+    }
+
+    /** Markdown 조회는 전용 endpoint를 한 번 호출하고 Notion 확장 태그와 공백을 가공하지 않아야 한다. */
+    @Test
+    void retrievePageMarkdown_sendsSingleGetAndPreservesRawMarkdown() {
+        String markdown = "\n# Agenda\n\n<page url=\"https://notion.so/child\">Child</page>  \n";
+        server.expect(once(), requestTo(PAGE_MARKDOWN_URI))
+                .andExpect(method(HttpMethod.GET))
+                .andExpect(header(HttpHeaders.AUTHORIZATION, "Bearer " + ACCESS_TOKEN))
+                .andExpect(header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE))
+                .andExpect(header("Notion-Version", "2026-03-11"))
+                .andRespond(withSuccess("""
+                        {"object":"page_markdown","id":"page-id",
+                         "markdown":"\\n# Agenda\\n\\n<page url=\\\"https://notion.so/child\\\">Child</page>  \\n",
+                         "truncated":true,"unknown_block_ids":["unknown-id"],
+                         "developer_survey":"https://example.com/survey","request_id":"req-secret"}
+                        """, MediaType.APPLICATION_JSON));
+
+        assertThat(client.retrievePageMarkdown(ACCESS_TOKEN, "page-id")).isEqualTo(markdown);
+        server.verify();
+    }
+
+    /** 2xx여도 markdown 필드가 없으면 성공으로 위장하지 않고 안전한 Provider 응답 오류로 처리한다. */
+    @Test
+    void retrievePageMarkdown_rejectsMissingMarkdown() {
+        server.expect(requestTo(PAGE_MARKDOWN_URI))
+                .andRespond(withSuccess("{\"object\":\"page_markdown\",\"id\":\"page-id\"}",
+                        MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> client.retrievePageMarkdown(ACCESS_TOKEN, "page-id"))
+                .isInstanceOfSatisfying(NotionApiException.class, exception ->
+                        assertThat(exception.failure()).isEqualTo(NotionApiFailure.INVALID_RESPONSE));
         server.verify();
     }
 

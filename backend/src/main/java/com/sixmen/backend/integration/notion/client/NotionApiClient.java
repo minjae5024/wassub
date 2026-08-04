@@ -14,6 +14,8 @@ public interface NotionApiClient {
     /** Notion Page ID로 페이지의 등록·표시에 필요한 원본 표시 정보를 조회한다. */
     NotionPageSummary retrievePage(String accessToken, String pageId);
 
+    String retrievePageMarkdown(String accessToken, String pageId);
+
     /** 선택한 Page 아래에 용도별 고정 스키마 Database를 생성한다. */
     NotionDatabaseResource createDatabase(String accessToken, String parentPageId, NotionDatabasePurpose purpose);
 

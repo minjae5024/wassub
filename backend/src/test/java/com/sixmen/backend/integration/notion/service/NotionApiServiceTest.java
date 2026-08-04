@@ -135,6 +135,35 @@ class NotionApiServiceTest {
         verify(apiClient).retrievePage("latest-access-token", "page-id");
     }
 
+    /** 정상 token에서는 Markdown 원문을 한 번만 조회하고 refresh 경계를 호출하지 않는다. */
+    @Test
+    void retrievePageMarkdown_usesWorkspaceTokenAndPreservesMarkdown() {
+        String markdown = "\n# Raw\n  ";
+        when(accessTokenService.load(SERVICE_USER_ID)).thenReturn(FIRST_SNAPSHOT);
+        when(apiClient.retrievePageMarkdown("first-access-token", "page-id")).thenReturn(markdown);
+
+        assertThat(service.retrievePageMarkdown(SERVICE_USER_ID, "page-id")).isEqualTo(markdown);
+
+        verify(apiClient, times(1)).retrievePageMarkdown("first-access-token", "page-id");
+        verifyNoInteractions(tokenRefreshService);
+    }
+
+    /** Markdown 조회의 첫 401도 공통 recovery 경계에서 최신 token으로 정확히 한 번 재시도한다. */
+    @Test
+    void retrievePageMarkdown_retriesOnceWithLatestTokenAfter401() {
+        when(accessTokenService.load(SERVICE_USER_ID)).thenReturn(FIRST_SNAPSHOT, LATEST_SNAPSHOT);
+        when(apiClient.retrievePageMarkdown("first-access-token", "page-id"))
+                .thenThrow(new NotionApiException(NotionApiFailure.UNAUTHORIZED));
+        when(tokenRefreshService.refreshIfUnchanged(SERVICE_USER_ID, "first-access-ciphertext"))
+                .thenReturn(NotionTokenRefreshOutcome.REFRESHED);
+        when(apiClient.retrievePageMarkdown("latest-access-token", "page-id")).thenReturn("# latest");
+
+        assertThat(service.retrievePageMarkdown(SERVICE_USER_ID, "page-id")).isEqualTo("# latest");
+
+        verify(apiClient).retrievePageMarkdown("first-access-token", "page-id");
+        verify(apiClient).retrievePageMarkdown("latest-access-token", "page-id");
+    }
+
     /** 다른 요청이 갱신한 경우에도 최신 snapshot을 읽어 한 번만 재시도해야 한다. */
     @Test
     void retriesOnceWithLatestSnapshotWhenAlreadyRefreshed() {
