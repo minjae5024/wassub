@@ -33,9 +33,9 @@ public class JiraWebhookRegistry {
     private static final Duration REFRESH_THRESHOLD = Duration.ofDays(7);
     private static final int TOKEN_BYTES = 32;
 
-    // Why: 동적 웹훅은 이슈 계열 이벤트에 jqlFilter가 필수다(빈 값은 "Empty JQL search not supported"로
-    // 거부됨). "모든 이슈"를 뜻하도록 모든 이슈가 만족하는 조건을 준다.
-    private static final String MATCH_ALL_JQL = "created >= \"1970-01-01\"";
+    // Why: 동적 웹훅 JQL은 지원 필드가 제한적이라 created·updated 등을 못 쓴다("Clause created is unsupported").
+    // 지원되는 project 절로 팀 프로젝트만 구독한다.
+    private static final String WEBHOOK_JQL = "project = SCRUM";
 
     private final JiraProperties properties;
     private final JiraWebhookClient webhookClient;
@@ -88,8 +88,7 @@ public class JiraWebhookRegistry {
                 context,
                 properties.webhookUrl(connection.getWebhookToken()),
                 properties.webhook().events(),
-                // 팀 토큰이 볼 수 있는 모든 이슈 이벤트. 팀 프로젝트로 좁히려면 별도 저장 필요.
-                MATCH_ALL_JQL);
+                WEBHOOK_JQL);
 
         if (webhookId == null) {
             connection.changeWebhook(null, null, WebhookStatus.FAILED);
