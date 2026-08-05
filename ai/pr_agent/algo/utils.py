@@ -104,6 +104,41 @@ def unique_strings(input_list: List[str]) -> List[str]:
     return unique_list
 
 
+"""사람이 읽는 순서. LLM 생성 순서와 의도적으로 다르다.
+
+생성은 "결함 먼저, 요약 나중"이다 — 요약을 먼저 쓰게 하면 LLM이 그 요약과의 일관성을
+지키려고 결함 보고를 누그러뜨린다. 표시는 반대로 "요약 먼저"여야 한다: 변경을 이해한
+뒤에 위험과 결함을 봐야 판단이 선다. convert_to_markdown_v2가 딕셔너리를 순회하므로
+키 순서가 곧 표시 순서다.
+
+여기 없는 키는 이 목록 뒤에 원래 순서대로 붙는다 — 새 필드가 조용히 사라지지 않는다.
+"""
+REVIEW_DISPLAY_ORDER = (
+    "change_summary",       # 무엇을·왜·어떻게
+    "impact_and_risk",      # 어디에 영향이 있고 무엇을 사람이 봐야 하는지
+    "verification_gap",     # 무엇이 검증됐고 무엇이 안 됐는지
+    "relevant_tests",
+    "todo_sections",
+    "can_be_split",
+    "key_issues_to_review",  # 확정적 결함은 마지막
+    "security_concerns",
+)
+
+
+def reorder_review_for_display(review: dict) -> dict:
+    """리뷰 딕셔너리를 REVIEW_DISPLAY_ORDER 순으로 재배열한다.
+
+    목록에 없는 키는 뒤에 원래 순서로 보존한다.
+    """
+    if not isinstance(review, dict):
+        return review
+    ordered = {key: review[key] for key in REVIEW_DISPLAY_ORDER if key in review}
+    for key, value in review.items():
+        if key not in ordered:
+            ordered[key] = value
+    return ordered
+
+
 def convert_to_markdown_v2(output_data: dict,
                            gfm_supported: bool = True,
                            incremental_review=None,
@@ -292,7 +327,7 @@ def convert_to_markdown_v2(output_data: dict,
                 markdown_text += f"### {emoji} {key_nice}: {value}\n\n"
 
     if gfm_supported:
-        markdown_text += "<table>\n"
+        markdown_text += "</table>\n"
 
     return markdown_text
 

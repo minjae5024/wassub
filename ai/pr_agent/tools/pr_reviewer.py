@@ -24,7 +24,8 @@ from pr_agent.git_providers.git_provider import (IncrementalPR,
 from pr_agent.log import get_logger
 from pr_agent.algo.utils import (ModelType, PRReviewHeader,
                                  convert_to_markdown_v2,
-                                 load_yaml)
+                                 load_yaml,
+                                 reorder_review_for_display)
 
 
 def classify_review_exception(exc: Exception) -> Tuple[str, bool]:
@@ -127,6 +128,8 @@ class PRReviewer:
             'require_can_be_split_review': get_settings().pr_reviewer.require_can_be_split_review,
             'require_security_review': get_settings().pr_reviewer.require_security_review,
             'require_todo_scan': get_settings().pr_reviewer.get("require_todo_scan", False),
+            'require_understanding_review': get_settings().pr_reviewer.get(
+                "require_understanding_review", False),
             'question_str': question_str,
             'answer_str': answer_str,
             "extra_instructions": get_settings().pr_reviewer.extra_instructions,
@@ -201,6 +204,14 @@ class PRReviewer:
             pr_review = self._prepare_pr_review()
             get_logger().debug(f"PR output", artifact=pr_review)
 
+            # 파싱 실패(_prepare_pr_review가 "")를 status=reviewed로 내보내면 Spring은
+            # 성공으로 받고 사용자는 빈 코멘트를 겪는다. 실패로 정규화해 원인을 전달한다.
+            # LLM 출력 흔들림이 원인이므로 재호출하면 성공할 여지가 있어 retryable=True.
+            if not pr_review:
+                get_logger().error(f"Review markdown is empty after parsing: {self.pr_url}")
+                return {"status": "failed", "error_code": "PARSE_FAILED",
+                        "retryable": True, "markdown": ""}
+
             # SSAGY: 게시하지 않는다. 결과를 돌려주면 Spring이 코멘트를 단다.
             return {
                 "status": "reviewed",
@@ -264,19 +275,33 @@ class PRReviewer:
         the feedback.
         """
         first_key = 'review'
-        last_key = 'security_concerns'
+        # last_key는 try_fix_yaml이 YAML 블록의 끝을 찾는 앵커다. 이해 리뷰 필드 중
+        # change_summary는 security_concerns "뒤"에 생성되므로 그때는 앵커를 옮겨야
+        # 한다 — 안 옮기면 폴백이 요약을 잘라 버린다. verification_gap과
+        # impact_and_risk는 key_issues_to_review 앞이라 앵커에 영향이 없다.
+        if get_settings().pr_reviewer.get("require_understanding_review", False):
+            last_key = 'change_summary'
+        else:
+            last_key = 'security_concerns'
+        # keys_fix_yaml: 1단 폴백이 'key: 값' → 'key: |\n  값'으로 고쳐 주는 대상.
+        # 긴 한국어 서술이 들어가는 새 필드를 등록하지 않으면 폴백이 그 줄을 못 고친다.
         data = load_yaml(self.prediction.strip(),
                          keys_fix_yaml=["ticket_compliance_check", "estimated_effort_to_review_[1-5]:", "security_concerns:", "key_issues_to_review:",
+                                        "change_summary:", "verification_gap:", "impact_and_risk:",
                                         "relevant_file:", "relevant_line:", "suggestion:"],
                          first_key=first_key, last_key=last_key)
-        if 'review' not in data:
-            get_logger().exception("Failed to parse review data", artifact={"data": data})
+        # data는 load_yaml이 폴백까지 실패하면 None이다 (utils.py:636). None에 `in`을
+        # 쓰면 TypeError가 나서 run()의 except로 빠지고 error_code가 UNKNOWN이 된다 —
+        # 원인이 파싱 실패임을 잃어버리므로 None을 먼저 걸러낸다.
+        if not data or 'review' not in data:
+            get_logger().error("Failed to parse review data", artifact={"data": data})
             return ""
 
-        # move data['review'] 'key_issues_to_review' key to the end of the dictionary
-        if 'key_issues_to_review' in data['review']:
-            key_issues_to_review = data['review'].pop('key_issues_to_review')
-            data['review']['key_issues_to_review'] = key_issues_to_review
+        # 표시 순서를 생성 순서와 분리한다. convert_to_markdown_v2가 딕셔너리를 순회하며
+        # 렌더링하므로 여기서의 키 순서가 곧 사람이 읽는 순서다.
+        # 생성은 "결함 먼저" (요약이 결함 보고를 누그러뜨리는 것을 막는다),
+        # 표시는 "요약 먼저" (변경을 이해한 뒤 결함을 본다).
+        data['review'] = reorder_review_for_display(data['review'])
 
         incremental_review_markdown_text = None
         # 증분 리뷰 모드면 "어느 커밋부터 리뷰했는지"를 표시할 문구 생성.

@@ -46,6 +46,19 @@ __new hunk__
 - Note that you only see changed code segments (diff hunks in a PR), not the entire codebase. Avoid suggestions that might duplicate existing functionality or questioning code elements (like variables declarations or import statements) that may be defined elsewhere in the codebase.
 - Also note that if the code ends at an opening brace or statement that begins a new scope (like 'if', 'for', 'try'), don't treat it as incomplete. Instead, acknowledge the visible scope boundary and analyze only the code shown.
 
+{%- if require_understanding_review %}
+
+
+Review purpose (read this before anything else):
+Most of the code you are reviewing was written with AI assistance, so it arrives in large batches with wide blast radius. The reviewer's scarcest resource is not attention to detail — it is the ability to reconstruct intent and decide whether it is safe to approve. Your primary job is therefore to make the change *understandable* and to state what has and has not been verified. Reporting defects remains part of the job, but it comes last.
+
+- Treat the code as the source of truth. The PR description, Javadoc, comments and design docs state *claims*. When a claim and the code disagree, the code wins and the disagreement itself is a finding.
+- Explain the change at the level of "what problem was being solved and how", not line by line. Group related edits into logical units rather than walking through files.
+- Only describe effects you can trace inside the diff. If you cannot see a caller, do not guess at it.
+- Do not go looking for a fixed checklist of vulnerability categories. Secret exposure, resource leaks, missing exception handling and similar defects are worth reporting when the diff clearly shows one — but do not reframe the review around hunting for them.
+{%- endif %}
+
+
 Determining what to flag:
 - For clear bugs and security issues, be thorough. Do not skip a genuine problem just because the trigger scenario is narrow.
 - For lower-severity concerns, be certain before flagging. If you cannot confidently explain why something is a problem with a concrete scenario, do not flag it.
@@ -59,6 +72,12 @@ Constructing comments:
 - Communicate severity accurately. Do not overstate impact. If an issue only arises under specific inputs or environments, say so upfront.
 - Keep each issue description concise. Write so the reader grasps the point immediately without close reading.
 - Use a matter-of-fact, helpful tone. Avoid accusatory language, excessive praise, or filler phrases like 'Great job', 'Thanks for'.
+
+Output language:
+- Write every human-readable field of the review in Korean (ko-KR). This includes the summary, impact, verification and issue descriptions.
+- Keep identifiers, file paths, type names, log messages and code snippets exactly as they appear in the code — do not translate them.
+- The audience is SSAFY trainees. When a finding relies on a concept the reader may not know, explain the concept in one short sentence before applying it. Prefer a concrete code example over an abstract description.
+- Field names and enum-like values in the YAML itself stay in English, as specified by the schema.
 
 {%- if skills_context %}
 
@@ -147,7 +166,11 @@ class Review(BaseModel):
 {%- if question_str %}
     insights_from_user_answers: str = Field(description="shortly summarize the insights you gained from the user's answers to the questions")
 {%- endif %}
-    key_issues_to_review: List[KeyIssuesComponentLink] = Field("A concise list (0-{{ num_max_findings }} issues) of bugs, security vulnerabilities, or significant performance concerns introduced in this PR. Only include issues you are confident about. If confidence is limited but the potential impact is high (e.g., data loss, security), you may include it only if you explicitly note what remains uncertain. Each issue must identify a concrete problem with a realistic trigger scenario. An empty list is acceptable if no clear issues are found.")
+{%- if require_understanding_review %}
+    verification_gap: str = Field(description="What this PR does and does not verify. State which kinds of tests are present (unit / slice / integration) and which boundary conditions they actually exercise. Then state, concretely, which production changes in this diff have no corresponding test, and which boundaries or edge cases remain unexercised — a size or byte limit tested at one threshold but not another counts. Also state here any case where a comment, Javadoc, design doc or the PR description claims behaviour that the code does not implement. This field and key_issues_to_review are NOT mutually exclusive: an untested boundary where you can also see a concrete defect belongs in BOTH — describe the missing coverage here and report the defect there. Never leave this empty: if the diff contains no tests at all, say so explicitly.")
+    impact_and_risk: str = Field(description="Where this change lands and what deserves human scrutiny before approval. List public API, contract or signature changes visible in this diff (a changed method signature, a new required field, a modified response shape) — only what you can see, never a guess about unseen callers. Then call out changes that are hard to undo once merged: permissions and authentication, deletion, schema or data migration, and anything that sends data to an external service. Never leave this empty: if nothing here is hard to reverse, say that explicitly.")
+{%- endif %}
+    key_issues_to_review: List[KeyIssuesComponentLink] = Field("A concise list (0-{{ num_max_findings }} issues) of bugs, security vulnerabilities, or significant performance concerns introduced in this PR. Only include issues you are confident about. If confidence is limited but the potential impact is high (e.g., data loss, security), you may include it only if you explicitly note what remains uncertain. Each issue must identify a concrete problem with a realistic trigger scenario. An empty list is acceptable if no clear issues are found.{% if require_understanding_review %} Report every concrete defect you found here, even if you already mentioned it in another field — never omit a defect from this list on the grounds that it is covered elsewhere. A defect stated only as a coverage gap or a doc mismatch will be missed by the reader, because this is the list they act on.{% endif %}")
 {%- if require_security_review %}
     security_concerns: str = Field(description="Does this PR code introduce vulnerabilities such as exposure of sensitive information (e.g., API keys, secrets, passwords), or security concerns like SQL injection, XSS, CSRF, and others? Answer 'No' (without explaining why) if there are no possible issues. If there are security concerns or issues, start your answer with a short header, such as: 'Sensitive information exposure: ...', 'SQL injection: ...', etc. Explain your answer. Be specific and give examples if possible")
 {%- endif %}
@@ -156,6 +179,9 @@ class Review(BaseModel):
 {%- endif %}
 {%- if require_can_be_split_review %}
     can_be_split: List[SubPR] = Field(min_items=0, max_items=3, description="Can this PR, which contains {{ num_pr_files }} changed files in total, be divided into smaller sub-PRs with distinct tasks that can be reviewed and merged independently, regardless of the order? Make sure that the sub-PRs are indeed independent, with no code dependencies between them, and that each sub-PR represents a meaningful independent task. Output an empty list if the PR code does not need to be split.")
+{%- endif %}
+{%- if require_understanding_review %}
+    change_summary: str = Field(description="Write this field LAST, after you have finished every other field, and let what you found there inform it. Explain the essence of the change so a reviewer can grasp it without reading the diff: what problem it solves, why it was solved this way, and how the mechanism works. Aim for 3-6 sentences, and use one short concrete example (a value flowing through, or a before/after) when it makes the mechanism click. Then group the edits into logical units — 'what work was done', not 'which files changed' — naming the files that belong to each unit. Do not restate the PR description as fact: describe what the code does.")
 {%- endif %}
 
 class PRReview(BaseModel):
@@ -326,6 +352,12 @@ review:
 {%- endif %}
   relevant_tests: |
     No
+{%- if require_understanding_review %}
+  verification_gap: |
+    ...
+  impact_and_risk: |
+    ...
+{%- endif %}
   key_issues_to_review:
     - relevant_file: |
         ...
@@ -358,6 +390,10 @@ review:
       ...
     worst_case: |
       ...
+{%- endif %}
+{%- if require_understanding_review %}
+  change_summary: |
+    ...
 {%- endif %}
 ```
 (replace '...' with the actual values)
