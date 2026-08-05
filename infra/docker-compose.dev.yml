@@ -99,29 +99,6 @@ services:
       - LANGCHAIN_ENDPOINT=${LANGCHAIN_ENDPOINT}
       - LANGCHAIN_API_KEY=${LANGCHAIN_API_KEY}
       - LANGCHAIN_PROJECT=${LANGCHAIN_PROJECT}
-    networks:
-      - global-net
-    healthcheck:
-      test: ["CMD-SHELL", "python3 -c 'import urllib.request; urllib.request.urlopen(\"http://localhost:8000/health\")' || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
-
-  ai:
-    image: project-dev-ai:latest
-    build:
-      context: ../ai
-      dockerfile: Dockerfile
-    ports:
-      - "127.0.0.1:${DEV_AI_PORT:-8000}:8000"
-    environment:
-      - TZ=${TZ:-Asia/Seoul}
-      - BACKEND_BASE_URL=http://backend:8080
-      - INTERNAL_API_KEY=${INTERNAL_API_KEY}
-      - INTERNAL_AI_API_KEY=${INTERNAL_AI_API_KEY}
-      - GMS_BASE_URL=${GMS_BASE_URL:-https://gms.ssafy.io/gmsapi/}
-      - GMS_API_KEY=${GMS_API_KEY}
       - POSTGRES_HOST=${POSTGRES_HOST}
       - POSTGRES_PORT=${POSTGRES_PORT}
       - POSTGRES_DB=${POSTGRES_DB}
@@ -130,7 +107,7 @@ services:
     networks:
       - global-net
     healthcheck:
-      test: ["CMD-SHELL", "python -c 'import urllib.request; urllib.request.urlopen(\"http://127.0.0.1:8000/health\")' || exit 1"]
+      test: ["CMD-SHELL", "python3 -c 'import urllib.request; urllib.request.urlopen(\"http://127.0.0.1:8000/health\")' || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 3
