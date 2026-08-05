@@ -10,9 +10,9 @@ export { getApiBaseUrl } from "@/lib/api/http-client-base";
 type ApiRequestOptions = {
   accessToken?: string;
   authenticated?: boolean;
+  credentials?: RequestCredentials;
   headers?: HeadersInit;
   signal?: AbortSignal;
-  credentials?: RequestCredentials;
 };
 
 export type ApiSuccessResponse<T> = {
@@ -87,9 +87,9 @@ async function requestJson<TResponse>(
   try {
     response = await fetch(`${getApiBaseUrl()}${path}`, {
       ...init,
+      credentials: options.credentials,
       headers,
       signal: options.signal,
-      credentials: options.credentials,
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {
@@ -120,6 +120,16 @@ async function requestJson<TResponse>(
       details?.message ?? "요청을 처리하지 못했습니다.",
       details,
     );
+  }
+
+  if (response.status === 204) {
+    return {
+      success: true,
+      status: response.status,
+      message: "No Content",
+      data: parseData(undefined),
+      timestamp: new Date().toISOString(),
+    };
   }
 
   if (!payload || typeof payload !== "object") {
@@ -239,6 +249,28 @@ export function patchJson<TRequest, TResponse>(
   );
 }
 
+export function putJson<TRequest, TResponse>(
+  path: string,
+  body: TRequest,
+  parseData: (value: unknown) => TResponse,
+  options: ApiRequestOptions = {},
+) {
+  return requestJson(
+    path,
+    {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        ...options.headers,
+      },
+      body: JSON.stringify(body),
+      signal: options.signal,
+    },
+    parseData,
+    options,
+  );
+}
+
 export function deleteJson<TResponse>(
   path: string,
   parseData: (value: unknown) => TResponse,
@@ -254,4 +286,11 @@ export function deleteJson<TResponse>(
     parseData,
     options,
   );
+}
+
+export function deleteWithoutBody(
+  path: string,
+  options: ApiRequestOptions = {},
+) {
+  return deleteJson(path, () => undefined, options);
 }

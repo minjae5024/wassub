@@ -20,6 +20,8 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { MeetingTemplateMenu } from "@/features/notion/components/MeetingTemplateMenu";
 import { NotionPagePickerModal } from "@/features/notion/components/NotionPagePickerModal";
+import { getRegisteredNotionPages, updateNotionPagePreference } from "@/features/notion/api/notion-api";
+import { useActiveWorkspace } from "@/features/workspace/components/ActiveWorkspaceProvider";
 import type {
   NotionPageSummary,
   NotionShortcut,
@@ -28,34 +30,6 @@ import type {
 
 const MAX_SHORTCUTS = 3;
 
-const INITIAL_NOTICES: NotionShortcut[] = [
-  {
-    id: "page-team-notice",
-    title: "팀 공지사항",
-    displayName: "팀 공지",
-    path: ["WASSUB", "팀 운영"],
-    icon: "📢",
-    url: "https://www.notion.so/",
-  },
-];
-
-const INITIAL_FAVORITES: NotionShortcut[] = [
-  {
-    id: "page-api-spec",
-    title: "API 명세",
-    displayName: "API 명세",
-    path: ["WASSUB", "개발 문서"],
-    icon: "📚",
-    url: "https://www.notion.so/",
-  },
-];
-
-const INITIAL_TEMPLATES = [
-  { id: "daily-scrum", name: "데일리 스크럼" },
-  { id: "sprint-planning", name: "스프린트 계획 회의" },
-  { id: "retrospective", name: "스프린트 회고" },
-] as const;
-
 type RemovedShortcut = {
   kind: NotionShortcutKind;
   item: NotionShortcut;
@@ -63,9 +37,10 @@ type RemovedShortcut = {
 };
 
 export function NotionDashboardWidgetContent() {
-  const [notices, setNotices] = useState<NotionShortcut[]>(INITIAL_NOTICES);
-  const [favorites, setFavorites] =
-    useState<NotionShortcut[]>(INITIAL_FAVORITES);
+  const activeWorkspace = useActiveWorkspace();
+  const [notices, setNotices] = useState<NotionShortcut[]>([]);
+  const [favorites, setFavorites] = useState<NotionShortcut[]>([]);
+  const [loadStatus, setLoadStatus] = useState<"loading" | "ready" | "error">("loading");
   const [pickerKind, setPickerKind] = useState<NotionShortcutKind | null>(null);
   const [removedShortcut, setRemovedShortcut] =
     useState<RemovedShortcut | null>(null);
@@ -80,10 +55,31 @@ export function NotionDashboardWidgetContent() {
     [],
   );
 
-  const registeredPageIds = useMemo(
-    () => new Set([...notices, ...favorites].map((shortcut) => shortcut.id)),
-    [favorites, notices],
-  );
+  useEffect(() => {
+    if (activeWorkspace.status !== "ready") return;
+    const controller = new AbortController();
+    void getRegisteredNotionPages(activeWorkspace.workspace.workspaceId, "ALL", controller.signal)
+      .then((pages) => {
+        const toShortcut = (page: (typeof pages)[number]): NotionShortcut => ({
+          id: page.pageId,
+          title: page.title,
+          displayName: page.title,
+          icon: page.icon ?? "📄",
+          url: page.url,
+        });
+        setNotices(pages.filter((page) => page.important).map(toShortcut).slice(0, MAX_SHORTCUTS));
+        setFavorites(pages.filter((page) => page.favorite).map(toShortcut).slice(0, MAX_SHORTCUTS));
+        setLoadStatus("ready");
+      })
+      .catch((error: unknown) => {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        setLoadStatus("error");
+      });
+    return () => controller.abort();
+  }, [activeWorkspace]);
+
+  const noticePageIds = useMemo(() => new Set(notices.map((item) => item.id)), [notices]);
+  const favoritePageIds = useMemo(() => new Set(favorites.map((item) => item.id)), [favorites]);
 
   function getShortcuts(kind: NotionShortcutKind) {
     return kind === "notice" ? notices : favorites;
@@ -100,28 +96,45 @@ export function NotionDashboardWidgetContent() {
     }
   }
 
-  function registerShortcut(
+  async function registerShortcut(
     kind: NotionShortcutKind,
     page: NotionPageSummary,
   ) {
     if (
-      registeredPageIds.has(page.id) ||
+      getShortcuts(kind).some((item) => item.id === page.id) ||
       getShortcuts(kind).length >= MAX_SHORTCUTS
     ) {
       return;
     }
 
-    setShortcuts(kind, (current) => [
-      ...current,
-      { ...page, displayName: page.title },
-    ]);
-    setPickerKind(null);
+    if (activeWorkspace.status !== "ready") return;
+    try {
+      await updateNotionPagePreference(activeWorkspace.workspace.workspaceId, page.id, {
+        favorite: kind === "favorite" || favoritePageIds.has(page.id),
+        important: kind === "notice" || noticePageIds.has(page.id),
+      });
+      setShortcuts(kind, (current) => [...current, { ...page, displayName: page.title }]);
+      setPickerKind(null);
+    } catch {
+      setLoadStatus("error");
+    }
   }
 
-  function removeShortcut(kind: NotionShortcutKind, id: string) {
+  async function removeShortcut(kind: NotionShortcutKind, id: string) {
     const current = getShortcuts(kind);
     const index = current.findIndex((shortcut) => shortcut.id === id);
     if (index < 0) {
+      return;
+    }
+
+    if (activeWorkspace.status !== "ready") return;
+    try {
+      await updateNotionPagePreference(activeWorkspace.workspace.workspaceId, id, {
+        favorite: kind !== "favorite" && favoritePageIds.has(id),
+        important: kind !== "notice" && noticePageIds.has(id),
+      });
+    } catch {
+      setLoadStatus("error");
       return;
     }
 
@@ -137,18 +150,26 @@ export function NotionDashboardWidgetContent() {
     }, 3000);
   }
 
-  function restoreShortcut() {
+  async function restoreShortcut() {
     if (!removedShortcut) {
       return;
     }
 
     const { kind, item, index } = removedShortcut;
+    if (activeWorkspace.status !== "ready") return;
+    try {
+      await updateNotionPagePreference(activeWorkspace.workspace.workspaceId, item.id, {
+        favorite: kind === "favorite" || favoritePageIds.has(item.id),
+        important: kind === "notice" || noticePageIds.has(item.id),
+      });
+    } catch {
+      setLoadStatus("error");
+      return;
+    }
     setShortcuts(kind, (current) => {
       if (
         current.length >= MAX_SHORTCUTS ||
-        [...notices, ...favorites].some(
-          (shortcut) => shortcut.id === item.id,
-        )
+        current.some((shortcut) => shortcut.id === item.id)
       ) {
         return current;
       }
@@ -167,12 +188,15 @@ export function NotionDashboardWidgetContent() {
 
   return (
     <div className="relative z-[1] grid h-full min-h-0 grid-rows-[1fr_1fr_auto] gap-2">
+      {loadStatus === "loading" ? <p role="status" className="absolute inset-0 z-20 grid place-items-center bg-surface/90 text-xs text-content-muted">Notion 페이지를 불러오는 중입니다.</p> : null}
+      {loadStatus === "error" ? <p role="alert" className="absolute inset-x-0 top-0 z-20 bg-danger-surface px-3 py-2 text-xs text-danger-content">Notion 데이터를 처리하지 못했습니다.</p> : null}
       <ShortcutSection
         title="공지사항"
         kind="notice"
         shortcuts={notices}
         onAdd={() => setPickerKind("notice")}
-        onRemove={(id) => removeShortcut("notice", id)}
+        canManage={activeWorkspace.status === "ready" && activeWorkspace.workspace.role === "OWNER"}
+        onRemove={(id) => void removeShortcut("notice", id)}
         onReorder={(items) => setNotices(items)}
       />
 
@@ -181,16 +205,13 @@ export function NotionDashboardWidgetContent() {
         kind="favorite"
         shortcuts={favorites}
         onAdd={() => setPickerKind("favorite")}
-        onRemove={(id) => removeShortcut("favorite", id)}
+        canManage={activeWorkspace.status === "ready" && activeWorkspace.workspace.role === "OWNER"}
+        onRemove={(id) => void removeShortcut("favorite", id)}
         onReorder={(items) => setFavorites(items)}
       />
 
       <div className="flex items-center justify-center gap-2 border-t-2 border-line pt-2">
-        <MeetingTemplateMenu
-          templates={INITIAL_TEMPLATES}
-          placement="top"
-          compact
-        />
+        <MeetingTemplateMenu placement="top" compact />
         <a
           href="https://www.notion.so/"
           target="_blank"
@@ -211,7 +232,7 @@ export function NotionDashboardWidgetContent() {
           바로가기를 삭제했습니다.
           <button
             type="button"
-            onClick={restoreShortcut}
+            onClick={() => void restoreShortcut()}
             className="font-black text-highlight underline underline-offset-2"
           >
             되돌리기
@@ -221,9 +242,10 @@ export function NotionDashboardWidgetContent() {
 
       {pickerKind ? (
         <NotionPagePickerModal
+          workspaceId={activeWorkspace.status === "ready" ? activeWorkspace.workspace.workspaceId : 0}
           kind={pickerKind}
-          excludedPageIds={registeredPageIds}
-          onRegister={(page) => registerShortcut(pickerKind, page)}
+          excludedPageIds={pickerKind === "notice" ? noticePageIds : favoritePageIds}
+          onRegister={(page) => void registerShortcut(pickerKind, page)}
           onClose={() => setPickerKind(null)}
         />
       ) : null}
@@ -238,6 +260,7 @@ function ShortcutSection({
   onAdd,
   onRemove,
   onReorder,
+  canManage,
 }: {
   title: string;
   kind: NotionShortcutKind;
@@ -245,6 +268,7 @@ function ShortcutSection({
   onAdd: () => void;
   onRemove: (id: string) => void;
   onReorder: (items: NotionShortcut[]) => void;
+  canManage: boolean;
 }) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -279,7 +303,7 @@ function ShortcutSection({
           {title}
         </h3>
         <span className="text-[9px] font-bold text-content-subtle">
-          {kind === "notice" ? "항목 선택 시 새 탭 열림 · " : ""}
+          {kind === "notice" ? "상세 화면으로 이동 · " : ""}
           {shortcuts.length}/{MAX_SHORTCUTS}
         </span>
       </div>
@@ -300,9 +324,10 @@ function ShortcutSection({
                 key={shortcut.id}
                 shortcut={shortcut}
                 onRemove={() => onRemove(shortcut.id)}
+                canManage={canManage}
               />
             ))}
-            {shortcuts.length < MAX_SHORTCUTS ? (
+            {canManage && shortcuts.length < MAX_SHORTCUTS ? (
               <button
                 type="button"
                 onClick={onAdd}
@@ -326,9 +351,11 @@ function ShortcutSection({
 function ShortcutTile({
   shortcut,
   onRemove,
+  canManage,
 }: {
   shortcut: NotionShortcut;
   onRemove: () => void;
+  canManage: boolean;
 }) {
   const {
     attributes,
@@ -348,10 +375,8 @@ function ShortcutTile({
       }`}
     >
       <a
-        href={shortcut.url}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label={`${shortcut.displayName}, 새 탭에서 열림`}
+        href={`/notion/pages/${encodeURIComponent(shortcut.id)}`}
+        aria-label={`${shortcut.displayName} 상세 보기`}
         className="flex min-h-12 min-w-0 items-center gap-1.5 px-1.5 py-1 pr-6 focus-visible:outline-2 focus-visible:outline-accent"
       >
         <span aria-hidden="true" className="shrink-0 text-base">
@@ -361,7 +386,7 @@ function ShortcutTile({
           {shortcut.displayName}
         </span>
       </a>
-      <button
+      {canManage ? <button
         type="button"
         aria-label={`${shortcut.displayName} 순서 변경`}
         title="드래그하여 순서 변경"
@@ -370,15 +395,15 @@ function ShortcutTile({
         className="absolute bottom-0 right-0 cursor-grab px-1 py-0.5 text-[9px] text-content-subtle focus-visible:outline-2 focus-visible:outline-accent active:cursor-grabbing"
       >
         ⠿
-      </button>
-      <button
+      </button> : null}
+      {canManage ? <button
         type="button"
         aria-label={`${shortcut.displayName} 바로가기 삭제`}
         onClick={onRemove}
         className="absolute right-0 top-0 grid size-5 place-items-center bg-line text-[10px] font-black text-on-strong opacity-0 focus:opacity-100 group-hover:opacity-100 max-md:opacity-100"
       >
         ×
-      </button>
+      </button> : null}
     </div>
   );
 }
