@@ -75,6 +75,8 @@ public class AiReviewInternalController {
         }
 
         AiReviewJob job = callbackService.saveResult(request);
+        log.info("AI 리뷰 callback 수신: jobId={}, status={}, skipReason={}, errorCode={}",
+                request.jobId(), job.getStatus(), request.skipReason(), request.errorCode());
 
         // Why: 리뷰 본문이 있는 경우에만 note를 쓰고 알린다. FAILED·SKIPPED는 조회할 리뷰가
         // 없으므로 ai.review.completed를 발행하면 프런트가 빈 결과를 조회하러 간다.
@@ -84,6 +86,8 @@ public class AiReviewInternalController {
 
         Long noteId = noteService.publish(job);
         callbackService.markCompleted(job.getJobId(), noteId);
+        log.info("AI 리뷰 완료(COMPLETED): jobId={}, mrIid={}, gitlabNoteId={}",
+                job.getJobId(), job.mrIid(), noteId);
         publishCompleted(job);
         return ResponseEntity.ok().build();
     }

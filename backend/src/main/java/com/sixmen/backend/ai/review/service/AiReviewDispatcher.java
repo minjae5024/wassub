@@ -4,6 +4,7 @@ import com.sixmen.backend.ai.review.client.AiReviewJobClient;
 import com.sixmen.backend.ai.review.client.dto.AiJobDispatchRequest;
 import com.sixmen.backend.ai.review.domain.AiReviewJob;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
@@ -22,6 +23,7 @@ import org.springframework.stereotype.Component;
  * DB 저장을 롤백시키는 것"은 {@link AiReviewJobClient}가 예외를 삼키므로 이미 해결됐다.
  * 웹훅 수신 경로에 트랜잭션이 없어 {@code AFTER_COMMIT}은 발화 시점도 보장하지 못한다.
  */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class AiReviewDispatcher {
@@ -38,8 +40,18 @@ public class AiReviewDispatcher {
     @Async
     public void dispatchMrReview(Long workspaceId, Long projectId, Long mrIid, String headSha) {
         AiReviewJob job = dispatchService.createJob(workspaceId, projectId, mrIid, headSha);
+        // Why: 웹훅 응답(204)은 이 메서드가 시작되기도 전에 나간다. 여기 로그가 없으면 job 생성과
+        // FastAPI 전달 성패를 DB를 열어보지 않고는 알 수 없다.
+        log.info("AI 리뷰 작업 생성: jobId={}, workspaceId={}, mrIid={}, headSha={}",
+                job.getJobId(), workspaceId, mrIid, headSha);
         boolean accepted = jobClient.dispatch(new AiJobDispatchRequest(
                 job.getJobId(), job.getJobType(), job.getWorkspaceId(), job.getTarget()));
         dispatchService.markDelivered(job.getJobId(), accepted);
+        if (accepted) {
+            log.info("AI 리뷰 작업 전달 완료(SUBMITTED): jobId={}, mrIid={}", job.getJobId(), mrIid);
+        } else {
+            log.error("AI 리뷰 작업 전달 실패(FAILED): jobId={}, mrIid={} — FastAPI 접수 거부",
+                    job.getJobId(), mrIid);
+        }
     }
 }

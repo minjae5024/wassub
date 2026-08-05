@@ -10,16 +10,29 @@
 
 Spring과 FastAPI 간 내부 통신은 방향별로 지정된 2개의 내부 API 키를 헤더에 실어 인증합니다.
 
+> ⚠️ **헤더명은 양방향 모두 `X-Internal-Api-Key` 하나다.** 방향을 가르는 것은 헤더 이름이 아니라
+> **실리는 키 값**이다. `X-Internal-Ai-Api-Key`라는 헤더는 코드에 존재하지 않는다 — 그 이름으로
+> 보내거나 검증하면 401이 된다.
+
 ```
-[ Spring Backend ]                                    [ FastAPI AI Service ]
+[ Spring Backend ]                                   [ FastAPI AI Service ]
   (발신) INTERNAL_API_KEY     ─── X-Internal-Api-Key ───►  (검증) INTERNAL_API_KEY
-  (검증) INTERNAL_AI_API_KEY  ◄── X-Internal-Ai-Api-Key ── (발신) INTERNAL_AI_API_KEY
+  (검증) INTERNAL_AI_API_KEY  ◄── X-Internal-Api-Key ────  (발신) INTERNAL_AI_API_KEY
 ```
 
-| 통신 방향 | HTTP 헤더명 | 사용 환경변수명 | 내용 |
+| 통신 방향 | HTTP 헤더명 | 실리는 키(환경변수) | 검증 주체 |
 | :--- | :--- | :--- | :--- |
-| **Spring ➔ FastAPI** | **`X-Internal-Api-Key`** | `INTERNAL_API_KEY` | 작업 접수 요청 시 헤더에 필히 포함 |
-| **FastAPI ➔ Spring** | **`X-Internal-Ai-Api-Key`** | `INTERNAL_AI_API_KEY` | 작업 결과 콜백 시 FastAPI가 헤더에 포함 |
+| **Spring ➔ FastAPI** | **`X-Internal-Api-Key`** | `INTERNAL_API_KEY` | FastAPI `core/security.py` `verify_internal_api_key` |
+| **FastAPI ➔ Spring** | **`X-Internal-Api-Key`** | `INTERNAL_AI_API_KEY` | Spring `global/security/InternalApiKeyFilter` |
+
+실제 호출 지점(2026-08-05 코드 확인):
+
+* Spring 발신: `ai/review/client/AiReviewJobClient` → `.header("X-Internal-Api-Key", properties.getOutboundApiKey())`
+* FastAPI 발신: `jobs/spring_client.py` `_headers()` → `{"X-Internal-Api-Key": job_settings.internal_ai_api_key}`
+
+> Spring 수신측 프로퍼티 이름이 `app.internal-api-key`지만 값은 `INTERNAL_AI_API_KEY`다
+> (`application.yml`: `internal-api-key: ${INTERNAL_AI_API_KEY:}`). 이름만 보고 Spring→FastAPI용으로
+>오해하지 말 것.
 
 ---
 
@@ -28,9 +41,10 @@ Spring과 FastAPI 간 내부 통신은 방향별로 지정된 2개의 내부 API
 Spring 백엔드가 Jenkins 빌드 실패 정보를 담아 FastAPI로 비동기 분석 작업을 요청합니다.
 
 * **HTTP Method & Path:** `POST /internal/ai/jobs`
-* **Base URL:**
+* **Base URL:** Spring의 `INTEGRATION_AI_BASE_URL` 환경변수를 그대로 쓴다(직접 하드코딩하지 말 것).
   * 로컬 개발: `http://localhost:8000`
-  * 도커/EC2: `http://project-dev-ai:8000`
+  * 도커/EC2(DEV, 현재 운영값): `https://wassub.example.com:8000` — 내부 통신이지만 blue/green으로
+    컨테이너 이름이 바뀌므로 nginx를 경유한다. nginx가 `/internal/ai/`를 `dev_ai` upstream으로 보낸다.
 
 ### Request Headers
 ```http
@@ -82,16 +96,19 @@ FastAPI의 백그라운드 워커가 `gpt-5.4-mini` AI 모델로 로그 분석�
 > **콜백 경로 분리**: Jenkins 분석 콜백은 MR 리뷰 콜백(`POST /internal/ai-review/callbacks`)과 **별도 엔드포인트**로 분리한다.
 
 * **HTTP Method & Path:** `POST /internal/jenkins-analysis/callbacks`
-* **Base URL:**
+* **Base URL:** FastAPI의 `BACKEND_BASE_URL` 환경변수를 그대로 쓴다(`jobs/config.py` `spring_base_url`).
   * 로컬 개발: `http://localhost:8080`
-  * 도커/EC2: `http://dev_backend` (또는 `http://project-dev-green-backend-1:8080`)
+  * 도커/EC2(DEV, 현재 운영값): `https://wassub.example.com:8000` — nginx가
+    `/internal/jenkins-analysis/`를 `dev_backend` upstream으로 보낸다(nginx 규칙 이미 존재, 수정 불필요).
 * **수신 Controller (Spring)**: `integration/jenkins/internal/controller/JenkinsAnalysisInternalController` (MR 리뷰용 `AiReviewInternalController`와 분리)
 
 ### Request Headers (FastAPI가 보냄)
 ```http
 Content-Type: application/json
-X-Internal-Ai-Api-Key: <backend/.env의 INTERNAL_AI_API_KEY 값>
+X-Internal-Api-Key: <backend/.env의 INTERNAL_AI_API_KEY 값>
 ```
+
+> 헤더명은 접수 요청과 동일한 `X-Internal-Api-Key`이고, **값만** `INTERNAL_AI_API_KEY`로 바뀐다 (§1 참조).
 
 ### Request Body (JSON)
 ```json
@@ -130,7 +147,7 @@ X-Internal-Ai-Api-Key: <backend/.env의 INTERNAL_AI_API_KEY 값>
 
 ## 4. Spring 수신 측 (도메인 분리 원칙)
 
-Spring은 `jobType`별로 **controller를 분리**한다. 인증(`X-Internal-Ai-Api-Key`)과 DTO(`AiReviewCallbackRequest`)는 공유하지만, 후처리 로직은 각 controller가 독자적으로 갖는다.
+Spring은 `jobType`별로 **controller를 분리**한다. 인증(`X-Internal-Api-Key`)과 DTO(`AiReviewCallbackRequest`)는 공유하지만, 후처리 로직은 각 controller가 독자적으로 갖는다.
 
 | 도메인 | Controller | 경로 | 후처리 |
 | :--- | :--- | :--- | :--- |
@@ -140,7 +157,7 @@ Spring은 `jobType`별로 **controller를 분리**한다. 인증(`X-Internal-Ai-
 ### 공유 자원 (job_type 무관)
 * **DTO**: `AiReviewCallbackRequest` (`jobType`, `target`, `status`, `result` 필드로 범용)
 * **DB**: `ai_review_jobs` 테이블 + `AiReviewCallbackService.saveResult` / `isSettled`
-* **인증**: `InternalApiKeyFilter` 가 `X-Internal-Ai-Api-Key`로 양쪽 경로 모두 검증 (필터에 새 path 패턴 추가 필요)
+* **인증**: `InternalApiKeyFilter` 가 `X-Internal-Api-Key`(값은 `INTERNAL_AI_API_KEY`)로 양쪽 경로 모두 검증 — ✅ path 패턴 추가 완료
 
 ### 신규 controller 뼈대 (구현은 Jenkins 담당자)
 ```java
@@ -168,16 +185,29 @@ public class JenkinsAnalysisInternalController {
 }
 ```
 
-### Security 필터 수정 (필수)
-`InternalApiKeyFilter`의 `CALLBACK_PATH` 정규식을 두 경로 모두 매칭하도록 확장해야 한다 — 그렇지 않으면 새 경로가 401로 막힌다.
+### Security 설정 (✅ 2026-08-05 적용 완료)
+
+인증 통과에는 **두 곳이 모두** 필요하다. 한쪽만 하면 401이거나, 검증 없이 열린다.
+
+**① `global/security/InternalApiKeyFilter` — 키 검증** (적용됨)
 
 ```java
-// 기존
-private static final Pattern CALLBACK_PATH = Pattern.compile("^/internal/ai-review/callbacks$");
-
-// 변경 — 두 경로 모두 매칭
-private static final Pattern AI_REVIEW_CALLBACK_PATH = Pattern.compile("^/internal/ai-review/callbacks$");
-private static final Pattern JENKINS_CALLBACK_PATH   = Pattern.compile("^/internal/jenkins-analysis/callbacks$");
+private static final Pattern CALLBACK_PATH =
+        Pattern.compile("^/internal/(ai-review|jenkins-analysis)/callbacks$");
 ```
+
+**② `global/security/SecurityConfig` — JWT 필터 우회** (적용됨)
+
+```java
+auth.requestMatchers(HttpMethod.POST, "/internal/jenkins-analysis/callbacks").permitAll();
+```
+
+`permitAll`은 "인증 없이 열어라"가 아니라 "JWT 필터를 태우지 마라"는 뜻이다 — 실제 검증은 ①이 한다.
+
+### nginx (수정 불필요)
+
+`/internal/jenkins-analysis/`를 `dev_backend`/`prod_backend`로 보내는 규칙이 이미 존재한다(2026-08-05 서버 확인).
+이 규칙이 없으면 `/internal/` 접두사를 공유하는 FastAPI 쪽으로 흘러가 404가 난다 —
+**새 콜백 도메인을 추가할 때는 nginx 규칙도 함께 추가해야 한다.**
 
 ---
