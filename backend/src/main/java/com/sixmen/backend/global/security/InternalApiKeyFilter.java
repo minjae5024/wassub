@@ -37,6 +37,9 @@ public class InternalApiKeyFilter extends OncePerRequestFilter {
 
     private static final String HEADER_NAME = "X-Internal-Api-Key";
     private static final Pattern APPLY_RESULT_PATH = Pattern.compile("^/api/ai/notices/[^/]+$");
+    private static final Pattern CREDENTIAL_PATH =
+            Pattern.compile("^/internal/ai-review/jobs/[^/]+/gitlab-credential$");
+    private static final Pattern CALLBACK_PATH = Pattern.compile("^/internal/ai-review/callbacks$");
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     @Value("${app.internal-api-key}")
@@ -59,10 +62,24 @@ public class InternalApiKeyFilter extends OncePerRequestFilter {
 
     private boolean isInternalEndpoint(HttpServletRequest request) {
         String path = request.getRequestURI();
-        return HttpMethod.PATCH.matches(request.getMethod()) && APPLY_RESULT_PATH.matcher(path).matches();
+        if (HttpMethod.PATCH.matches(request.getMethod())) {
+            return APPLY_RESULT_PATH.matcher(path).matches();
+        }
+        // AI 리뷰 worker가 호출하는 두 경로. 방향은 FastAPI→Spring이라 INTERNAL_AI_API_KEY를 검증한다.
+        if (HttpMethod.POST.matches(request.getMethod())) {
+            return CREDENTIAL_PATH.matcher(path).matches() || CALLBACK_PATH.matcher(path).matches();
+        }
+        return false;
     }
 
     private boolean isValidKey(String candidate) {
+        // Why: 키가 비어 있으면(환경변수 미설정) ""와 ""가 같아져 <b>헤더 없는 요청이 통과</b>한다.
+        // 실측으로 확인했다 — 로컬 .env의 INTERNAL_AI_API_KEY가 빈 값일 때 헤더 없이 호출한
+        // 내부 엔드포인트가 401이 아니라 컨트롤러까지 도달했다. 미설정은 '전부 거부'여야 한다.
+        if (internalApiKey == null || internalApiKey.isBlank()) {
+            log.error("내부 API 키가 설정되지 않았습니다. 내부 엔드포인트 요청을 모두 거부합니다.");
+            return false;
+        }
         byte[] expected = internalApiKey.getBytes(StandardCharsets.UTF_8);
         byte[] actual = (candidate == null ? "" : candidate).getBytes(StandardCharsets.UTF_8);
         return MessageDigest.isEqual(expected, actual);

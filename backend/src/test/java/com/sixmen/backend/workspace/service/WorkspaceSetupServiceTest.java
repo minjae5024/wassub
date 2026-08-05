@@ -14,6 +14,7 @@ import com.sixmen.backend.integration.gitlab.exception.GitLabIntegrationExceptio
 import com.sixmen.backend.integration.gitlab.service.GitLabProjectDiscoveryService;
 import com.sixmen.backend.integration.gitlab.service.GitLabSetupAuthorizationService;
 import com.sixmen.backend.integration.gitlab.service.dto.VerifiedGitLabProject;
+import com.sixmen.backend.integration.gitlab.webhook.GitLabWebhookSetupService;
 import com.sixmen.backend.integration.oauth.OAuthTokenCipher;
 import com.sixmen.backend.user.domain.User;
 import com.sixmen.backend.user.repository.UserRepository;
@@ -33,6 +34,9 @@ import com.sixmen.backend.workspace.repository.WorkspaceToolConnectionRepository
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -56,6 +60,7 @@ class WorkspaceSetupServiceTest {
     @Mock private WorkspaceMemberCandidateRepository candidateRepository;
     @Mock private WorkspaceToolConnectionRepository connectionRepository;
     @Mock private UserRepository userRepository;
+    @Mock private GitLabWebhookSetupService webhookSetupService;
 
     @InjectMocks
     private WorkspaceSetupService service;
@@ -130,6 +135,48 @@ class WorkspaceSetupServiceTest {
                 .isInstanceOf(WorkspaceAlreadyConnectedException.class);
 
         verify(ticketService, never()).consumeAccessToken(any(), any());
+    }
+
+    @Test
+    @DisplayName("워크스페이스를 만들면 PAT로 훅 등록을 위임한다")
+    void create_registersWebhookWithPat() {
+        givenSuccessfulSetupStubs();
+
+        service.create(10L, new CreateWorkspaceRequest(502L, "ticket"));
+
+        verify(webhookSetupService).register(any(WorkspaceToolConnection.class), eq("glpat-raw"), eq(502L));
+        verify(connectionRepository).save(any(WorkspaceToolConnection.class));
+    }
+
+    @Test
+    @DisplayName("훅 등록이 실패해도 워크스페이스 생성은 성공한다")
+    void create_survivesWebhookRegistrationFailure() {
+        givenSuccessfulSetupStubs();
+        when(webhookSetupService.register(any(WorkspaceToolConnection.class), anyString(), anyLong()))
+                .thenThrow(new GitLabIntegrationException("GitLab rejected the webhook URL: x"));
+
+        WorkspaceResponse response = service.create(10L, new CreateWorkspaceRequest(502L, "ticket"));
+
+        assertThat(response.role()).isEqualTo("OWNER");
+        verify(connectionRepository).save(any(WorkspaceToolConnection.class));
+    }
+
+    private void givenSuccessfulSetupStubs() {
+        when(connectionRepository.existsByProviderAndInstanceIdAndExternalProjectId(
+                ToolProvider.GITLAB, INSTANCE_ID, "502")).thenReturn(false);
+        when(ticketService.consumeAccessToken(10L, "ticket")).thenReturn("gitlab-at");
+        when(userRepository.findById(10L)).thenReturn(java.util.Optional.of(creator));
+        VerifiedGitLabProject project = verifiedProjectWithMembers(1);
+        when(discovery.verifyForWorkspaceCreate("gitlab-at", 502L)).thenReturn(project);
+        Workspace savedWorkspace = Workspace.create(project.projectName());
+        ReflectionTestUtils.setField(savedWorkspace, "id", 1L);
+        when(workspaceRepository.save(any(Workspace.class))).thenReturn(savedWorkspace);
+        LocalDate expiresAt = LocalDate.now(ZoneOffset.UTC).plusDays(21);
+        when(apiClient.createProjectAccessToken("gitlab-at", 502L, "wassub-dashboard",
+                List.of("api", "self_rotate"), 40, expiresAt))
+                .thenReturn(new GitLabProjectAccessToken(77L, "wassub-dashboard",
+                        List.of("api", "self_rotate"), 40, expiresAt, "glpat-raw", true, false));
+        when(cipher.encrypt("glpat-raw")).thenReturn("encrypted-pat");
     }
 
     private VerifiedGitLabProject verifiedProjectWithMembers(int count) {

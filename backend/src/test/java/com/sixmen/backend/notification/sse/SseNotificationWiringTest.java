@@ -2,10 +2,13 @@ package com.sixmen.backend.notification.sse;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.sixmen.backend.notification.event.GitLabMergeRequestEvent;
+import com.sixmen.backend.notification.event.GitLabNoteEvent;
 import com.sixmen.backend.notification.event.JiraBoardUpdated;
 import com.sixmen.backend.notification.eventbus.DashboardEventBus;
 import java.time.Instant;
@@ -48,6 +51,22 @@ class SseNotificationWiringTest {
             eventBus.publish(new JiraBoardUpdated(workspaceId, 14357L, "jira:issue_updated", Instant.now()));
 
             verify(emitter).send(any(SseEmitter.SseEventBuilder.class));
+        } finally {
+            registry.remove(workspaceId, emitter);
+        }
+    }
+
+    @Test
+    @DisplayName("★ GitLab MR·Note 이벤트도 실제 리스너를 거쳐 emitter로 전달된다")
+    void gitLabEventsReachRegisteredEmitter() throws Exception {
+        long workspaceId = 987654322L; // 다른 테스트와 겹치지 않는 격리용 ID
+        SseEmitter emitter = mock(SseEmitter.class);
+        registry.register(workspaceId, emitter);
+        try {
+            eventBus.publish(new GitLabMergeRequestEvent(workspaceId, 17L, 42L, "update", Instant.now()));
+            eventBus.publish(new GitLabNoteEvent(workspaceId, 17L, 42L, "create", Instant.now()));
+
+            verify(emitter, times(2)).send(any(SseEmitter.SseEventBuilder.class));
         } finally {
             registry.remove(workspaceId, emitter);
         }

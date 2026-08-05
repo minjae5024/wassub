@@ -7,6 +7,7 @@ import com.sixmen.backend.integration.gitlab.service.GitLabAccessTokenService;
 import com.sixmen.backend.integration.gitlab.service.GitLabProjectDiscoveryService;
 import com.sixmen.backend.integration.gitlab.service.GitLabSetupAuthorizationService;
 import com.sixmen.backend.integration.gitlab.service.dto.VerifiedGitLabProject;
+import com.sixmen.backend.integration.gitlab.webhook.GitLabWebhookSetupService;
 import com.sixmen.backend.integration.oauth.OAuthTokenCipher;
 import com.sixmen.backend.global.exception.InvalidTokenException;
 import com.sixmen.backend.user.domain.User;
@@ -28,6 +29,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,6 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class WorkspaceSetupService {
 
     private static final String INSTANCE_ID = "lab.ssafy.com";
@@ -53,6 +56,7 @@ public class WorkspaceSetupService {
     private final WorkspaceMemberCandidateRepository candidateRepository;
     private final WorkspaceToolConnectionRepository connectionRepository;
     private final UserRepository userRepository;
+    private final GitLabWebhookSetupService webhookSetupService;
 
     /**
      * 선택한 GitLab 프로젝트로 새 워크스페이스를 생성하고, 대표 PAT를 발급받아 연동 정보 및 팀원 후보(Candidate)들을 보관한다.
@@ -85,10 +89,22 @@ public class WorkspaceSetupService {
 
         Workspace workspace = workspaceRepository.save(Workspace.create(project.projectName()));
         memberRepository.save(WorkspaceMember.owner(workspace, creator));
-        connectionRepository.save(WorkspaceToolConnection.gitLab(workspace, INSTANCE_ID, project.projectId(),
+        WorkspaceToolConnection connection = WorkspaceToolConnection.gitLab(workspace, INSTANCE_ID, project.projectId(),
                 project.namespaceId(), project.namespacePath(), project.projectName(),
                 accessToken.id(), cipher.encrypt(accessToken.token()),
-                accessToken.expiresAt().atStartOfDay(ZoneOffset.UTC).toInstant()));
+                accessToken.expiresAt().atStartOfDay(ZoneOffset.UTC).toInstant());
+        try {
+            webhookSetupService.register(connection, accessToken.token(), project.projectId());
+        } catch (RuntimeException exception) {
+            // Why: 훅이 없어도 대시보드는 REST 조회로 동작한다. 실시간 갱신만 없고, 수리 경로
+            // (POST /api/workspaces/{id}/gitlab/webhook-secret)로 복구된다. public base URL 미설정도
+            // 여기로 떨어진다.
+            // 주의: PAT와 마찬가지로 GitLab 쪽은 이 트랜잭션과 함께 롤백되지 않는다. 롤백되면 GitLab에
+            // 훅이 남고 DB에는 기록이 없어 해당 프로젝트 이벤트가 계속 인증 실패로 떨어진다.
+            log.warn("GitLab webhook registration failed; workspace is created without realtime updates: projectId={}",
+                    project.projectId(), exception);
+        }
+        connectionRepository.save(connection);
         candidateRepository.saveAll(toCandidates(workspace, project.members()));
 
         return new WorkspaceResponse(workspace.getId(), workspace.getName(),

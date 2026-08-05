@@ -150,6 +150,37 @@ public class GitLabApiClient {
         }
     }
 
+    public static final String DEFAULT_WEBHOOK_NAME = "Wassub Dashboard Webhook";
+    public static final String DEFAULT_WEBHOOK_DESCRIPTION = "Wassub AI 코드 리뷰 및 MR 알림 수신용 웹훅";
+
+    // Why: push_events는 GitLab 기본값이 켜짐이라 명시적으로 false를 보내야 한다. 켜두면 매 push마다
+    // 수신부가 무의미하게 깨어난다. 422는 GitLab이 URL 자체를 거부한 경우라 로그에서 원인을 알아볼 수
+    // 있게 URL을 메시지에 넣는다.
+    public GitLabProjectHook createProjectHook(String accessToken, long projectId, String url, String token) {
+        return createProjectHook(accessToken, projectId, DEFAULT_WEBHOOK_NAME, DEFAULT_WEBHOOK_DESCRIPTION, url, token);
+    }
+
+    public GitLabProjectHook createProjectHook(String accessToken, long projectId, String name, String description, String url, String token) {
+        try {
+            GitLabProjectHook hook = apiClient.post()
+                    .uri("/projects/{projectId}/hooks", projectId)
+                    .header("Authorization", "Bearer " + accessToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(new CreateProjectHookRequest(name, description, url, token, true, true, false, true))
+                    .retrieve().body(GitLabProjectHook.class);
+            if (hook == null || hook.id() <= 0) {
+                throw new GitLabIntegrationException("GitLab project hook response is invalid");
+            }
+            return hook;
+        } catch (HttpClientErrorException.UnprocessableEntity e) {
+            throw new GitLabIntegrationException("GitLab rejected the webhook URL: " + url, e);
+        } catch (GitLabIntegrationException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw new GitLabIntegrationException("GitLab project hook creation failed", e);
+        }
+    }
+
     // Why: 웹훅을 남기면 연동이 끊긴 뒤에도 GitLab 이 우리 서버로 이벤트를 계속 전송한다.
     public void deleteProjectHook(String accessToken, long projectId, long hookId) {
         try {
@@ -182,6 +213,26 @@ public class GitLabApiClient {
     private boolean isBlank(String value) { return Objects.isNull(value) || value.isBlank(); }
     public record GitLabUser(long id, String username, String name, String email,
                               @JsonProperty("avatar_url") String avatarUrl) {}
+    public record GitLabProjectHook(
+            long id,
+            String name,
+            String description,
+            String url,
+            @JsonProperty("merge_requests_events") Boolean mergeRequestsEvents,
+            @JsonProperty("note_events") Boolean noteEvents,
+            @JsonProperty("push_events") Boolean pushEvents,
+            @JsonProperty("token_present") Boolean tokenPresent) {}
+
+    public record CreateProjectHookRequest(
+            String name,
+            String description,
+            String url,
+            String token,
+            @JsonProperty("merge_requests_events") boolean mergeRequestsEvents,
+            @JsonProperty("note_events") boolean noteEvents,
+            @JsonProperty("push_events") boolean pushEvents,
+            @JsonProperty("enable_ssl_verification") boolean enableSslVerification) {}
+
     public record GitLabTokenResponse(@JsonProperty("access_token") String accessToken,
                                       @JsonProperty("refresh_token") String refreshToken,
                                       @JsonProperty("token_type") String tokenType,

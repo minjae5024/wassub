@@ -1,0 +1,69 @@
+# SSAGY 오버라이드 설정 (pr_agent 업스트림 기본값 위에 얹는 값).
+#
+# 이 파일은 configuration.toml "이후에" 로드된다 (config_loader.py 참고).
+# 따라서 겹치는 키에서는 이 파일의 값이 이긴다. 여기에 언급되지 않은 설정은
+# 업스트림 기본값으로 떨어진다. 업스트림 configuration.toml은 건드리지 않고
+# SSAGY 전용 동작만 이 파일에서 조정한다.
+
+[config]
+# GMS 모델 설정 (gpt-5.4)
+model = "gpt-5.4"
+fallback_models = ["gpt-5.4-mini"]
+# GMS 게이트웨이 요청 크기 한도에 맞게 최대 토큰 한도를 24000으로 증대
+max_model_tokens = 24000
+# SSAFY 교육생을 위한 한국어 리뷰 (pr_agent가 이 locale을 프롬프트에 강제).
+response_language = "ko-KR"
+# FastAPI는 GitLab에 직접 게시하지 않는다 (Spring이 게시). 안전망으로 끔.
+publish_output = false
+publish_output_progress = false
+# SSAGY가 리뷰하는 유일한 provider.
+git_provider = "gitlab"
+# gpt-5-nano/mini는 temperature 기본값(1)만 지원한다. 0.2를 보내면 400
+# (unsupported_value)로 전 모델이 실패한다 — 실호출로 확인.
+temperature = 1
+# 기본 모델은 환경변수로 덮어쓸 수 있음 (예: .env의 OPENAI_KEY + model).
+# 여기서 고정하고 싶지 않다면 업스트림 기본값을 그대로 둔다.
+
+[openai]
+api_base = "https://gms.ssafy.io/gmsapi/api.openai.com/v1"
+
+[gitlab]
+# 기본 URL; 요청 시점의 PAT 주입이 런타임에 이 값을 덮어쓴다.
+url = "https://lab.ssafy.com"
+# self-hosted GitLab이 사설 CA를 쓸 수 있음. GITLAB_SSL_VERIFY 환경변수로 덮어쓰기.
+# ssl_verify = true
+
+[pr_reviewer]
+# --- 기능 토글, 코드 리뷰 교육 맥락에 맞게 조정 ---
+# 1-5 노력도 점수는 뺀다 (엔터프라이즈용 잡음, 교육생에게 불필요).
+require_estimate_effort_to_review = false
+# 보안 리뷰는 유지 (.env / 하드코딩 비밀번호 탐지가 우리 기획과 연관).
+require_security_review = true
+# 테스트 리뷰는 유지 (교육생에게 유용한 피드백).
+require_tests_review = true
+require_can_be_split_review = false
+# Jira/티켓 연동은 2단계; SSAGY는 티켓 시스템이 연결되어 있지 않음.
+require_ticket_analysis_review = false
+require_todo_scan = false
+require_estimate_contribution_time_cost = false
+
+# --- 출력 형태 ---
+# "No major issues detected" 잡음 회피; 게시 여부는 Spring이 결정.
+publish_output_no_suggestions = true
+# SSAGY는 Spring을 통해 코멘트 생명주기를 관리하므로 persistent-comment는 끔.
+persistent_comment = false
+# 도움말 텍스트는 이 서비스가 노출하지 않는 pr_agent 명령을 참조함.
+enable_help_text = false
+enable_intro_text = true
+
+# --- 한국어, 교육생 친화적 추가 지시 (비침습적 프롬프트 주입) ---
+# 프롬프트 템플릿 자체는 안 고치고 extra_instructions에 지시를 얹는 방식.
+extra_instructions = """
+리뷰는 한국어로 작성하세요. SSAFY 교육생 대상이므로, 개념 설명을 친절하게 포함하세요.
+다음 사항을 특히 주목하세요:
+- .env / 비밀키 하드코딩 노출
+- main 브랜치로의 직접 push 가능 여부
+- N+1 쿼리, 기본적인 null 체크 누락
+- 예외 처리 누락, 리소스 닫기 누락
+제안은 구체적인 코드 예시와 함께 작성하세요.
+"""

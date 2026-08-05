@@ -64,6 +64,20 @@ public class WorkspaceGitLabContextService {
         throw new GitLabDashboardAccessException(GitLabDashboardAccessException.Reason.NOT_OWNER);
     }
 
+    /**
+     * 내부 시스템(FastAPI AI 리뷰 worker) 전용. 사용자 권한 검사 없이 워크스페이스 PAT만 해석한다.
+     *
+     * <p>{@link #resolve}·{@link #resolveOwner}와 달리 {@code userId}를 받지 않는다 — 호출자가
+     * 사람이 아니라 AI 리뷰 worker라 넘길 사용자가 없다. 대신 <b>호출 경로 자체가
+     * {@code X-Internal-Api-Key}로 보호</b>된다({@code InternalApiKeyFilter}).
+     *
+     * @param workspaceId 작업에 저장된 워크스페이스 ID
+     * @return 복호화된 PAT 및 GitLab 프로젝트 ID 컨텍스트
+     */
+    public WorkspaceGitLabContext resolveForInternalJob(Long workspaceId) {
+        return resolveConnectedWorkspace(workspaceId);
+    }
+
     private WorkspaceGitLabContext resolveConnectedWorkspace(Long workspaceId) {
         WorkspaceToolConnection connection = connectionRepository
                 .findByWorkspaceIdAndProvider(workspaceId, ToolProvider.GITLAB)
