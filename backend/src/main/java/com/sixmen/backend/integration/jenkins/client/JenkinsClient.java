@@ -51,6 +51,51 @@ public class JenkinsClient {
      */
     private static final String PARAMETERS_TREE_QUERY = "api/json?tree=property%5B"
             + "parameterDefinitions%5Bname,type,description,defaultParameterValue%5Bvalue%5D,choices%5D%5D";
+    /**
+     * 이력으로 돌려주는 빌드 수. <b>고정값이다</b> — 호출부가 개수를 고를 수 없다.
+     *
+     * <p>{@code builds[...]{0,5}}는 최신부터 5건을 준다(실측: {@code {0,3}}이 3건).
+     */
+    private static final int RECENT_BUILD_COUNT = 5;
+    /**
+     * 이력 목록에 필요한 필드.
+     *
+     * <p>{@code changeSets}는 커밋 작성자 때문에, {@code lastBuiltRevision}의 {@code SHA1}은
+     * <b>변경집합이 빈 빌드를 판정하기 위해</b> 받는다 — 빈 빌드는 직전 빌드와 같은 커밋을 다시
+     * 빌드한 경우라 SHA1이 같다(실측). 그 판정 없이는 목록의 사람 칸이 절반 비어 보인다.
+     */
+    private static final String RECENT_BUILDS_FIELDS = "number,result,building,timestamp"
+            + ",actions%5BlastBuiltRevision%5Bbranch%5BSHA1%5D%5D%5D"
+            + ",changeSets%5Bitems%5BcommitId,timestamp,author%5BfullName%5D%5D%5D"
+            + ",changeSet%5Bitems%5BcommitId,timestamp,author%5BfullName%5D%5D%5D";
+    private static final String RECENT_BUILDS_TREE_QUERY = "api/json?tree=builds%5B"
+            + RECENT_BUILDS_FIELDS + "%5D%7B0," + RECENT_BUILD_COUNT + "%7D";
+    /**
+     * 커밋 정보 필드. <b>키를 두 개 요청한다</b> — Pipeline은 {@code changeSets}(배열),
+     * Freestyle은 {@code changeSet}(단수)를 쓴다(실측). 대상에 없는 키는 Jenkins가 조용히
+     * 생략하므로 둘을 함께 요청해도 안전하다(실측).
+     */
+    private static final String DETAIL_CHANGE_SETS =
+            "changeSets%5Bitems%5BcommitId,msg,timestamp,author%5BfullName%5D%5D%5D"
+                    + ",changeSet%5Bitems%5BcommitId,msg,timestamp,author%5BfullName%5D%5D%5D";
+    /** 빌드 상세에 필요한 필드. */
+    private static final String BUILD_DETAIL_TREE_QUERY = "api/json?tree="
+            + "number,result,building,timestamp,duration,url"
+            + ",actions%5Bcauses%5B_class,shortDescription%5D"
+            + ",lastBuiltRevision%5Bbranch%5BSHA1,name%5D%5D%5D"
+            + "," + DETAIL_CHANGE_SETS;
+    /**
+     * 직전 빌드에서 커밋 정보만 가져오는 질의.
+     *
+     * <p><b>{@code previousBuild}를 tree 필드로 요청할 수 없다</b>(실측). 직전 빌드가 실재해도
+     * JSON export에 그 키가 아예 나오지 않는다 — {@code depth=1}에서도 없다. 대신 Jenkins가
+     * {@code {buildPath}previousBuild/}를 URL 세그먼트로 해석해준다. 이렇게 하면 우리가 빌드
+     * 번호로 산술을 하지 않아도 된다(ADR-0014 결정 7).
+     */
+    private static final String PREVIOUS_BUILD_PATH = "previousBuild/";
+    private static final String PREVIOUS_BUILD_TREE_QUERY = "api/json?tree=number"
+            + ",actions%5BlastBuiltRevision%5Bbranch%5BSHA1%5D%5D%5D"
+            + "," + DETAIL_CHANGE_SETS;
     /** 스크립트가 성공했을 때만 출력하는 접두사. {@code /scriptText}는 실패에도 200을 준다. */
     private static final String RESULT_PREFIX = "SIXMEN_RESULT:";
 
@@ -204,6 +249,106 @@ public class JenkinsClient {
             throw mapJobError(e, jobFullName);
         } catch (HttpServerErrorException e) {
             log.warn("Jenkins 파라미터 조회 중 서버 오류: job={}, status={}", jobFullName, e.getStatusCode());
+            throw JenkinsApiException.serverError(e);
+        } catch (ResourceAccessException e) {
+            throw JenkinsApiException.unreachable(e);
+        }
+    }
+
+    /**
+     * job의 최근 빌드를 최신순으로 조회한다. 개수는 {@link #RECENT_BUILD_COUNT}로 고정이다.
+     *
+     * <p>진행 중인 빌드도 함께 온다({@code result}가 {@code null}, {@code building}이 {@code true}).
+     *
+     * @return 최신순 빌드 목록. 빌드가 한 번도 없었으면 빈 목록
+     * @throws JenkinsApiException job이 없거나(404) 호출에 실패한 경우
+     */
+    public List<JenkinsBuild> fetchRecentBuilds(String jenkinsUrl, String username, String apiKey,
+                                                String jobFullName) {
+        String uri = jenkinsUrl + "/" + JenkinsJobPath.of(jobFullName) + RECENT_BUILDS_TREE_QUERY;
+        try {
+            RecentBuildsResponse response = restClient.get()
+                    .uri(URI.create(uri))
+                    .header(HttpHeaders.AUTHORIZATION, basicAuth(username, apiKey))
+                    .retrieve()
+                    .body(RecentBuildsResponse.class);
+            if (response == null || response.builds() == null) {
+                return List.of();
+            }
+            return response.builds();
+        } catch (HttpClientErrorException e) {
+            throw mapJobError(e, jobFullName);
+        } catch (HttpServerErrorException e) {
+            log.warn("Jenkins 빌드 이력 조회 중 서버 오류: job={}, status={}", jobFullName, e.getStatusCode());
+            throw JenkinsApiException.serverError(e);
+        } catch (ResourceAccessException e) {
+            throw JenkinsApiException.unreachable(e);
+        }
+    }
+
+    /**
+     * 빌드 한 건의 상세를 조회한다.
+     *
+     * @throws JenkinsApiException job이나 빌드가 없거나(404) 호출에 실패한 경우
+     */
+    public JenkinsBuild fetchBuild(String jenkinsUrl, String username, String apiKey,
+                                   String jobFullName, int buildNumber) {
+        String uri = jenkinsUrl + "/" + JenkinsJobPath.of(jobFullName)
+                + buildNumber + "/" + BUILD_DETAIL_TREE_QUERY;
+        try {
+            JenkinsBuild build = restClient.get()
+                    .uri(URI.create(uri))
+                    .header(HttpHeaders.AUTHORIZATION, basicAuth(username, apiKey))
+                    .retrieve()
+                    .body(JenkinsBuild.class);
+            if (build == null) {
+                throw JenkinsApiException.buildNotFound(jobFullName, buildNumber);
+            }
+            return build;
+        } catch (HttpClientErrorException e) {
+            // Why: 404는 job이 없는 것과 빌드 번호가 없는 것을 구분할 수 없다. 둘 다 담는 메시지를
+            // 쓴다 — jobNotFound를 그대로 쓰면 번호만 틀렸을 때 "job이 없다"는 거짓이 된다.
+            if (e.getStatusCode() == HttpStatus.NOT_FOUND) {
+                throw JenkinsApiException.buildNotFound(jobFullName, buildNumber);
+            }
+            throw mapJobError(e, jobFullName);
+        } catch (HttpServerErrorException e) {
+            log.warn("Jenkins 빌드 상세 조회 중 서버 오류: job={}, build=#{}, status={}",
+                    jobFullName, buildNumber, e.getStatusCode());
+            throw JenkinsApiException.serverError(e);
+        } catch (ResourceAccessException e) {
+            throw JenkinsApiException.unreachable(e);
+        }
+    }
+
+    /**
+     * 직전 빌드의 커밋 정보를 조회한다. 변경집합이 빈 빌드를 보완할 때만 부른다.
+     *
+     * <p><b>직전 빌드가 없으면 {@code null}이다.</b> 첫 빌드나 오래된 빌드가 정리된 경우 Jenkins가
+     * 404를 주는데(실측), 그것은 실패가 아니라 "없다"는 답이다. 예외로 올리면 커밋 정보를 채우려다
+     * 상세 조회 전체가 404가 된다.
+     *
+     * @return 직전 빌드. 없으면 {@code null}
+     * @throws JenkinsApiException 404가 아닌 호출 실패
+     */
+    public JenkinsBuild fetchPreviousBuild(String jenkinsUrl, String username, String apiKey,
+                                           String jobFullName, int buildNumber) {
+        String uri = jenkinsUrl + "/" + JenkinsJobPath.of(jobFullName) + buildNumber + "/"
+                + PREVIOUS_BUILD_PATH + PREVIOUS_BUILD_TREE_QUERY;
+        try {
+            return restClient.get()
+                    .uri(URI.create(uri))
+                    .header(HttpHeaders.AUTHORIZATION, basicAuth(username, apiKey))
+                    .retrieve()
+                    .body(JenkinsBuild.class);
+        } catch (HttpClientErrorException e) {
+            if (e.getStatusCode() == HttpStatus.NOT_FOUND) {
+                return null;
+            }
+            throw mapJobError(e, jobFullName);
+        } catch (HttpServerErrorException e) {
+            log.warn("Jenkins 직전 빌드 조회 중 서버 오류: job={}, build=#{}, status={}",
+                    jobFullName, buildNumber, e.getStatusCode());
             throw JenkinsApiException.serverError(e);
         } catch (ResourceAccessException e) {
             throw JenkinsApiException.unreachable(e);
@@ -396,6 +541,10 @@ public class JenkinsClient {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record PluginManagerResponse(List<PluginInfo> plugins) {}
+
+    /** {@code builds[...]{0,N}} 질의의 겉껍데기. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record RecentBuildsResponse(List<JenkinsBuild> builds) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record PluginInfo(@JsonProperty("shortName") String shortName,
