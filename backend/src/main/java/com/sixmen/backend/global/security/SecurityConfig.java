@@ -112,6 +112,7 @@ public class SecurityConfig {
                     // InternalApiKeyFilter가 한다 — 두 곳이 함께 있어야 동작한다.
                     auth.requestMatchers(HttpMethod.POST, "/internal/ai-review/jobs/*/gitlab-credential").permitAll();
                     auth.requestMatchers(HttpMethod.POST, "/internal/ai-review/callbacks").permitAll();
+                    auth.requestMatchers(HttpMethod.POST, "/internal/jenkins-analysis/callbacks").permitAll();
                     auth.requestMatchers(PUBLIC_PATHS).permitAll();
                     auth.anyRequest().authenticated();
                 })

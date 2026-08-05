@@ -39,7 +39,11 @@ public class InternalApiKeyFilter extends OncePerRequestFilter {
     private static final Pattern APPLY_RESULT_PATH = Pattern.compile("^/api/ai/notices/[^/]+$");
     private static final Pattern CREDENTIAL_PATH =
             Pattern.compile("^/internal/ai-review/jobs/[^/]+/gitlab-credential$");
-    private static final Pattern CALLBACK_PATH = Pattern.compile("^/internal/ai-review/callbacks$");
+    // Why: jobType별로 콜백 경로가 갈린다(MR 리뷰 / Jenkins 분석). 인증은 방향(FastAPI→Spring)이
+    // 같으므로 하나의 정규식으로 함께 검증한다. 새 경로를 여기 빠뜨리면 SecurityConfig에서
+    // permitAll을 해줘도 검증 없이 열리거나, 반대로 JWT 필터에 막혀 401이 된다.
+    private static final Pattern CALLBACK_PATH =
+            Pattern.compile("^/internal/(ai-review|jenkins-analysis)/callbacks$");
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     @Value("${app.internal-api-key}")

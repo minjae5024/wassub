@@ -105,16 +105,25 @@ public class GitLabWebhookReceiver {
      */
     private void dispatchAiReviewIfCodeChanged(Long workspaceId, Long projectId, Long mrIid,
                                                GitLabWebhookPayload.ObjectAttributes attrs) {
+        // Why: 아래 게이트는 모두 조용히 return했다. 204만 보고는 "AI 리뷰가 걸렸는지" 알 수 없어
+        // 걸러낸 이유를 반드시 남긴다 — 실제로 state=merged 때문에 무시된 것을 통신 장애로 오진했다.
         if (attrs == null || !isCodeChanged(attrs)) {
+            log.info("AI 리뷰 건너뜀: reason=코드 변경 없음, workspaceId={}, mrIid={}, action={}, oldrev={}",
+                    workspaceId, mrIid, attrs == null ? null : attrs.action(),
+                    attrs == null ? null : attrs.oldrev());
             return;
         }
         if (Boolean.TRUE.equals(attrs.draft()) || !"opened".equals(attrs.state())) {
+            log.info("AI 리뷰 건너뜀: reason=draft 또는 opened 아님, workspaceId={}, mrIid={}, draft={}, state={}",
+                    workspaceId, mrIid, attrs.draft(), attrs.state());
             return;
         }
         if (attrs.lastCommit() == null || attrs.lastCommit().id() == null) {
             log.warn("AI 리뷰 대상이지만 last_commit이 없습니다: workspaceId={}, mrIid={}", workspaceId, mrIid);
             return;
         }
+        log.info("AI 리뷰 위탁 시작: workspaceId={}, projectId={}, mrIid={}, action={}, headSha={}",
+                workspaceId, projectId, mrIid, attrs.action(), attrs.lastCommit().id());
         // Why: SSE와 같은 이유로 여기서 예외를 올리지 않는다. 5xx를 주면 GitLab이 연속 실패로
         // 훅을 자동 비활성화해 대시보드 알림까지 함께 끊긴다.
         //
@@ -166,6 +175,8 @@ public class GitLabWebhookReceiver {
     private boolean secretMatches(WorkspaceToolConnection connection, String provided) {
         String encrypted = connection.getEncryptedGitlabWebhookSecret();
         if (provided == null || encrypted == null) {
+            log.warn("GitLab webhook secret 검증 불가: workspaceId={}, headerPresent={}, storedSecretPresent={}",
+                    connection.getWorkspaceId(), provided != null, encrypted != null);
             return false;
         }
         String expected;
@@ -175,8 +186,15 @@ public class GitLabWebhookReceiver {
             log.warn("GitLab webhook secret decryption failed: workspaceId={}", connection.getWorkspaceId(), exception);
             return false;
         }
-        return expected != null && MessageDigest.isEqual(provided.getBytes(StandardCharsets.UTF_8),
+        // Why: secret 값 자체는 절대 남기지 않는다. 길이만으로도 "헤더를 아예 안 보냈다"와
+        // "값이 틀렸다"를 구분할 수 있어 디버깅에는 충분하다.
+        boolean matched = expected != null && MessageDigest.isEqual(provided.getBytes(StandardCharsets.UTF_8),
                 expected.getBytes(StandardCharsets.UTF_8));
+        if (!matched) {
+            log.warn("GitLab webhook secret 불일치: workspaceId={}, providedLength={}, expectedLength={}",
+                    connection.getWorkspaceId(), provided.length(), expected == null ? 0 : expected.length());
+        }
+        return matched;
     }
 
     private String deliveryKey(Long projectId, String idempotencyKey, String event, String rawPayload) {
