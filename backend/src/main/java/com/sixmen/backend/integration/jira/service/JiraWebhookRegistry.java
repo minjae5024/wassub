@@ -1,5 +1,6 @@
 package com.sixmen.backend.integration.jira.service;
 
+import com.sixmen.backend.integration.jira.client.JiraApiClient;
 import com.sixmen.backend.integration.jira.client.JiraWebhookClient;
 import com.sixmen.backend.integration.jira.config.JiraProperties;
 import com.sixmen.backend.integration.jira.entity.JiraWorkspaceConnection;
@@ -15,6 +16,9 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.List;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
  * 동적 웹훅의 등록·갱신 관리. <b>팀(workspace) 단위</b>다.
@@ -33,12 +37,9 @@ public class JiraWebhookRegistry {
     private static final Duration REFRESH_THRESHOLD = Duration.ofDays(7);
     private static final int TOKEN_BYTES = 32;
 
-    // Why: 동적 웹훅 JQL은 지원 필드가 제한적이라 created·updated 등을 못 쓴다("Clause created is unsupported").
-    // 지원되는 project 절로 팀 프로젝트만 구독한다.
-    private static final String WEBHOOK_JQL = "project = SCRUM";
-
     private final JiraProperties properties;
     private final JiraWebhookClient webhookClient;
+    private final JiraApiClient apiClient;
     private final JiraWorkspaceConnectionService connectionService;
     private final JiraWorkspaceConnectionRepository connectionRepository;
     private final SecureRandom random = new SecureRandom();
@@ -78,6 +79,14 @@ public class JiraWebhookRegistry {
             return;
         }
 
+        // 연동한 팀의 실제 프로젝트로 좁힌다. 프로젝트 키는 워크스페이스마다 달라 하드코딩할 수 없다.
+        // 못 구하면(보드 없음·조회 실패) 등록을 건너뛴다 — 폴링 폴백으로 대시보드는 계속 동작한다.
+        String jqlFilter = projectScopedJql(userId);
+        if (jqlFilter == null) {
+            log.warn("웹훅을 좁힐 Jira 프로젝트를 찾지 못해 등록을 건너뜁니다. 폴링으로 동작합니다. workspaceId={}", workspaceId);
+            return;
+        }
+
         connection.assignWebhookTokenIfAbsent(newToken());
         JiraAccessContext context = connectionService.accessContextForWorkspace(workspaceId);
 
@@ -88,7 +97,7 @@ public class JiraWebhookRegistry {
                 context,
                 properties.webhookUrl(connection.getWebhookToken()),
                 properties.webhook().events(),
-                WEBHOOK_JQL);
+                jqlFilter);
 
         if (webhookId == null) {
             connection.changeWebhook(null, null, WebhookStatus.FAILED);
@@ -100,6 +109,36 @@ public class JiraWebhookRegistry {
         connection.changeWebhook(String.valueOf(webhookId),
                 Instant.now().plus(Duration.ofDays(30)), WebhookStatus.ACTIVE);
         log.info("Jira 웹훅 등록 완료: workspaceId={}, webhookId={}", workspaceId, webhookId);
+    }
+
+    /**
+     * 등록할 웹훅의 JQL 필터. 연동한 팀의 보드가 속한 프로젝트로 좁힌다({@code project IN (...)}).
+     *
+     * <p>동적 웹훅 JQL은 지원 필드가 제한적이라 {@code created}·{@code updated}·함수 등을 못 쓴다
+     * ("Clause created is unsupported"). {@code project}는 지원되므로, 요청 사용자의 토큰으로 보드를 조회해
+     * projectKey를 모아 조립한다. 프로젝트 키는 워크스페이스마다 달라 하드코딩할 수 없다. 하나도 못 구하면
+     * {@code null}을 반환해 등록을 건너뛰게 한다.
+     */
+    private String projectScopedJql(Long userId) {
+        List<String> projectKeys;
+        try {
+            projectKeys = apiClient.boards(userId).boardsOrEmpty().stream()
+                    .map(board -> board.location() == null ? null : board.location().projectKey())
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .toList();
+        } catch (RuntimeException e) {
+            log.warn("웹훅 등록용 프로젝트 조회에 실패했습니다. 폴링으로 동작합니다.", e);
+            return null;
+        }
+        if (projectKeys.isEmpty()) {
+            return null;
+        }
+        // projectKey는 Jira가 발급한 대문자 영숫자 키라 JQL 주입 위험이 없다. 그래도 따옴표로 감싼다.
+        String joined = projectKeys.stream()
+                .map(key -> "\"" + key + "\"")
+                .collect(Collectors.joining(", "));
+        return "project IN (" + joined + ")";
     }
 
     /** 실패·만료로 남은 옛 웹훅을 Jira에서 삭제한다. 실패해도 등록은 계속한다(고아를 남길 뿐). */
