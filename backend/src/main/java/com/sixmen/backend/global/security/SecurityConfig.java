@@ -108,6 +108,10 @@ public class SecurityConfig {
                     // GET은 프론트가 JWT로 호출하므로 PUBLIC_PATHS에 경로째로 추가하지 않고
                     // 메서드로만 좁힌다 — 검증 자체는 InternalApiKeyFilter가 한다.
                     auth.requestMatchers(HttpMethod.PATCH, "/api/ai/notices/*").permitAll();
+                    // AI 리뷰 worker(FastAPI)가 내부 키로 호출한다. JWT 필터를 태우지 않되 검증은
+                    // InternalApiKeyFilter가 한다 — 두 곳이 함께 있어야 동작한다.
+                    auth.requestMatchers(HttpMethod.POST, "/internal/ai-review/jobs/*/gitlab-credential").permitAll();
+                    auth.requestMatchers(HttpMethod.POST, "/internal/ai-review/callbacks").permitAll();
                     auth.requestMatchers(PUBLIC_PATHS).permitAll();
                     auth.anyRequest().authenticated();
                 })

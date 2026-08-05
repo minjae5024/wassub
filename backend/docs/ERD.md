@@ -476,6 +476,31 @@ Mattermost 특정 채널에 올라오는 메시지를 전부 공지로 간주해
   시크릿, `InternalApiKeyFilter`)로 검증하고, `external_oauth_tokens` 같은 OAuth 토큰 저장소를
   쓰지 않는다. backend → ai 방향 호출은 별도의 `INTEGRATION_AI_API_KEY`를 쓴다.
 
+### ai_review_jobs
+
+GitLab MR 한 건에 대한 AI 코드 리뷰 작업. backend가 MR webhook에서 **코드가 실제로 바뀐**
+이벤트만 골라 이 행을 `PENDING_DELIVERY`로 만들고 FastAPI에 위탁한다. FastAPI는 자기 DB
+(`ai_job`)를 따로 갖고, 결과를 callback으로 돌려주면 backend가 GitLab MR note 작성까지 마친다
+([`../../docs/superpowers/specs/2026-08-03-spring-fastapi-ai-review-integration-design.md`](../../docs/superpowers/specs/2026-08-03-spring-fastapi-ai-review-integration-design.md) 참조).
+
+| 컬럼 | 비즈니스 의미 | 제약 |
+|---|---|---|
+| `job_id` | 멱등 키(UUID). **backend가 생성**해 FastAPI에 넘기며, credential·callback이 이 값으로 작업을 찾는다 | `NOT NULL`, unique, `idx_ai_review_job_job_id` |
+| `workspace_id` | PAT를 어느 워크스페이스에서 꺼낼지 결정한다. 조회 API의 권한 경계이기도 하다 | `NOT NULL` |
+| `target` | 작업 대상 식별자를 담는 `jsonb`. MR 리뷰는 `{projectId, mrIid, headSha}`. **컬럼으로 펼치지 않는다** — Jenkins 등 작업 타입이 늘어도 스키마가 바뀌지 않게 하기 위함이며 FastAPI `ai_job.target`과 같은 구조다 | `NOT NULL`, `jsonb` |
+| `job_type` | 현재 `MR_REVIEW` 하나. 확장 지점 | `NOT NULL` |
+| `status` | `PENDING_DELIVERY`\|`SUBMITTED`\|`RESULT_RECEIVED`\|`COMPLETED`\|`SKIPPED`\|`FAILED`. `SKIPPED`는 리뷰할 파일이 없어 note를 쓰지 않고 끝난 경우로, 실패가 아니다 | `NOT NULL`, `EnumType.STRING` |
+| `skip_reason` | `no_files` 등. FastAPI의 `DONE`은 skip을 포함하므로 이 값으로 갈린다 | nullable, `TEXT` |
+| `error_code` | 정규화된 오류 코드(`CONTEXT_TOO_LONG`, `DISPATCH_FAILED` 등). **예외 원문이나 자격증명을 넣지 않는다** | nullable, `TEXT` |
+| `review_result` | 리뷰 본문 `{markdown, data}`를 `jsonb`로 그대로 보관. 조회 API가 이 값을 반환한다 | nullable, `jsonb` |
+| `gitlab_note_id` | 작성된 MR note ID. 중복 작성 방지의 1차 근거(2차는 본문의 `<!-- ssagy-ai-review:{jobId} -->` marker) | nullable |
+| `submitted_at` / `result_received_at` / `completed_at` | 단계별 시각. 지연 구간 파악용 | 모두 nullable |
+
+- **PAT 컬럼이 없다.** FastAPI worker가 작업을 점유한 직후 credential API로 받아 메모리에서만 쓴다.
+- `jsonb` 두 컬럼은 테스트 H2(`MODE=PostgreSQL`)에서도 그대로 생성된다(실측 확인).
+- `SUPERSEDED`/`CANCELLED` 상태와 `(project_id, mr_iid, head_sha)` 유니크 제약은 2단계 과제다 —
+  전이 트리거(새 headSha 감지, MR close)가 아직 없다.
+
 ## 도구별 데이터 연동 규약
 
 > 각 도구(Jira/Notion/Mattermost) 담당자가 **자기 테이블을 만들 때** 지키는 규약이다.

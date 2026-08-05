@@ -2,8 +2,10 @@ package com.sixmen.backend.integration.gitlab;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.sixmen.backend.integration.gitlab.client.GitLabApiClient;
 import com.sixmen.backend.integration.gitlab.client.GitLabApiClient.GitLabProject;
 import com.sixmen.backend.integration.gitlab.client.GitLabApiClient.GitLabProjectMember;
+import com.sixmen.backend.integration.gitlab.client.GitLabApiClient.GitLabProjectHook;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -53,5 +55,39 @@ class GitLabApiClientTest {
         assertThat(member.name()).isEqualTo("강기호");
         assertThat(member.avatarUrl()).isEqualTo("https://avatar");
         assertThat(member.accessLevel()).isEqualTo(40);
+    }
+
+    @Test
+    @DisplayName("훅 생성 요청은 name, description, merge_requests/note를 켜고 push를 명시적으로 끈다")
+    void createProjectHookRequest_enablesMrAndNote_disablesPush() throws Exception {
+        String json = objectMapper.writeValueAsString(
+                new GitLabApiClient.CreateProjectHookRequest(
+                        "Wassub Dashboard Webhook", "Wassub AI 코드 리뷰 및 MR 알림 수신용 웹훅",
+                        "https://hooks.example.test/api/gitlab/webhooks", "s3cret", true, true, false, true));
+
+        assertThat(json).contains("\"name\":\"Wassub Dashboard Webhook\"");
+        assertThat(json).contains("\"description\":\"Wassub AI 코드 리뷰 및 MR 알림 수신용 웹훅\"");
+        assertThat(json).contains("\"merge_requests_events\":true");
+        assertThat(json).contains("\"note_events\":true");
+        assertThat(json).contains("\"push_events\":false");
+        assertThat(json).contains("\"enable_ssl_verification\":true");
+        assertThat(json).contains("\"token\":\"s3cret\"");
+    }
+
+    @Test
+    @DisplayName("훅 응답 역직렬화 시 모르는 필드를 무시하고 id와 이벤트 플래그를 매핑한다")
+    void projectHookResponse_mapsIdAndEventFlags() throws Exception {
+        GitLabProjectHook hook = objectMapper.readValue("""
+                {"id":881,"url":"https://hooks.example.test/api/gitlab/webhooks",
+                 "merge_requests_events":true,"note_events":true,"push_events":false,
+                 "token_present":true,"alert_status":"executable","url_variables":[],
+                 "created_at":"2026-08-03T12:00:00Z"}
+                """, GitLabProjectHook.class);
+
+        assertThat(hook.id()).isEqualTo(881L);
+        assertThat(hook.mergeRequestsEvents()).isTrue();
+        assertThat(hook.noteEvents()).isTrue();
+        assertThat(hook.pushEvents()).isFalse();
+        assertThat(hook.tokenPresent()).isTrue();
     }
 }

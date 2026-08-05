@@ -60,12 +60,16 @@ app:
   integration:
     ai:
       base-url: ${INTEGRATION_AI_BASE_URL:http://localhost:8000}
-      api-key: ${INTEGRATION_AI_API_KEY:}
+      api-key: ${INTERNAL_API_KEY:}
+    # AI 리뷰(MR)는 공지 분석과 같은 FastAPI 인스턴스를 쓰지만 키 방향이 다르다.
+    # outbound-api-key는 Spring→FastAPI용이고, FastAPI→Spring은 app.internal-api-key를 쓴다.
+    ai-review:
+      base-url: ${INTEGRATION_AI_BASE_URL:http://localhost:8000}
+      outbound-api-key: ${INTERNAL_API_KEY:}
     gitlab:
       base-url: https://lab.ssafy.com/
       webhook:
         public-base-url: ${GITLAB_WEBHOOK_PUBLIC_BASE_URL:}
-        secret: ${GITLAB_WEBHOOK_SECRET:}
     mattermost:
       base-url: https://meeting.ssafy.com/
       incoming-webhook-id: ${MATTERMOST_INCOMING_WEBHOOK_ID:}

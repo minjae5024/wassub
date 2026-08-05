@@ -89,11 +89,11 @@ sequenceDiagram
     participant Reg as SseEmitterRegistry
     participant B as 브라우저
 
-    GL->>Ctl: POST /api/gitlab/webhooks (X-Gitlab-Token, payload)
-    Ctl->>Rcv: receive(token, event, uuid, payload)
-    Rcv->>Rcv: 시크릿 상수시간 비교
-    Rcv->>Rcv: 페이로드 파싱 · 이벤트 필터(MR만)
+    GL->>Ctl: POST /api/gitlab/webhooks (X-Gitlab-Token, Idempotency-Key, payload)
+    Ctl->>Rcv: receive(event, token, idempotencyKey, uuid, payload)
+    Rcv->>Rcv: 페이로드 파싱 · 이벤트 필터(MR/Note만)
     Rcv->>Rcv: WorkspaceToolConnection 역조회 (projectId → workspaceId)
+    Rcv->>Rcv: connection secret과 상수시간 비교
     Rcv->>Rcv: Redis SETNX 중복제거
     alt ACCEPTED
         Rcv->>Bus: publish(GitLabMergeRequestEvent(workspaceId, mrIid, action, ...))
@@ -108,9 +108,8 @@ sequenceDiagram
     Ctl-->>GL: 204 No Content
 ```
 
-> GitLab 수신 검증·중복제거 로직은 기존 `GitLabWebhookReceiver`를 그대로 쓴다. **추가되는
-> 것은 `ACCEPTED` 분기의 `eventBus.publish(...)` 한 줄뿐**이다. Push 이벤트는 알림 발행
-> 대상이 아니므로 publish하지 않는다(MR과 중복, 노이즈 — ADR-0009 대안 E).
+> GitLab 수신부는 connection별 secret 검증과 MR/Note payload 해석을 수행한다. Push 이벤트는
+> 알림 발행 대상이 아니므로 publish하지 않는다(MR과 중복, 노이즈 — ADR-0009 대안 E).
 
 ## 발행 — Jenkins 빌드 웹훅 (구현됨)
 
@@ -165,9 +164,7 @@ sequenceDiagram
 어떤 REST를 칠지는 프론트가 자기 상태에 맞춰 결정한다(아래 매핑은 프론트 내부 구현의 예시일
 뿐, 백엔드가 지시하지 않는다).
 
-### `gitlab.merge_request` (예정 · 미구현)
-
-> 스키마 설계만 있고 아직 발행하지 않는다(위 "발행 — GitLab MR" 참고). 합류 시 아래 형태로 보낸다.
+### `gitlab.merge_request` (구현됨)
 
 ```json
 {
@@ -182,8 +179,9 @@ sequenceDiagram
 }
 ```
 
-- `action`: `open` | `update` | `approve` | `merge` | `close` | `reopen` (GitLab
-  `object_attributes.action` 그대로)
+- `action`: `open` | `update` | `approve` | `merge` | `close` | `reopen` | `approval` |
+  `approved` | `unapproval` | `unapproved` (GitLab `object_attributes.action` 그대로;
+  허용 목록 밖의 값도 전달)
 - 프론트 예시 매핑: MR 상세 화면이면 상세 재조회, 목록 화면이면 목록(현재 필터 유지) 재조회,
   항상 토스트.
 
@@ -244,11 +242,29 @@ sequenceDiagram
     화면이 최신으로 수렴하게 하는 자가 치유 경로다.
 - 이슈 상세는 개인화/드릴인이라 이 이벤트로 다루지 않는다(아래 `jira.issue.updated`로 예약).
 
+### `gitlab.note` (구현됨)
+
+```json
+{
+  "type": "gitlab.note",
+  "workspaceId": 5,
+  "occurredAt": "...",
+  "data": {
+    "projectId": 17,
+    "mrIid": 42,
+    "action": "create"
+  }
+}
+```
+
+- MR에 달린 Note Hook만 발행한다. `action`은 GitLab `object_attributes.action` 원문이다.
+- 코멘트 본문·작성자·note id는 싣지 않는다. 프론트는 필요한 경우 MR 상세 API의 `discussions`를
+  재조회한다.
+
 ### 예약(미래) 타입 — 스키마만 수용
 
 | type | 출처 | 시점 |
 |---|---|---|
-| `gitlab.note` | GitLab Note Hook | 코멘트 알림 필요 시 |
 | `jira.issue.updated` | Jira 웹훅 | 이슈 상세(드릴인) 실시간 연동 시 |
 | `ai.review` | AI 서비스(내부 발행) | AI 코드 리뷰 도입 시 |
 
@@ -293,8 +309,8 @@ backend/src/main/java/com/sixmen/backend/
 │   ├── jenkins/                           (구현됨)
 │   │   ├── controller/JenkinsConnectionController.java  (POST .../jenkins/webhook/{secret})
 │   │   └── service/JenkinsWebhookService.java           (토큰 검증 + 파싱 + 상태 저장 + publish)
-│   └── gitlab/webhook/                    (예정 — 아직 publish 안 함)
-│       └── GitLabWebhookReceiver.java     (예정: ACCEPTED 시 publish 한 줄 추가)
+│   └── gitlab/webhook/                    
+│       └── GitLabWebhookReceiver.java     (MR/Note ACCEPTED 시 publish)
 ```
 
 - `notification/`은 도구 패키지를 의존하지 않는다(도구 무관).

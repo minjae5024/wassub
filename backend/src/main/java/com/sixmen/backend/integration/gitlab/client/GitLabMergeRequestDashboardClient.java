@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
@@ -18,6 +19,8 @@ public class GitLabMergeRequestDashboardClient extends AbstractGitLabDashboardCl
     private static final ParameterizedTypeReference<List<GitLabMergeRequestRecord>> MERGE_REQUEST_LIST_TYPE =
             new ParameterizedTypeReference<>() { };
     private static final ParameterizedTypeReference<List<GitLabDiscussionRecord>> DISCUSSION_LIST_TYPE =
+            new ParameterizedTypeReference<>() { };
+    private static final ParameterizedTypeReference<List<GitLabNoteRecord>> NOTE_LIST_TYPE =
             new ParameterizedTypeReference<>() { };
 
     public GitLabMergeRequestDashboardClient(
@@ -91,6 +94,35 @@ public class GitLabMergeRequestDashboardClient extends AbstractGitLabDashboardCl
                 DISCUSSION_LIST_TYPE,
                 page,
                 size
+        );
+    }
+
+    /**
+     * MR에 note를 작성한다. AI 리뷰 결과 게시용이며 <b>이 프로젝트에서 유일한 GitLab 쓰기 경로</b>다.
+     */
+    public GitLabNoteRecord createNote(String accessToken, long projectId, long iid, String body) {
+        return postBody(
+                accessToken,
+                uriBuilder -> uriBuilder.path("/projects/{projectId}/merge_requests/{iid}/notes")
+                        .build(projectId, iid),
+                Map.of("body", body),
+                GitLabNoteRecord.class
+        );
+    }
+
+    /**
+     * MR의 note 목록. AI 리뷰 marker 중복 검사에 쓴다.
+     *
+     * <p>페이지네이션을 하지 않는다 — marker 검사용이고, MR 하나의 note가 100개를 넘는 경우는
+     * 이 기능 범위에서 고려하지 않는다.
+     */
+    public List<GitLabNoteRecord> notes(String accessToken, long projectId, long iid) {
+        return getBody(
+                accessToken,
+                uriBuilder -> uriBuilder.path("/projects/{projectId}/merge_requests/{iid}/notes")
+                        .queryParam("per_page", 100)
+                        .build(projectId, iid),
+                NOTE_LIST_TYPE
         );
     }
 
