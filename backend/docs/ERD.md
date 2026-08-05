@@ -24,6 +24,9 @@ erDiagram
     WORKSPACES ||--o{ NOTION_DATABASE_MAPPINGS : "기본 Database 매핑"
     WORKSPACES ||--o{ NOTION_TEMPLATE_SETTINGS : "저장 Markdown 템플릿"
     WORKSPACES ||--o{ WORKSPACE_LINKS : "대시보드 외부 링크"
+    WORKSPACES ||--o{ POLLS : "팀 투표"
+    POLLS ||--o{ POLL_OPTIONS : "선택 항목"
+    POLLS ||--o{ POLL_VOTES : "표"
 
     WORKSPACES ||--o{ NOTION_DOCUMENT_CREATIONS : "Notion document creation"
     USERS ||--o{ NOTION_DOCUMENT_CREATIONS : "document creation request"
@@ -217,6 +220,30 @@ erDiagram
         VARCHAR url "외부 URL, http/https (최대 2048자)"
         INT sort_order "표시 순서 (오름차순)"
         TIMESTAMP created_at "생성 시각"
+    }
+
+    POLLS {
+        BIGSERIAL id PK "고유 ID"
+        BIGINT workspace_id "워크스페이스 ID (FK 아님)"
+        BIGINT creator_user_id "생성자 사용자 ID"
+        VARCHAR title "투표 제목 (최대 200자)"
+        BOOLEAN multi_select "복수 선택 허용 여부"
+        BOOLEAN is_anonymous "익명 투표 여부"
+        TIMESTAMP closes_at "종료 시각 (지나면 결과만)"
+    }
+
+    POLL_OPTIONS {
+        BIGSERIAL id PK "고유 ID"
+        BIGINT poll_id "소속 투표 ID (FK 아님)"
+        VARCHAR content "항목 내용 (최대 100자)"
+        INT sort_order "표시 순서"
+    }
+
+    POLL_VOTES {
+        BIGSERIAL id PK "고유 ID"
+        BIGINT poll_id "소속 투표 ID (FK 아님)"
+        BIGINT option_id "선택 항목 ID"
+        BIGINT user_id "투표자 사용자 ID"
     }
 
     WORKSPACE_MEMBER_CANDIDATES {
@@ -454,6 +481,29 @@ GitLab 프로젝트 하나와 워크스페이스 하나를 연결하고, 실제 
 
 - 사용자 단위가 아니라 **워크스페이스 단위**라 `user_id`를 두지 않는다(팀 공용).
 - 워크스페이스당 개수 상한(현재 20)을 서비스에서 강제한다.
+
+### workspace_polls / poll_options / poll_votes
+
+팀 공용 투표. 조회·생성·투표는 멤버 전원, 삭제는 **생성자 또는 OWNER**. 투표는 1:N:M 구조라
+세 테이블로 분리한다 — 표는 중복 방지·재투표 교체·집계·'내 선택'을 **행 단위**로 다뤄야 하기
+때문이다. 부모 id는 다른 테이블과 동일하게 **물리 FK 없이 plain 컬럼**으로 보관한다.
+
+| 테이블 | 컬럼 | 의미 · 제약 |
+|---|---|---|
+| `workspace_polls` | `workspace_id` | 소속 워크스페이스. `NOT NULL` |
+| | `creator_user_id` | 생성자. 삭제 권한 판정에 쓴다. `NOT NULL` |
+| | `title` | 제목. `NOT NULL`, `VARCHAR(200)` |
+| | `multi_select` / `is_anonymous` | 복수 선택 / 익명 여부. `NOT NULL` |
+| | `closes_at` | 종료 시각. 지나면 투표 불가(결과만). `NOT NULL` |
+| `poll_options` | `poll_id` | 소속 투표. `NOT NULL`, `@Index` |
+| | `content` | 항목 텍스트. `NOT NULL`, `VARCHAR(100)` |
+| | `sort_order` | 표시 순서. `NOT NULL` |
+| `poll_votes` | `poll_id` / `option_id` / `user_id` | 한 사용자가 한 항목에 던진 표. 복수 선택이면 여러 행. `NOT NULL`, `@Index(poll_id,user_id)` |
+
+- **재투표**: `(poll_id, user_id)`의 표를 지우고 새 선택으로 교체한다.
+- **익명**: `user_id`는 항상 저장(중복 방지·'내 선택'·비익명 투표자 표시). 익명이면 응답에서 투표자 신원만 생략한다.
+- **비익명 투표자 이름**: `user_tool_accounts.display_name`(GitLab, provider=GITLAB)을 우선 쓰고, 없으면 `users.name`으로 보완한다.
+- 항목 수 상한(2~10)은 요청 검증에서 강제한다. 워크스페이스 삭제 시 `WorkspaceDataEraser`가 세 테이블을 함께 지운다.
 
 ### notice_analyses
 

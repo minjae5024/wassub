@@ -2,12 +2,9 @@
 
 import type { ReactNode } from "react";
 import { JiraDashboardProvider } from "@/features/jira/components/JiraDashboardProvider";
-import { WorkspaceSseProvider } from "@/features/workspace/components/WorkspaceSseProvider";
 
+// WorkspaceSseProvider는 (service) 레이아웃으로 올려 헤더까지 감싼다(연결 1개 유지). 여기선 대시보드
+// 전용 컨텍스트만 둔다.
 export function DashboardProviders({ children }: { children: ReactNode }) {
-  return (
-    <WorkspaceSseProvider>
-      <JiraDashboardProvider>{children}</JiraDashboardProvider>
-    </WorkspaceSseProvider>
-  );
+  return <JiraDashboardProvider>{children}</JiraDashboardProvider>;
 }

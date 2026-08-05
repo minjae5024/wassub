@@ -12,7 +12,7 @@ import java.time.Instant;
  */
 
 public sealed interface WorkspaceEvent
-        permits JiraBoardUpdated, GitLabMergeRequestEvent, GitLabNoteEvent, AiReviewCompleted , CicdBuildEvent {
+        permits JiraBoardUpdated, GitLabMergeRequestEvent, GitLabNoteEvent, AiReviewCompleted , CicdBuildEvent, PollUpdated {
 
 
     /** SSE {@code event:} 이름이자 프론트 분기 키(예: {@code jira.board.updated}). */
