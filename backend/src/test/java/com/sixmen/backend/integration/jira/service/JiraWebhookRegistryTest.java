@@ -11,7 +11,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.sixmen.backend.integration.jira.client.JiraApiClient;
 import com.sixmen.backend.integration.jira.client.JiraWebhookClient;
+import com.sixmen.backend.integration.jira.client.dto.JiraBoardsResponse;
 import com.sixmen.backend.integration.jira.config.JiraProperties;
 import com.sixmen.backend.integration.jira.config.JiraProperties.Webhook;
 import com.sixmen.backend.integration.jira.entity.JiraWorkspaceConnection;
@@ -47,6 +49,8 @@ class JiraWebhookRegistryTest {
     @Mock
     private JiraWebhookClient webhookClient;
     @Mock
+    private JiraApiClient apiClient;
+    @Mock
     private JiraWorkspaceConnectionService connectionService;
     @Mock
     private JiraWorkspaceConnectionRepository connectionRepository;
@@ -57,7 +61,8 @@ class JiraWebhookRegistryTest {
                 "http://localhost:8080/api/jira/oauth/callback",
                 "http://localhost:3000/dashboard", "http://localhost:3000/dashboard?jira=failed",
                 "read:jira-work", webhook);
-        return new JiraWebhookRegistry(properties, webhookClient, connectionService, connectionRepository);
+        return new JiraWebhookRegistry(properties, webhookClient, apiClient, connectionService,
+                connectionRepository);
     }
 
     private JiraWorkspaceConnection connection(Long workspaceId) {
@@ -71,6 +76,11 @@ class JiraWebhookRegistryTest {
         when(connectionRepository.findByWorkspaceId(WORKSPACE_ID))
                 .thenReturn(Optional.of(connection));
         when(connectionService.accessContextForWorkspace(anyLong())).thenReturn(CONTEXT);
+        // 등록 경로가 JQL을 좁힐 프로젝트 키를 찾도록 보드 하나를 준다 — 없으면 등록을 건너뛴다.
+        when(apiClient.boards(USER_ID)).thenReturn(new JiraBoardsResponse(
+                0, 50, 1, true,
+                List.of(new JiraBoardsResponse.Board(10L, "board", "scrum",
+                        new JiraBoardsResponse.Location("Project", "PROJ")))));
     }
 
     @Test

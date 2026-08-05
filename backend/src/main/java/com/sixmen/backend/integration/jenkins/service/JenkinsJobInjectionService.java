@@ -87,7 +87,7 @@ public class JenkinsJobInjectionService {
         // Credential 동기화는 여기서 한다 — 주입 대상이 0건이어도 실행돼야 한다(ADR-0013).
         Map<String, JobState> actual = indexByName(syncCredentialAndList(connection));
         Map<String, JenkinsJobInjection> records = indexRecords(workspaceId);
-        List<String> requested = request.all()
+        List<String> requested = request.targetsAll()
                 ? List.copyOf(actual.keySet())
                 : request.distinctJobNames();
 
@@ -158,7 +158,7 @@ public class JenkinsJobInjectionService {
 
         Map<String, JobState> actual = indexByName(list(connection));
         Map<String, JenkinsJobInjection> records = indexRecords(workspaceId);
-        List<String> requested = request.all()
+        List<String> requested = request.targetsAll()
                 ? allInjectedOrRecorded(actual, records)
                 : request.distinctJobNames();
 

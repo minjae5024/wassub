@@ -290,6 +290,108 @@ job fullName을 URL 경로로 바꾸는 규칙은 [ADR-0015](../adr/0015-jenkins
 | 비활성(disabled) job | 409 |
 | Jenkins 호출 실패 (인증·연결·5xx) | 502 |
 
+## 빌드 이력·상세 조회 흐름
+
+대시보드 헤더 드롭다운이 3단이다. **1단만 우리 DB에서 나오고 2·3단은 Jenkins REST가 유일한
+출처다** — 수신 흐름은 job당 최근 1건만 저장하므로 이력이 되지 않는다
+([ADR-0014](../adr/0014-jenkins-build-status-storage.md) 결정 2).
+
+| 단 | 엔드포인트 | 출처 |
+|---|---|---|
+| 1단 — 주입된 job + 최근 성공·실패 | `GET /jenkins/jobs/statuses` | 우리 DB 두 테이블 |
+| 2단 — job 호버 → 최근 5건 | `GET /jenkins/jobs/builds?jobName=` | Jenkins REST 1회 |
+| 3단 — 빌드 클릭 → 상세 | `GET /jenkins/jobs/builds/{buildNumber}?jobName=` | Jenkins REST 1회 |
+
+목록과 상세를 나눈 이유는 데이터 묶음이 다르기 때문이다. 호버는 자주 일어나므로 2단은 4필드로
+가볍고, 클릭은 사용자가 하나를 고른 것이므로 3단은 커밋 메시지·브랜치·로그 URL까지 담는다.
+이력 개수는 **5건 고정**이며 `limit` 파라미터를 두지 않는다.
+
+```mermaid
+sequenceDiagram
+    participant FE as 프론트
+    participant BE as 백엔드
+    participant DB as 우리 DB
+    participant J as Jenkins
+
+    Note over FE: 1단 — 드롭다운 열기
+    FE->>BE: GET /jenkins/jobs/statuses
+    BE->>DB: jenkins_job_injections 조회
+    BE->>DB: jenkins_build_statuses 조회
+    Note over BE: 주입 기록을 기준으로 조인<br/>SUCCESS / FAILURE / NONE 3색으로 좁힌다
+    BE-->>FE: job 목록 + 색 (Jenkins 호출 없음)
+
+    Note over FE: 2단 — job에 호버
+    FE->>BE: GET /jenkins/jobs/builds?jobName=...
+    BE->>J: GET {jobPath}api/json?tree=builds[...]{0,5}
+    J-->>BE: 최신순 5건 (번호·결과·시각·변경집합·SHA1)
+    BE->>DB: 저장 행을 최신 결과로 갱신 (역행 가드)
+    Note over BE: 진행 중인 빌드는 건너뛴다 — result가 없다
+    BE-->>FE: 빌드 5건 (번호·결과·building·시각·commitAuthor)
+
+    Note over FE: 3단 — 빌드 한 건 클릭
+    FE->>BE: GET /jenkins/jobs/builds/{buildNumber}?jobName=...
+    BE->>J: GET {jobPath}{number}/api/json?tree=...
+    J-->>BE: 빌드 (원인·리비전·변경집합)
+    opt 변경집합이 비어 있을 때만
+        BE->>J: GET {jobPath}{number}/previousBuild/api/json?tree=...
+        J-->>BE: 직전 빌드의 변경집합 (없으면 404)
+    end
+    BE-->>FE: 상세 (유발 원인·브랜치·커밋·소요시간·로그 URL)
+```
+
+job fullName을 URL 경로로 바꾸는 규칙은 [ADR-0015](../adr/0015-jenkins-job-path-encoding.md)
+참조. `tree` 질의의 대괄호는 `%5B`/`%5D`, 범위 문법의 중괄호는 `%7B`/`%7D`로 인코딩한다 —
+`URI.create`가 query에 날 대괄호를 허용하지 않는다(RFC 3986).
+
+### 이력 조회가 저장 행을 갱신한다
+
+웹훅이 유실되면(서버 다운, `retries=3` 소진) `jenkins_build_statuses`가 Jenkins보다 뒤처지고,
+**1단은 🔴인데 2단은 `SUCCESS`인** 모순이 같은 화면에 보인다. 그래서 2단 조회가 이력에서 읽은
+최신 결과로 저장 행을 맞춘다([ADR-0017](../adr/0017-jenkins-build-history-heals-stored-status.md)
+결정 2). 역행 가드는 수신 흐름과 같은 것을 쓴다 — 저장된 번호보다 크지 않으면 아무것도 하지 않는다.
+
+조회가 쓰기를 유발하는 대가를 받아들인 근거는 호버가 사용자 의도이고, 대상이 한 job이며,
+갱신 재료가 이미 응답에 들어 있어 추가 왕복이 없다는 것이다.
+
+### 변경집합이 빈 빌드를 직전 빌드로 보완한다
+
+**빌드 절반은 `changeSets`가 비어 있다**(팀 Jenkins MR 빌드 10건 중 5건, 실측). 빈 이유는
+"변경이 없었다"가 아니라 **"직전 빌드와 같은 커밋"**이다 — Jenkins의 `changeSets`는 직전 빌드
+대비 변경집합이라, 같은 커밋을 두 번 빌드하면 번호가 큰 쪽이 빈다. 확인 가능한 3쌍 전부에서
+빈 빌드와 직전 빌드의 `lastBuiltRevision.branch[].SHA1`이 같았다.
+
+그래서 빈 빌드는 **`SHA1`이 같은 직전 빌드**의 변경집합을 쓴다. `SHA1`이 다르면 다른 커밋이므로
+가져오지 않고 `null`이다. 목록은 최신순 배열의 다음 항목을 보므로 추가 왕복이 없다. 상세는
+`{buildPath}previousBuild/`를 따로 부른다 — **`previousBuild`를 tree 필드로 요청할 수 없다**
+(직전 빌드가 실재해도 JSON export에 그 키가 없다, 실측). 직전 빌드가 없으면 Jenkins가 404를
+주는데 그것은 실패가 아니라 "없다"는 답이므로 `null`로 다룬다.
+
+### 유발자를 줄 수 없다
+
+Jenkins REST에 빌드 유발자가 없다 — `causes[]`·`actions[].parameters[]`·`EnvActionImpl` 세 곳
+모두 확인했고 `env.gitlabUserName`은 빌드 실행 중에만 존재한다. 대신 **커밋 작성자**를
+`commitAuthor`로 내보낸다. 이름을 `triggeredBy`로 두지 않은 이유가 이것이며 둘은 같은 값이 아니다
+([ADR-0017](../adr/0017-jenkins-build-history-heals-stored-status.md) 결정 7).
+
+### 이력·상세 예외
+
+| 상황 | 응답 |
+|---|---|
+| `jobName` 누락 | 400 |
+| 워크스페이스 멤버 아님 | 403 |
+| Jenkins 연동 없음 (2·3단) | 404 |
+| Jenkins에 job이 없음 | 404 |
+| 빌드 번호가 없음 (Build Discarder가 지운 경우 포함) | 404 |
+| Jenkins 호출 실패 (인증·연결·5xx) | 502 |
+
+1단은 Jenkins를 호출하지 않으므로 502가 없고, **연동이 없어도 404가 아니라 빈 목록**이다.
+연동을 해제하면 주입 기록도 함께 지워져 자연히 비고, 헤더 드롭다운은 페이지마다 열리므로
+매번 404를 내는 것보다 낫다. 연동 여부는 `GET /jenkins/connection`이 답한다.
+
+**Jenkins에서 직접 삭제한 job은 1단에 남는다.** 조회가 우리 DB 기록을 지우지 않기 때문이다 —
+일시적인 404로 정상 기록을 되돌릴 수 없이 날리는 것을 피한다. 호버하면 2단이 404를 주고,
+정리는 정상 경로인 `POST /jenkins/jobs/remove {all:true}`가 한다.
+
 ## 컴포넌트
 
 ```
@@ -327,6 +429,33 @@ integration/jenkins/
 
 수동 빌드는 우리 DB를 읽기만 한다(연동 정보). 저장하는 것이 없어 도메인·리포지토리가 없다.
 
+```
+integration/jenkins/
+├── controller/JenkinsBuildHistoryController.java — job 상태 목록 / 이력 / 상세
+├── service/JenkinsBuildHistoryService.java       — 조회 + 저장 행 자기 치유
+├── client/JenkinsBuild.java                      — 빌드 조회 응답 매핑 + 변경집합 판정
+├── client/JenkinsClient.java                     — fetchRecentBuilds / fetchBuild
+├── dto/JenkinsJobStatusResponse.java             — 주입 기록 + 최근 결과 3색
+├── dto/JenkinsBuildHistoryResponse.java          — 최근 5건 (호버용, 가볍다)
+└── dto/JenkinsBuildDetailResponse.java           — 상세 (원인·브랜치·커밋·로그 URL)
+```
+
+이력·상세는 새 테이블을 만들지 않는다. 읽는 것은 주입 기록과 빌드 상태 두 테이블이고,
+쓰는 것은 빌드 상태 한 행뿐이다.
+
+> **변경집합 키가 job 종류마다 다르다**: Pipeline(`WorkflowRun`)은 `changeSets`(배열),
+> Freestyle·Matrix·Maven(`AbstractBuild`)은 **`changeSet`(단수 객체)** 를 쓴다(실측). 한쪽만
+> 읽으면 반대쪽 job의 커밋 정보가 통째로 빈다. `tree`에 둘 다 요청하고 합쳐서 본다 — 대상에 없는
+> 키는 Jenkins가 조용히 생략한다.
+>
+> **`author.fullName`은 committer다**: git 플러그인이 기본적으로 작성자가 아니라 committer를
+> 담는다(실측). 푸시에서는 둘이 같아 드러나지 않는다.
+>
+> **Jackson 3 주의**: 빌드 응답 record의 숫자·boolean을 원시 타입으로 받으면 안 된다. `tree`
+> 질의가 요청하지 않은 필드는 오지 않고, Jackson 3는 `long`에 `null`을 넣을 수 없다며 예외를
+> 던진다(Jackson 2는 `0`으로 채웠다). 이력 질의는 `duration`·`url`을, `previousBuild`는
+> `building`·`timestamp`를 요청하지 않으므로 정상 응답에서 조회가 500이 된다.
+
 ## 수신 예외
 
 | 상황 | 응답 |
@@ -355,14 +484,15 @@ integration/jenkins/
 
 ## 미해결 / 이후 과제
 
-- **빌드 이력·상세 조회**: job별 최근 1건만 저장한다. 최근 N개 이력과 상세(누가·브랜치·소요시간)는
-  필요할 때 Jenkins API로 조회한다 — 별도 티켓
-  ([ADR-0014](../adr/0014-jenkins-build-status-storage.md) 결정 2).
+- **빌드 로그 → AI 요약**: 상세 카드에 AI 요약 자리가 기획돼 있으나 응답에 필드를 넣지 않았다.
+  `consoleText` 조회 경로와 위의 「로그 처리 원칙」 개정, 로그 정제 범위 결정이 선행이다 — 별도 티켓
+  ([decisions-later.md](../decisions-later.md) "Jenkins 빌드 로그 정제 범위").
+- **빌드 유발자**: Jenkins REST가 유발자를 주지 않아 커밋 작성자(`commitAuthor`)로 대체했다.
+  "누가 이 빌드를 돌렸나"는 아직 답할 수 없다
+  ([decisions-later.md](../decisions-later.md) 참조).
 - **프론트 SSE 클라이언트**: 백엔드 발행은 동작하지만 브라우저에서 구독하는 코드가 없다.
   네이티브 `EventSource`는 헤더를 실을 수 없어 쓸 수 없다
   ([decisions-later.md](../decisions-later.md) 참조).
-- **Multibranch 브랜치 job의 재인덱싱 생존**: 주입은 되지만 재인덱싱 후에도 남는지 미검증이다.
-  ([decisions-later.md](../decisions-later.md) 참조)
 - **job 추가 시 재주입 필요**: 자동 감지·자동 주입은 하지 않는다
   ([ADR-0011](../adr/0011-jenkins-webhook-injection-state.md) 결정 4).
 - **Jenkins 잡 ↔ GitLab 프로젝트 연결**: 현재는 URL에 workspaceId만 박아넣지만, "이 빌드가
@@ -375,4 +505,5 @@ integration/jenkins/
 - [ADR-0009](../adr/0009-sse-notification-architecture.md) — 알림 아키텍처 결정 근거
 - [ADR-0010](../adr/0010-jenkins-webhook-url-path-token.md) — 수신 검증과 주입 계약
 - [ADR-0011](../adr/0011-jenkins-webhook-injection-state.md) — 주입 상태 판단과 실측 근거
+- [ADR-0017](../adr/0017-jenkins-build-history-heals-stored-status.md) — 이력 조회가 저장 행을 갱신하는 근거
 - [gitlab-integration.md](gitlab-integration.md) — GitLab Commit Status / 웹훅 수신 대비

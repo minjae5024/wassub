@@ -70,6 +70,18 @@ public class JenkinsApiException extends BusinessException {
     }
 
     /**
+     * 조회하려는 빌드가 Jenkins에 없다.
+     *
+     * <p>Jenkins는 job이 없는 것과 빌드 번호가 없는 것을 <b>같은 404</b>로 답한다. 둘을 구분할 수
+     * 없으므로 {@link #jobNotFound}를 쓰지 않고 두 경우를 함께 담는 메시지를 쓴다. 오래된 빌드는
+     * Build Discarder가 지우므로 번호가 사라지는 것은 정상 동작이다.
+     */
+    public static JenkinsApiException buildNotFound(String jobName, int buildNumber) {
+        return new JenkinsApiException(HttpStatus.NOT_FOUND,
+                "Jenkins에서 '" + jobName + "' job의 #" + buildNumber + " 빌드를 찾을 수 없습니다.");
+    }
+
+    /**
      * 비활성(disabled) job을 빌드하려 한 경우.
      *
      * <p><b>Jenkins가 409를 준 것을 그대로 넘긴다.</b> 우리가 자체 판단으로 409를 만들지는 않는다 —

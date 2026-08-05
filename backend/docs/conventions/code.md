@@ -15,6 +15,18 @@
 - **Record 우선**: 변경이 필요 없는 불변 객체, 단순 요청/응답 DTO, 단순 조회 조건 DTO.
 - **Class 사용**: 생성 후 상태 변경이 필요하거나 외부 라이브러리 연동 등 세부 설정이 필수적인 경우.
 
+### 역직렬화되는 record에 원시 타입 금지
+- **JSON에서 읽어들이는 record의 숫자·boolean은 박싱 타입(`Boolean`/`Integer`/`Long`)으로 받는다.**
+  요청 본문(`@RequestBody`)과 외부 API 응답 매핑 모두 해당한다.
+- **이유**: 본문 변환기가 Jackson 3(`tools.jackson`)이고, **record의 원시 타입에 값이 없으면 예외를
+  던진다** (Jackson 2는 `0`/`false`로 채웠다). 필드를 생략한 요청은 `@Valid` 검증에 닿기도 전에
+  `HttpMessageNotReadableException`으로 막혀 원인을 알 수 없는 400이 되고, 외부 API 응답은 조회가
+  500이 된다. 둘 다 실측으로 확인했다.
+- **생략을 기본값으로 다루려면 판정 메서드를 둔다** — 접근자는 재정의할 수 없으므로
+  `Boolean.TRUE.equals(all)`처럼 감싼 메서드를 만들고 호출부가 그것을 쓴다. 원시 타입이 아닌 값을
+  삼항 조건에 그대로 넣으면 `null` 언박싱으로 NPE가 된다.
+- 예: `JenkinsJobInjectRequest.targetsAll()`, `JenkinsBuild.inProgress()`.
+
 ### 데이터 변환 (Data Mapping) 규칙
 - **Request DTO → Entity**: 생성 요청 DTO 내 인스턴스 메서드로 `toEntity()` 작성.
 - **Entity → Response DTO**: Response DTO 내 정적 팩토리 메서드로 `from()` 작성.
