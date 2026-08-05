@@ -91,7 +91,10 @@ async def _process_job(job: dict) -> None:
     else:  # failed
         await store.save_result(db.pool, job_id, error_code=result["error_code"])
         if result.get("retryable"):
-            # GitLab 일시 오류 등 — LLM을 태우지 않았으므로 재시도가 싸다 (README §6).
+            # GitLab 일시 오류 등 — 대개 LLM을 태우지 않았으므로 재시도가 싸다 (README §6).
+            # 예외: PARSE_FAILED는 LLM 호출 뒤 출력이 깨진 경우라 재시도에 LLM 비용이
+            # 든다. 그래도 재호출로 회복될 여지가 커서 retryable로 두고, 비용은
+            # MAX_ATTEMPTS(3)로 제한한다.
             await store.requeue_job(db.pool, job_id)
         else:
             await _finish(job_id, "FAILED")

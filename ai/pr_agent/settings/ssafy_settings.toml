@@ -9,8 +9,12 @@
 # GMS 모델 설정 (gpt-5.4)
 model = "gpt-5.4"
 fallback_models = ["gpt-5.4-mini"]
-# GMS 게이트웨이 요청 크기 한도에 맞게 최대 토큰 한도를 24000으로 증대
-max_model_tokens = 24000
+# GMS 게이트웨이 요청 크기 한도에 맞게 최대 토큰 한도 설정.
+# 실측(2026-08-05, gpt-5.4): prompt_tokens 50,007 = payload 100,085B는 200,
+# 55,000토큰 = 110,085B는 400. 즉 한도는 토큰이 아니라 요청 크기(~100KB)에 걸린다.
+# 40000이면 diff 예산이 ~38500(OUTPUT_BUFFER 1500 제외)이고 payload도 100KB 아래에
+# 머문다. 더 올리려면 payload 바이트 기준으로 재실측할 것.
+max_model_tokens = 40000
 # SSAFY 교육생을 위한 한국어 리뷰 (pr_agent가 이 locale을 프롬프트에 강제).
 response_language = "ko-KR"
 # FastAPI는 GitLab에 직접 게시하지 않는다 (Spring이 게시). 안전망으로 끔.
@@ -18,9 +22,12 @@ publish_output = false
 publish_output_progress = false
 # SSAGY가 리뷰하는 유일한 provider.
 git_provider = "gitlab"
-# gpt-5-nano/mini는 temperature 기본값(1)만 지원한다. 0.2를 보내면 400
-# (unsupported_value)로 전 모델이 실패한다 — 실호출로 확인.
-temperature = 1
+# temperature 제약은 모델별로 다르다 (2026-08-05 GMS 실호출 확인):
+#   - gpt-5-nano / gpt-5-mini: 0.2를 보내면 400. 기본값(1)만 허용.
+#   - gpt-5.4 / gpt-5.4-mini (현재 model/fallback_models): 0.2도 200.
+# 현재 쓰는 모델은 둘 다 0.2를 받으므로 리뷰 일관성을 위해 낮춘다.
+# nano/mini 계열로 되돌릴 때는 반드시 1로 함께 올려야 한다.
+temperature = 0.2
 # 기본 모델은 환경변수로 덮어쓸 수 있음 (예: .env의 OPENAI_KEY + model).
 # 여기서 고정하고 싶지 않다면 업스트림 기본값을 그대로 둔다.
 
@@ -44,8 +51,18 @@ require_tests_review = true
 require_can_be_split_review = false
 # Jira/티켓 연동은 2단계; SSAGY는 티켓 시스템이 연결되어 있지 않음.
 require_ticket_analysis_review = false
-require_todo_scan = false
+# 교육생이 남긴 TODO를 리뷰에 노출한다 (미완성 코드 자각 유도).
+# 이 토글은 프롬프트의 Pydantic 스키마에 TodoSection 클래스 + todo_sections
+# 필드를 추가로 렌더링하므로, 출력 토큰과 파싱 대상이 함께 늘어난다.
+require_todo_scan = true
 require_estimate_contribution_time_cost = false
+
+# --- 리뷰 밀도 ---
+# 업스트림 기본값 3 → 5. 프롬프트의 key_issues_to_review 설명에
+# "0-{{ num_max_findings }} issues"로 들어가 LLM이 보고할 이슈 수 상한이 된다.
+# 코드에 하드 컷은 없어(프롬프트 지시일 뿐) 초과 반환 시 그대로 렌더링된다.
+# 교육 맥락에서는 지적 1개가 학습 기회라 3은 좁다.
+num_max_findings = 5
 
 # --- 출력 형태 ---
 # "No major issues detected" 잡음 회피; 게시 여부는 Spring이 결정.
@@ -56,14 +73,29 @@ persistent_comment = false
 enable_help_text = false
 enable_intro_text = true
 
-# --- 한국어, 교육생 친화적 추가 지시 (비침습적 프롬프트 주입) ---
-# 프롬프트 템플릿 자체는 안 고치고 extra_instructions에 지시를 얹는 방식.
-extra_instructions = """
-리뷰는 한국어로 작성하세요. SSAFY 교육생 대상이므로, 개념 설명을 친절하게 포함하세요.
-다음 사항을 특히 주목하세요:
-- .env / 비밀키 하드코딩 노출
-- main 브랜치로의 직접 push 가능 여부
-- N+1 쿼리, 기본적인 null 체크 누락
-- 예외 처리 누락, 리소스 닫기 누락
-제안은 구체적인 코드 예시와 함께 작성하세요.
-"""
+# --- 이해 중심 리뷰 ---
+# AI가 대량으로 생성한 변경을 사람이 빠르게 이해하고 승인 여부를 판단하도록 돕는다.
+# 켜면 프롬프트에 세 필드가 추가된다: change_summary(취지·그룹화),
+# verification_gap(테스트/문서 검증 공백), impact_and_risk(영향 범위·되돌리기 어려운 변경).
+#
+# 생성 순서와 표시 순서가 다르다(의도된 설계). YAML 생성은 verification_gap →
+# impact_and_risk → key_issues_to_review → change_summary 순인데, 요약을 먼저 쓰게 하면
+# LLM이 그 요약과 일관성을 유지하려고 결함 보고를 누그러뜨린다("안전하게 처리한다"고
+# 써 놓고 뒤에서 "사실 안 된다"고 쓰기 어렵다). 사람이 읽는 순서는 utils.py의
+# REVIEW_DISPLAY_ORDER가 되돌린다.
+#
+# 결과가 나쁘면 이 값만 false로 되돌리면 된다 — 프롬프트 파일은 그대로 둔다.
+require_understanding_review = true
+
+# --- extra_instructions: MR별 일회성 지시 전용으로 비워 둔다 ---
+# 예전에는 여기에 한국어 지시와 고정 점검 목록(.env 하드코딩, N+1, main 직접 push 등)이
+# 들어 있었다. 두 가지를 옮겼다:
+#   1) 한국어 지시 -> pr_reviewer_prompts.toml의 "Output language" 블록.
+#      response_language 설정은 이 fork에서 어디에도 배선되어 있지 않다(참조 0건).
+#      즉 한국어 출력의 유일한 근거가 이 슬롯이었고, 비우면 영어로 돌아간다.
+#   2) 고정 점검 목록 -> 같은 파일의 "Review purpose" 블록에서 후순위 조건절로.
+#      "찾아라"가 아니라 "확정적일 때만 보고하라"로 바꿨다. 목록을 지우지는 않았다 —
+#      실제 리뷰에서 그 계열(인코딩 경계·기본값 처리) 결함이 잡힌 이력이 있다.
+#      'main 브랜치 직접 push'만 삭제했다: 코드 diff로 판정할 수 없고 브랜치 보호 설정
+#      문제라 리뷰 프롬프트에 있을 항목이 아니다.
+extra_instructions = ""
