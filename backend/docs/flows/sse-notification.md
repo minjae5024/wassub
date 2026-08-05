@@ -261,6 +261,27 @@ sequenceDiagram
 - 코멘트 본문·작성자·note id는 싣지 않는다. 프론트는 필요한 경우 MR 상세 API의 `discussions`를
   재조회한다.
 
+### `poll.updated` (백엔드 발행됨 — 팀 투표)
+
+```json
+{
+  "type": "poll.updated",
+  "workspaceId": 5,
+  "occurredAt": "...",
+  "data": {
+    "pollId": 12,
+    "action": "voted"
+  }
+}
+```
+
+- `action`: `created` | `voted` | `deleted`. `PollService`가 워크스페이스 투표 변경 시 발행한다
+  (`notification/event/PollUpdated.java`).
+- 투표 목록·집계가 바뀌었다는 신호. 받은 쪽은 투표 목록/상세를 재조회한다.
+- 프론트 투표 UI는 헤더(우측 상단 버튼)에 있고, 이를 구독하려고 **`WorkspaceSseProvider`를 `(service)`
+  레이아웃으로 올려 헤더까지 감쌌다**(연결 1개 유지 — 대시보드의 중복 마운트는 제거). `usePolls`·
+  `PollDetailView`가 `useWorkspaceEvent("poll.updated")`로 목록·상세를 즉시 재조회한다.
+
 ### 예약(미래) 타입 — 스키마만 수용
 
 | type | 출처 | 시점 |
@@ -289,9 +310,10 @@ sequenceDiagram
 backend/src/main/java/com/sixmen/backend/
 ├── notification/                          (도구 무관 인프라)
 │   ├── event/
-│   │   ├── WorkspaceEvent.java            (sealed interface: permits JiraBoardUpdated, CicdBuildEvent)
+│   │   ├── WorkspaceEvent.java            (sealed interface: permits JiraBoardUpdated, CicdBuildEvent, PollUpdated, …)
 │   │   ├── JiraBoardUpdated.java          (type=jira.board.updated)
-│   │   └── CicdBuildEvent.java            (type=cicd.build)
+│   │   ├── CicdBuildEvent.java            (type=cicd.build)
+│   │   └── PollUpdated.java               (type=poll.updated, workspace/PollService가 발행)
 │   ├── eventbus/
 │   │   ├── DashboardEventBus.java         (인터페이스)
 │   │   └── SpringDashboardEventBus.java   (ApplicationEvent 구현체)

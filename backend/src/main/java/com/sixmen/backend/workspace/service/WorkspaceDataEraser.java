@@ -1,5 +1,9 @@
 package com.sixmen.backend.workspace.service;
 
+import com.sixmen.backend.workspace.domain.Poll;
+import com.sixmen.backend.workspace.repository.PollOptionRepository;
+import com.sixmen.backend.workspace.repository.PollRepository;
+import com.sixmen.backend.workspace.repository.PollVoteRepository;
 import com.sixmen.backend.workspace.repository.WorkspaceLinkRepository;
 import com.sixmen.backend.workspace.repository.WorkspaceMemberCandidateRepository;
 import com.sixmen.backend.workspace.repository.WorkspaceMemberRepository;
@@ -29,6 +33,9 @@ public class WorkspaceDataEraser {
     private final WorkspaceMemberCandidateRepository candidateRepository;
     private final WorkspaceToolConnectionRepository connectionRepository;
     private final WorkspaceLinkRepository linkRepository;
+    private final PollRepository pollRepository;
+    private final PollOptionRepository pollOptionRepository;
+    private final PollVoteRepository pollVoteRepository;
     private final List<WorkspaceResourceCleaner> cleaners;
 
     /**
@@ -40,10 +47,23 @@ public class WorkspaceDataEraser {
     @Transactional
     public void erase(Long workspaceId) {
         linkRepository.deleteAllByWorkspaceId(workspaceId);
+        erasePolls(workspaceId);
         cleaners.forEach(cleaner -> cleaner.eraseData(workspaceId));
         candidateRepository.deleteAllByWorkspaceId(workspaceId);
         connectionRepository.deleteAllByWorkspaceId(workspaceId);
         memberRepository.deleteAllByWorkspaceId(workspaceId);
         workspaceRepository.deleteById(workspaceId);
+    }
+
+    /** 투표 항목·표는 workspaceId를 갖지 않으므로 poll id로 먼저 지운 뒤 투표 본체를 삭제한다. */
+    private void erasePolls(Long workspaceId) {
+        List<Long> pollIds = pollRepository.findAllByWorkspaceIdOrderByClosesAtDesc(workspaceId).stream()
+                .map(Poll::getId)
+                .toList();
+        if (!pollIds.isEmpty()) {
+            pollVoteRepository.deleteAllByPollIdIn(pollIds);
+            pollOptionRepository.deleteAllByPollIdIn(pollIds);
+        }
+        pollRepository.deleteAllByWorkspaceId(workspaceId);
     }
 }

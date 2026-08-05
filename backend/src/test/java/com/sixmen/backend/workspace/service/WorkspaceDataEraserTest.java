@@ -1,7 +1,11 @@
 package com.sixmen.backend.workspace.service;
 
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+import com.sixmen.backend.workspace.repository.PollOptionRepository;
+import com.sixmen.backend.workspace.repository.PollRepository;
+import com.sixmen.backend.workspace.repository.PollVoteRepository;
 import com.sixmen.backend.workspace.repository.WorkspaceLinkRepository;
 import com.sixmen.backend.workspace.repository.WorkspaceMemberCandidateRepository;
 import com.sixmen.backend.workspace.repository.WorkspaceMemberRepository;
@@ -31,6 +35,12 @@ class WorkspaceDataEraserTest {
     @Mock
     private WorkspaceLinkRepository linkRepository;
     @Mock
+    private PollRepository pollRepository;
+    @Mock
+    private PollOptionRepository pollOptionRepository;
+    @Mock
+    private PollVoteRepository pollVoteRepository;
+    @Mock
     private WorkspaceResourceCleaner jiraCleaner;
     @Mock
     private WorkspaceResourceCleaner notionCleaner;
@@ -41,13 +51,16 @@ class WorkspaceDataEraserTest {
     @DisplayName("등록된 도구 cleaner를 모두 호출하고 워크스페이스 종속 행을 삭제한다")
     void erase_invokesCleanersAndDeletesWorkspaceRows() {
         eraser = new WorkspaceDataEraser(workspaceRepository, memberRepository, candidateRepository,
-                connectionRepository, linkRepository, List.of(jiraCleaner, notionCleaner));
+                connectionRepository, linkRepository, pollRepository, pollOptionRepository, pollVoteRepository,
+                List.of(jiraCleaner, notionCleaner));
+        when(pollRepository.findAllByWorkspaceIdOrderByClosesAtDesc(WORKSPACE_ID)).thenReturn(List.of());
 
         eraser.erase(WORKSPACE_ID);
 
         verify(jiraCleaner).eraseData(WORKSPACE_ID);
         verify(notionCleaner).eraseData(WORKSPACE_ID);
         verify(linkRepository).deleteAllByWorkspaceId(WORKSPACE_ID);
+        verify(pollRepository).deleteAllByWorkspaceId(WORKSPACE_ID);
         verify(candidateRepository).deleteAllByWorkspaceId(WORKSPACE_ID);
         verify(connectionRepository).deleteAllByWorkspaceId(WORKSPACE_ID);
         verify(memberRepository).deleteAllByWorkspaceId(WORKSPACE_ID);

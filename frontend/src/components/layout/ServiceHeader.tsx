@@ -7,6 +7,7 @@ import { logout } from "@/features/auth/api/auth-api";
 import { authTokenStore } from "@/features/auth/storage/auth-token-store";
 import { workspaceSetupStore } from "@/features/workspace/storage/workspace-setup-store";
 import { WorkspaceLinksMenu } from "@/features/workspace/components/WorkspaceLinksMenu";
+import { PollMenu } from "@/features/poll/components/PollMenu";
 
 export function ServiceHeader() {
   const router = useRouter();
@@ -48,6 +49,7 @@ export function ServiceHeader() {
       </div>
 
       <div className="flex min-w-0 items-center gap-2">
+        <PollMenu />
         <div className="group relative">
           <button
             type="button"
