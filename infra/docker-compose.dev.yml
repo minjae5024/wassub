@@ -51,6 +51,7 @@ services:
       - INTEGRATION_AI_BASE_URL=${INTEGRATION_AI_BASE_URL:-https://wassub.example.com:8000}
       - INTEGRATION_AI_API_KEY=${INTEGRATION_AI_API_KEY}
       - INTERNAL_AI_API_KEY=${INTERNAL_AI_API_KEY}
+      - INTERNAL_API_KEY=${INTEGRATION_AI_API_KEY}
     networks:
       - global-net
     healthcheck:
