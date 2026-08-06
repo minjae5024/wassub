@@ -20,7 +20,7 @@ export function PollMenu() {
         onClick={() => setIsOpen(true)}
         aria-haspopup="dialog"
         aria-expanded={isOpen}
-        className="flex h-9 items-center gap-1.5 border-2 border-line bg-highlight px-2.5 font-mono text-[10px] font-black shadow-[2px_2px_0_var(--theme-line)] sm:text-xs"
+        className="flex h-9 items-center gap-1.5 border-2 border-line bg-surface px-2.5 font-mono text-[10px] font-black shadow-[2px_2px_0_var(--theme-line)] sm:text-xs"
       >
         <VoteIcon />
         <span className="hidden sm:inline">투표</span>
