@@ -137,6 +137,41 @@ sequenceDiagram
 곧바로 fresh를 받게 하기 위해서다. 동시 재조회는 팀 위젯 기준 single-flight로 Jira 호출 1회에 합쳐진다.
 직후 발행되는 `jira.board.updated` SSE는 [sse-notification.md](sse-notification.md) 참조.
 
+## 연동 해제
+
+팀(workspace)의 Jira 연결을 삭제한다. `DELETE /api/jira/connection`으로 요청하며 **OWNER만** 가능하다
+— 팀원 전원의 위젯이 끊기는 파괴적 작업이라 워크스페이스 삭제·Notion 해제와 같은 권한 경계를 둔다.
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant JiraConnectionController
+    participant JiraConnectionDisconnectService
+    participant Atlassian
+    participant DB
+
+    Client->>JiraConnectionController: DELETE /api/jira/connection (서비스 AT)
+    JiraConnectionController->>JiraConnectionDisconnectService: disconnect(userId)
+    JiraConnectionDisconnectService->>JiraConnectionDisconnectService: workspace 해석 + requireOwner
+    alt 연결 없음
+        JiraConnectionDisconnectService-->>JiraConnectionController: 멱등 종료
+    else 연결 있음
+        JiraConnectionDisconnectService->>Atlassian: releaseExternal — 동적 웹훅 삭제 (best-effort)
+        JiraConnectionDisconnectService->>DB: eraseData — 이벤트 로그 + 연결 행 삭제
+    end
+    JiraConnectionController-->>Client: 204 No Content
+```
+
+- **재사용**: 워크스페이스 삭제가 쓰는 `JiraWorkspaceCleaner`의 `releaseExternal`(웹훅 삭제)·`eraseData`
+  (이벤트 로그 + 연결 행 삭제)를 그대로 호출한다.
+- **순서**: 웹훅을 먼저 삭제한다(토큰이 살아 있어야 Atlassian 삭제가 인증된다). 웹훅 삭제 실패는 삼키고
+  (폴백 폴링이 있어 유령 웹훅은 곧 만료·정리) 로컬 삭제를 계속한다.
+- **멱등**: 이미 해제된 상태여도 204다.
+- **캐시**: 별도 일괄 무효화를 하지 않는다. 연결 행이 사라지면 위젯 요청이 연결 조회 단계에서 막혀
+  캐시가 orphan이 되고 TTL로 자연 소멸한다.
+- **토큰 revoke 안 함**: 우리 DB의 토큰·웹훅만 지우고 Atlassian grant는 남는다
+  ([decisions-later.md](../decisions-later.md) "외부 refresh token 폐기 정책").
+
 ## 예외
 
 | 상황 | 처리 |
@@ -149,6 +184,7 @@ sequenceDiagram
 | Jira가 401을 두 번째로 반환 | 강제 갱신 후에도 실패했으므로 401 |
 | Jira가 429를 반환하거나 보류 중 | 429 |
 | 알 수 없는 웹훅 토큰 | 404 |
+| 연동 해제를 요청한 사용자가 OWNER가 아님 | `BusinessException`, 403 |
 
 ## 배포 주의사항
 

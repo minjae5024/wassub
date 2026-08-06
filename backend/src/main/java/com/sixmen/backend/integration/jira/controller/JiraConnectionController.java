@@ -4,11 +4,14 @@ import com.sixmen.backend.global.response.ApiResponse;
 import com.sixmen.backend.global.security.CurrentUserResolver;
 import com.sixmen.backend.integration.jira.dto.JiraConnectionResponse;
 import com.sixmen.backend.integration.jira.dto.JiraFailedWebhookResponse;
+import com.sixmen.backend.integration.jira.service.JiraConnectionDisconnectService;
 import com.sixmen.backend.integration.jira.service.JiraConnectionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -27,6 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class JiraConnectionController {
 
     private final JiraConnectionService connectionService;
+    private final JiraConnectionDisconnectService disconnectService;
     private final CurrentUserResolver currentUserResolver;
 
     @Operation(summary = "Jira 연동 상태 조회", description = "대시보드 진입 전에 호출해 연동 버튼 노출 여부를 판단한다.")
@@ -47,5 +51,13 @@ public class JiraConnectionController {
     public ApiResponse<List<JiraFailedWebhookResponse>> failedWebhooks() {
         Long userId = currentUserResolver.currentUserId();
         return ApiResponse.success(connectionService.findFailedWebhooks(userId));
+    }
+
+    @Operation(summary = "Jira 연동 해제",
+            description = "팀(workspace)의 Jira 연결을 삭제한다. OWNER만 가능하며, 이미 해제된 상태여도 204다(멱등).")
+    @DeleteMapping("/connection")
+    public ResponseEntity<Void> disconnect() {
+        disconnectService.disconnect(currentUserResolver.currentUserId());
+        return ResponseEntity.noContent().build();
     }
 }
