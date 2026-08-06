@@ -9,8 +9,10 @@ import com.sixmen.backend.integration.notion.database.domain.NotionDatabaseMappi
 import com.sixmen.backend.integration.notion.database.domain.NotionDatabasePurpose;
 import com.sixmen.backend.integration.notion.database.repository.NotionDatabaseMappingRepository;
 import com.sixmen.backend.integration.notion.domain.NotionConnection;
-import com.sixmen.backend.integration.notion.page.domain.NotionPagePreference;
-import com.sixmen.backend.integration.notion.page.repository.NotionPagePreferenceRepository;
+import com.sixmen.backend.integration.notion.page.domain.NotionImportantPage;
+import com.sixmen.backend.integration.notion.page.domain.NotionPageFavorite;
+import com.sixmen.backend.integration.notion.page.repository.NotionImportantPageRepository;
+import com.sixmen.backend.integration.notion.page.repository.NotionPageFavoriteRepository;
 import com.sixmen.backend.integration.notion.repository.NotionConnectionRepository;
 import com.sixmen.backend.integration.notion.security.NotionTokenCipher;
 import com.sixmen.backend.integration.notion.security.NotionTokenPurpose;
@@ -35,14 +37,15 @@ class NotionWorkspaceResourceInvalidationTest {
     @Autowired private NotionConnectionRepository connectionRepository;
     @Autowired private NotionTemplateSettingRepository templateRepository;
     @Autowired private NotionDatabaseMappingRepository databaseRepository;
-    @Autowired private NotionPagePreferenceRepository pageRepository;
+    @Autowired private NotionPageFavoriteRepository favoriteRepository;
+    @Autowired private NotionImportantPageRepository importantRepository;
 
     private NotionWorkspaceResourceResetService resetService;
 
     @BeforeEach
     void setUp() {
         resetService = new NotionWorkspaceResourceResetService(
-                templateRepository, databaseRepository, pageRepository);
+                templateRepository, databaseRepository, favoriteRepository, importantRepository);
     }
 
     /** provider Workspace가 바뀐 재연결은 연결 행을 유지하되 이전 resource 세 종류를 모두 제거한다. */
@@ -90,17 +93,17 @@ class NotionWorkspaceResourceInvalidationTest {
         databaseRepository.saveAndFlush(mapping);
         templateRepository.saveAndFlush(NotionTemplateSetting.create(
                 WORKSPACE_ID, NotionDatabasePurpose.MEETING, mapping.getId(), "회의", "# 회의"));
-        pageRepository.saveAndFlush(NotionPagePreference.create(
-                WORKSPACE_ID,
-                new NotionPageSummary(
-                        "parent-page", "프로젝트", "https://notion.so/parent-page", null, "2026-07-31"),
-                true, false));
+        NotionPageSummary page = new NotionPageSummary(
+                "parent-page", "프로젝트", "https://notion.so/parent-page", null, "2026-07-31");
+        favoriteRepository.saveAndFlush(NotionPageFavorite.create(WORKSPACE_ID, 88L, page));
+        importantRepository.saveAndFlush(NotionImportantPage.create(WORKSPACE_ID, page));
     }
 
     private void assertResourcesCleared() {
         assertThat(templateRepository.findAllByWorkspaceId(WORKSPACE_ID)).isEmpty();
         assertThat(databaseRepository.findAllByWorkspaceIdOrderByPurpose(WORKSPACE_ID)).isEmpty();
-        assertThat(pageRepository.findAllByWorkspaceId(WORKSPACE_ID)).isEmpty();
+        assertThat(favoriteRepository.findAllByWorkspaceIdAndUserId(WORKSPACE_ID, 88L)).isEmpty();
+        assertThat(importantRepository.findAllByWorkspaceId(WORKSPACE_ID)).isEmpty();
     }
 
     private NotionTokenExchangeResult tokenResult(String providerWorkspaceId) {

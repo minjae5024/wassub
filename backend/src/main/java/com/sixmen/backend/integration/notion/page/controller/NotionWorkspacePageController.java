@@ -7,6 +7,7 @@ import com.sixmen.backend.integration.notion.page.dto.NotionPageMarkdownResponse
 import com.sixmen.backend.integration.notion.page.dto.NotionPageResponse;
 import com.sixmen.backend.integration.notion.page.dto.NotionPageSearchResponse;
 import com.sixmen.backend.integration.notion.page.service.NotionWorkspacePageService;
+import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -58,7 +59,12 @@ public class NotionWorkspacePageController {
         return ApiResponse.success(workspacePageService.retrieveMarkdown(userId, workspaceId, pageId));
     }
 
-    /** OWNER가 하나의 Notion 페이지에 대한 favorite·important 공용 상태를 교체한다. */
+    /** 멤버가 개인 favorite 또는 공용 important 상태 하나를 변경한다. */
+    @Operation(
+            summary = "Notion 페이지 분류 변경",
+            description = "favorite 또는 important 중 정확히 하나만 전달합니다. favorite은 현재 인증 "
+                    + "사용자의 개인 즐겨찾기이고 important는 Workspace 공용 중요문서입니다. 응답은 현재 "
+                    + "사용자 기준 favorite과 공용 important를 모두 유지합니다.")
     @PutMapping("/{pageId}/preference")
     public ApiResponse<NotionPageResponse> updatePreference(
             @AuthenticationPrincipal Long userId,

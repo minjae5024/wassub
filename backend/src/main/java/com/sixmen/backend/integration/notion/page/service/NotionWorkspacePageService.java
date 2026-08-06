@@ -2,13 +2,15 @@ package com.sixmen.backend.integration.notion.page.service;
 
 import com.sixmen.backend.integration.notion.client.NotionPageSearchResult;
 import com.sixmen.backend.integration.notion.client.NotionPageSummary;
+import com.sixmen.backend.integration.notion.page.domain.NotionImportantPage;
 import com.sixmen.backend.integration.notion.page.domain.NotionPageCategory;
-import com.sixmen.backend.integration.notion.page.domain.NotionPagePreference;
-import com.sixmen.backend.integration.notion.page.dto.NotionPagePreferenceRequest;
+import com.sixmen.backend.integration.notion.page.domain.NotionPageFavorite;
 import com.sixmen.backend.integration.notion.page.dto.NotionPageMarkdownResponse;
+import com.sixmen.backend.integration.notion.page.dto.NotionPagePreferenceRequest;
 import com.sixmen.backend.integration.notion.page.dto.NotionPageResponse;
 import com.sixmen.backend.integration.notion.page.dto.NotionPageSearchResponse;
-import com.sixmen.backend.integration.notion.page.repository.NotionPagePreferenceRepository;
+import com.sixmen.backend.integration.notion.page.repository.NotionImportantPageRepository;
+import com.sixmen.backend.integration.notion.page.repository.NotionPageFavoriteRepository;
 import com.sixmen.backend.integration.notion.service.NotionApiService;
 import com.sixmen.backend.workspace.service.WorkspaceAuthorizationService;
 import java.util.HashSet;
@@ -21,13 +23,7 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Workspace가 공동으로 사용하는 페이지 분류를 조회·변경하는 애플리케이션 서비스.
- *
- * <p>MEMBER와 OWNER는 모두 검색·등록 목록을 볼 수 있지만, 공용 상태를 바꾸는 요청은
- * {@link WorkspaceAuthorizationService#requireOwner(Long, Long)}로 OWNER만 통과시킨다. 분류 저장소는
- * 분류와 검증된 페이지 snapshot을 함께 보관하여 등록 목록에서 provider N+1 조회를 만들지 않는다.
- */
+/** Workspace 공용 중요문서와 사용자 개인 즐겨찾기를 조회·변경하는 애플리케이션 서비스. */
 @Service
 @Transactional(readOnly = true)
 public class NotionWorkspacePageService {
@@ -38,42 +34,46 @@ public class NotionWorkspacePageService {
 
     private final WorkspaceAuthorizationService authorizationService;
     private final NotionApiService notionApiService;
-    private final NotionPagePreferenceRepository preferenceRepository;
+    private final NotionImportantPageRepository importantRepository;
+    private final NotionPageFavoriteRepository favoriteRepository;
 
-    /** Workspace 권한 게이트, Notion 페이지 조회 경계, 공용 분류 저장소를 조립한다. */
     public NotionWorkspacePageService(
             WorkspaceAuthorizationService authorizationService,
             NotionApiService notionApiService,
-            NotionPagePreferenceRepository preferenceRepository
+            NotionImportantPageRepository importantRepository,
+            NotionPageFavoriteRepository favoriteRepository
     ) {
         this.authorizationService = authorizationService;
         this.notionApiService = notionApiService;
-        this.preferenceRepository = preferenceRepository;
+        this.importantRepository = importantRepository;
+        this.favoriteRepository = favoriteRepository;
     }
 
-    /**
-     * Notion의 cursor 검색 결과에 해당 팀의 공용 favorite·important 상태를 병합한다.
-     *
-     * <p>검색 결과에 없는 페이지의 분류는 조회하지 않는다. 검색 결과 단위로만 상태를 한 번에 읽어
-     * N+1 DB 조회를 피하고, provider가 전달한 다음 cursor는 변경하지 않고 반환한다.
-     */
     public NotionPageSearchResponse search(Long userId, Long workspaceId) {
         authorizationService.requireMember(userId, workspaceId);
         LinkedHashMap<String, NotionPageSummary> collected = collectPages(workspaceId);
         boolean truncated = collected.size() > RESULT_LIMIT;
         List<NotionPageSummary> visiblePages = collected.values().stream().limit(RESULT_LIMIT).toList();
-        Map<String, NotionPagePreference> preferences = visiblePages.isEmpty()
+        List<String> pageIds = visiblePages.stream().map(NotionPageSummary::id).toList();
+
+        Map<String, NotionImportantPage> importantByPageId = pageIds.isEmpty()
                 ? Map.of()
-                : preferenceRepository.findAllByWorkspaceIdAndPageIdIn(workspaceId,
-                                visiblePages.stream().map(NotionPageSummary::id).toList())
-                        .stream().collect(Collectors.toMap(NotionPagePreference::getPageId, Function.identity()));
+                : importantRepository.findAllByWorkspaceIdAndPageIdIn(workspaceId, pageIds).stream()
+                        .collect(Collectors.toMap(NotionImportantPage::getPageId, Function.identity()));
+        Map<String, NotionPageFavorite> favoriteByPageId = pageIds.isEmpty()
+                ? Map.of()
+                : favoriteRepository.findAllByWorkspaceIdAndUserIdAndPageIdIn(workspaceId, userId, pageIds).stream()
+                        .collect(Collectors.toMap(NotionPageFavorite::getPageId, Function.identity()));
+
         List<NotionPageResponse> pages = visiblePages.stream()
-                .map(page -> NotionPageResponse.from(page, preferences.get(page.id())))
+                .map(page -> NotionPageResponse.from(
+                        page,
+                        favoriteByPageId.containsKey(page.id()),
+                        importantByPageId.containsKey(page.id())))
                 .toList();
         return new NotionPageSearchResponse(pages, truncated);
     }
 
-    /** provider cursor를 내부 순회해 중복이 없는 일반 Page를 최대 21개까지 모은다. */
     private LinkedHashMap<String, NotionPageSummary> collectPages(Long workspaceId) {
         LinkedHashMap<String, NotionPageSummary> pages = new LinkedHashMap<>();
         Set<String> usedCursors = new HashSet<>();
@@ -99,66 +99,117 @@ public class NotionWorkspacePageService {
         return pages;
     }
 
-    /**
-     * 지정한 공용 분류에 등록된 페이지를 저장된 canonical snapshot과 함께 반환한다.
-     *
-     * <p>OWNER가 변경 시점에 Notion 접근 권한과 표시 정보를 검증해 저장하므로 목록 조회는 저장소 한 번으로
-     * 끝난다. 삭제되거나 접근 권한이 사라진 페이지의 후속 정리는 별도 동기화 요구사항으로 남긴다.
-     */
     public List<NotionPageResponse> listRegistered(
             Long userId, Long workspaceId, NotionPageCategory category) {
         authorizationService.requireMember(userId, workspaceId);
-        return preferenceRepository.findAllByWorkspaceId(workspaceId).stream()
-                .filter(preference -> hasCategory(preference, category))
-                .map(NotionPageResponse::from)
+        return switch (category) {
+            case FAVORITE -> favoriteResponses(userId, workspaceId);
+            case IMPORTANT -> importantResponses(userId, workspaceId);
+            case ALL -> allResponses(userId, workspaceId);
+        };
+    }
+
+    private List<NotionPageResponse> favoriteResponses(Long userId, Long workspaceId) {
+        List<NotionPageFavorite> favorites =
+                favoriteRepository.findAllByWorkspaceIdAndUserId(workspaceId, userId);
+        Set<String> importantPageIds = importantIds(workspaceId, pageIds(favorites));
+        return favorites.stream()
+                .map(favorite -> NotionPageResponse.from(
+                        favorite, importantPageIds.contains(favorite.getPageId())))
                 .toList();
     }
 
-    /** 멤버 권한을 검증한 뒤 Notion이 반환한 Markdown을 변경 없이 전달한다. */
-    public NotionPageMarkdownResponse retrieveMarkdown(Long userId, Long workspaceId, String pageId) {
-        authorizationService.requireMember(userId, workspaceId);
-        return new NotionPageMarkdownResponse(
-                notionApiService.retrievePageMarkdown(workspaceId, pageId));
+    private List<NotionPageResponse> importantResponses(Long userId, Long workspaceId) {
+        List<NotionImportantPage> importantPages = importantRepository.findAllByWorkspaceId(workspaceId);
+        Set<String> favoritePageIds = favoriteIds(workspaceId, userId, importantPages.stream()
+                .map(NotionImportantPage::getPageId)
+                .toList());
+        return importantPages.stream()
+                .map(page -> NotionPageResponse.from(page, favoritePageIds.contains(page.getPageId())))
+                .toList();
     }
 
-    /**
-     * OWNER가 요청한 공용 분류를 변경하고, Notion에서 확인한 페이지 정보로 결과를 돌려준다.
-     *
-     * <p>임의 pageId를 등록하는 것을 막기 위해 저장보다 먼저 Notion API를 조회한다. 두 상태가 모두
-     * false이면 별도 "미분류" 행을 남기지 않고 기존 분류를 삭제한다.
-     */
+    private List<NotionPageResponse> allResponses(Long userId, Long workspaceId) {
+        List<NotionPageFavorite> favorites =
+                favoriteRepository.findAllByWorkspaceIdAndUserId(workspaceId, userId);
+        List<NotionImportantPage> importantPages = importantRepository.findAllByWorkspaceId(workspaceId);
+        Set<String> importantPageIds = importantPages.stream()
+                .map(NotionImportantPage::getPageId)
+                .collect(Collectors.toSet());
+
+        LinkedHashMap<String, NotionPageResponse> responses = new LinkedHashMap<>();
+        favorites.forEach(favorite -> responses.put(
+                favorite.getPageId(),
+                NotionPageResponse.from(favorite, importantPageIds.contains(favorite.getPageId()))));
+        importantPages.forEach(page -> responses.putIfAbsent(
+                page.getPageId(),
+                NotionPageResponse.from(page, false)));
+        return List.copyOf(responses.values());
+    }
+
+    private Set<String> importantIds(Long workspaceId, List<String> pageIds) {
+        if (pageIds.isEmpty()) {
+            return Set.of();
+        }
+        return importantRepository.findAllByWorkspaceIdAndPageIdIn(workspaceId, pageIds).stream()
+                .map(NotionImportantPage::getPageId)
+                .collect(Collectors.toSet());
+    }
+
+    private Set<String> favoriteIds(Long workspaceId, Long userId, List<String> pageIds) {
+        if (pageIds.isEmpty()) {
+            return Set.of();
+        }
+        return favoriteRepository.findAllByWorkspaceIdAndUserIdAndPageIdIn(workspaceId, userId, pageIds).stream()
+                .map(NotionPageFavorite::getPageId)
+                .collect(Collectors.toSet());
+    }
+
+    private List<String> pageIds(List<NotionPageFavorite> favorites) {
+        return favorites.stream().map(NotionPageFavorite::getPageId).toList();
+    }
+
+    public NotionPageMarkdownResponse retrieveMarkdown(Long userId, Long workspaceId, String pageId) {
+        authorizationService.requireMember(userId, workspaceId);
+        return new NotionPageMarkdownResponse(notionApiService.retrievePageMarkdown(workspaceId, pageId));
+    }
+
     @Transactional
     public NotionPageResponse updatePreference(
             Long userId, Long workspaceId, String pageId, NotionPagePreferenceRequest request) {
-        authorizationService.requireOwner(userId, workspaceId);
+        authorizationService.requireMember(userId, workspaceId);
         NotionPageSummary page = notionApiService.retrievePage(workspaceId, pageId);
-        String canonicalPageId = page.id();
-        NotionPagePreference preference = preferenceRepository
-                .findByWorkspaceIdAndPageId(workspaceId, canonicalPageId)
-                .orElse(null);
 
-        if (!request.favorite() && !request.important()) {
-            if (preference != null) {
-                preferenceRepository.delete(preference);
-            }
-            return NotionPageResponse.from(page, null);
-        }
-
-        if (preference == null) {
-            preference = NotionPagePreference.create(workspaceId, page, request.favorite(), request.important());
+        if (request.changesFavorite()) {
+            updateFavorite(workspaceId, userId, page, request.favorite());
         } else {
-            preference.changePreference(page, request.favorite(), request.important());
+            updateImportant(workspaceId, page, request.important());
         }
-        // ponytail: 변경 결과를 즉시 다른 팀 멤버 검색에 합치려면 새 행과 기존 행 모두 저장 경계를 통과해야 한다.
-        preferenceRepository.save(preference);
-        return NotionPageResponse.from(page, preference);
+
+        boolean favorite = favoriteRepository
+                .findByWorkspaceIdAndUserIdAndPageId(workspaceId, userId, page.id())
+                .isPresent();
+        boolean important = importantRepository
+                .findByWorkspaceIdAndPageId(workspaceId, page.id())
+                .isPresent();
+        return NotionPageResponse.from(page, favorite, important);
     }
 
-    private boolean hasCategory(NotionPagePreference preference, NotionPageCategory category) {
-        return switch (category) {
-            case ALL -> true;
-            case FAVORITE -> preference.isFavorite();
-            case IMPORTANT -> preference.isImportant();
-        };
+    private void updateFavorite(Long workspaceId, Long userId, NotionPageSummary page, boolean enabled) {
+        if (!enabled) {
+            favoriteRepository.deleteByWorkspaceIdAndUserIdAndPageId(workspaceId, userId, page.id());
+            return;
+        }
+        favoriteRepository.upsertSnapshot(
+                workspaceId, userId, page.id(), page.title(), page.url(), page.icon(), page.lastEditedTime());
+    }
+
+    private void updateImportant(Long workspaceId, NotionPageSummary page, boolean enabled) {
+        if (!enabled) {
+            importantRepository.deleteByWorkspaceIdAndPageId(workspaceId, page.id());
+            return;
+        }
+        importantRepository.upsertSnapshot(
+                workspaceId, page.id(), page.title(), page.url(), page.icon(), page.lastEditedTime());
     }
 }

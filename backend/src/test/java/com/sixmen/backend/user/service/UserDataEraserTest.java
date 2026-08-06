@@ -3,10 +3,12 @@ package com.sixmen.backend.user.service;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.sixmen.backend.integration.oauth.ExternalOAuthTokenRepository;
+import com.sixmen.backend.integration.notion.page.repository.NotionPageFavoriteRepository;
 import com.sixmen.backend.user.domain.User;
 import com.sixmen.backend.user.repository.UserRepository;
 import com.sixmen.backend.user.toolaccount.domain.ToolProvider;
@@ -38,6 +40,8 @@ class UserDataEraserTest {
     private WorkspaceMemberRepository memberRepository;
     @Mock
     private WorkspaceMemberCandidateRepository candidateRepository;
+    @Mock
+    private NotionPageFavoriteRepository favoriteRepository;
 
     @InjectMocks
     private UserDataEraser eraser;
@@ -49,10 +53,12 @@ class UserDataEraserTest {
 
         eraser.erase(USER_ID);
 
-        verify(memberRepository).deleteAllByUserId(USER_ID);
+        var order = inOrder(favoriteRepository, memberRepository, userRepository);
+        order.verify(favoriteRepository).deleteAllByUserId(USER_ID);
+        order.verify(memberRepository).deleteAllByUserId(USER_ID);
+        order.verify(userRepository).deleteById(USER_ID);
         verify(accountRepository).deleteAllByUserId(USER_ID);
         verify(oauthTokenRepository).deleteAllByUserId(USER_ID);
-        verify(userRepository).deleteById(USER_ID);
     }
 
     @Test

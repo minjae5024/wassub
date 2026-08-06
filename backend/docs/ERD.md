@@ -20,7 +20,9 @@ erDiagram
     WORKSPACES ||--o{ JENKINS_JOB_INJECTIONS : "웹훅을 주입한 Jenkins job"
     WORKSPACES ||--o{ JENKINS_BUILD_STATUSES : "job별 최근 빌드 결과"
     WORKSPACES ||--o| NOTION_CONNECTION : "공동 Notion 연결"
-    WORKSPACES ||--o{ NOTION_PAGE_PREFERENCES : "공용 페이지 분류"
+    WORKSPACES ||--o{ NOTION_IMPORTANT_PAGES : "공용 중요문서"
+    WORKSPACES ||--o{ NOTION_PAGE_FAVORITES : "개인 즐겨찾기"
+    USERS ||--o{ NOTION_PAGE_FAVORITES : "사용자별 즐겨찾기"
     WORKSPACES ||--o{ NOTION_DATABASE_MAPPINGS : "기본 Database 매핑"
     WORKSPACES ||--o{ NOTION_TEMPLATE_SETTINGS : "저장 Markdown 템플릿"
     WORKSPACES ||--o{ WORKSPACE_LINKS : "대시보드 외부 링크"
@@ -108,7 +110,7 @@ erDiagram
         TIMESTAMP updated_at "갱신 시각"
     }
 
-    NOTION_PAGE_PREFERENCES {
+    NOTION_IMPORTANT_PAGES {
         BIGSERIAL id PK "고유 ID"
         BIGINT workspace_id "WASSUB Workspace ID"
         VARCHAR page_id "Notion 페이지 ID"
@@ -116,8 +118,17 @@ erDiagram
         VARCHAR url "검증 시점 페이지 URL"
         VARCHAR icon "emoji 또는 icon URL (nullable)"
         VARCHAR last_edited_time "검증 시점 마지막 수정 시각"
-        BOOLEAN favorite "즐겨찾기 여부"
-        BOOLEAN important "중요 여부"
+    }
+
+    NOTION_PAGE_FAVORITES {
+        BIGSERIAL id PK "고유 ID"
+        BIGINT workspace_id "WASSUB Workspace ID"
+        BIGINT user_id "WASSUB 사용자 ID"
+        VARCHAR page_id "Notion 페이지 ID"
+        VARCHAR title "검증 시점 페이지 제목"
+        VARCHAR url "검증 시점 페이지 URL"
+        VARCHAR icon "emoji 또는 icon URL (nullable)"
+        VARCHAR last_edited_time "검증 시점 마지막 수정 시각"
     }
 
     NOTION_DATABASE_MAPPINGS {
@@ -410,6 +421,24 @@ Notion 연동은 `external_oauth_tokens`를 쓰지 않고 **별도 테이블**�
   **목적별 AAD**가 적용된다. 두 토큰 컬럼의 암호문을 서로 바꿔 넣으면 복호화가 실패한다.
 - 동시 갱신은 WASSUB 워크스페이스별 `PESSIMISTIC_WRITE` 행 잠금으로 직렬화한다.
 - 연동 흐름은 [`flows/notion-integration.md`](flows/notion-integration.md) 참조.
+
+### notion_important_pages / notion_page_favorites
+
+중요문서는 Workspace 공용이고 즐겨찾기는 인증 사용자 개인 데이터다. 두 테이블 모두 등록 시점에
+Notion에서 검증한 canonical 페이지 snapshot을 보관해 등록 목록 조회에서 provider N+1 호출을 만들지
+않는다.
+
+| 테이블·컬럼 | 비즈니스 의미 | 제약 |
+|---|---|---|
+| `notion_important_pages.(workspace_id, page_id)` | 같은 페이지는 Workspace 중요문서로 한 번만 등록 | `uk_notion_important_page_workspace_page` |
+| `notion_page_favorites.(workspace_id, user_id, page_id)` | 같은 페이지도 사용자마다 독립적으로 즐겨찾기 가능 | `uk_notion_page_favorite_workspace_user_page` |
+| `notion_page_favorites.(workspace_id, user_id)` | 현재 사용자의 즐겨찾기 목록 조회 | `idx_notion_page_favorite_workspace_user` |
+| `title` / `url` / `icon` / `last_edited_time` | provider 검증 시점 표시 정보 | `icon`만 nullable |
+
+기존 `notion_page_preferences`는
+[`2026-08-05-migrate-notion-member-preferences.sql`](../db/manual/2026-08-05-migrate-notion-member-preferences.sql)이
+신규 두 테이블로 복사한 뒤 rollback 확인을 위해 남긴다. 애플리케이션 엔티티는 더 이상 legacy 테이블을
+사용하지 않으며, 삭제는 별도 contract 배포에서 수행한다.
 
 > 외부 도구 토큰 저장 방식이 두 갈래(`external_oauth_tokens` vs `notion_connection`)로
 > 나뉘어 있다. 통합 여부는 미결정 — [`decisions-later.md`](decisions-later.md) 참조.
