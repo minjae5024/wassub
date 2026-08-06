@@ -36,6 +36,10 @@ export type NotionPageSearchResult = {
   truncated: boolean;
 };
 
+export type NotionPagePreferenceUpdate =
+  | { favorite: boolean; important?: never }
+  | { important: boolean; favorite?: never };
+
 export type NotionTemplatePurpose =
   | "MEETING"
   | "DAILY_SCRUM"
@@ -348,7 +352,7 @@ export async function getRegisteredNotionPages(
 export async function updateNotionPagePreference(
   workspaceId: number,
   pageId: string,
-  preference: { favorite: boolean; important: boolean },
+  preference: NotionPagePreferenceUpdate,
 ) {
   return (await putJson(
     `/api/workspaces/${workspaceId}/integrations/notion/pages/${encodeURIComponent(pageId)}/preference`,

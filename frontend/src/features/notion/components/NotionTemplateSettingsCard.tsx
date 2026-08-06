@@ -23,7 +23,6 @@ export function NotionTemplateSettingsCard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const workspace = activeWorkspace.status === "ready" ? activeWorkspace.workspace : null;
-  const isOwner = workspace?.role === "OWNER";
 
   const load = useCallback(async (signal?: AbortSignal) => {
     if (!workspace) return;
@@ -69,7 +68,7 @@ export function NotionTemplateSettingsCard() {
         const template = templates.find((item) => item.purpose === purpose);
         const active = database?.status === "ACTIVE";
         const stateLabel = database?.status === "RECONCILIATION_REQUIRED" ? "수동 확인 필요" : !active ? database?.status === "CREATING" || database?.status === "PENDING" ? "Database 생성 중" : database?.status === "FAILED" ? "Database 오류" : "Database 미설정" : template ? "템플릿 설정됨" : "템플릿 미설정";
-        return <li key={purpose} className="border-2 border-line-subtle bg-surface-subtle p-4"><div className="flex items-center justify-between gap-2"><strong>{NOTION_PURPOSE_LABEL[purpose]}</strong><span className="text-[10px] font-black text-content-muted">{stateLabel}</span></div>{template ? <p className="mt-2 truncate text-sm">{template.title}</p> : null}{isOwner ? <button type="button" disabled={!active} onClick={() => setEditingPurpose(purpose)} className="mt-3 border-2 border-line bg-surface px-3 py-2 text-xs font-black disabled:opacity-40">{template ? "수정" : "설정"}</button> : <p className="mt-3 text-xs text-content-muted">템플릿 관리는 Workspace OWNER만 할 수 있습니다.</p>}</li>;
+        return <li key={purpose} className="border-2 border-line-subtle bg-surface-subtle p-4"><div className="flex items-center justify-between gap-2"><strong>{NOTION_PURPOSE_LABEL[purpose]}</strong><span className="text-[10px] font-black text-content-muted">{stateLabel}</span></div>{template ? <p className="mt-2 truncate text-sm">{template.title}</p> : null}<button type="button" disabled={!active} onClick={() => setEditingPurpose(purpose)} className="mt-3 border-2 border-line bg-surface px-3 py-2 text-xs font-black disabled:opacity-40">{template ? "수정" : "설정"}</button></li>;
       })}</ul> : null}
       {editingPurpose ? <NotionTemplateRegistrationModal purpose={editingPurpose} initialTemplate={templates.find((item) => item.purpose === editingPurpose)} onClose={() => setEditingPurpose(null)} onSave={async (template) => {
         try {

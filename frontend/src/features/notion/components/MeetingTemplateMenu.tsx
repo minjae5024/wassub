@@ -73,6 +73,11 @@ export function MeetingTemplateMenu({ placement = "top", compact = false }: Prop
     }
   }
 
+  function dismissResult() {
+    setMessage(null);
+    setResult(null);
+  }
+
   return (
     <div className="relative">
       <div className="group relative">
@@ -94,7 +99,19 @@ export function MeetingTemplateMenu({ placement = "top", compact = false }: Prop
       </div>
       {message ? (
         <div role="status" className="absolute bottom-full right-0 z-30 mb-3 w-80 border-2 border-line bg-surface p-3 text-xs shadow-[3px_3px_0_var(--theme-line)]">
-          <p>{message}</p>
+          <div className="flex items-start justify-between gap-3">
+            <p>{message}</p>
+            {result ? (
+              <button
+                type="button"
+                aria-label="문서 생성 안내 닫기"
+                onClick={dismissResult}
+                className="-mr-1 -mt-1 grid size-6 shrink-0 place-items-center border-2 border-line bg-surface font-black hover:bg-surface-subtle focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                ×
+              </button>
+            ) : null}
+          </div>
           {pending ? <button type="button" onClick={() => void createDocument(pending.purpose)} className="mt-2 font-black text-accent underline">같은 요청으로 다시 확인</button> : null}
           {result ? <a href={result.url} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block font-black text-accent underline">Notion에서 열기 ↗</a> : null}
         </div>
