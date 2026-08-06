@@ -15,6 +15,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -41,9 +42,16 @@ import org.springframework.web.client.RestClientException;
 @Component
 public class JenkinsClient {
 
+    private static final String PLUGINS_SCRIPT_PATH = "scripts/jenkins-plugins.groovy";
     private static final String SETUP_SCRIPT_PATH = "scripts/jenkins-setup.groovy";
     private static final String JOB_SCRIPT_PATH = "scripts/jenkins-job-notification.groovy";
     private static final String PARAMS_PLACEHOLDER = "__PARAMS_BASE64__";
+    /**
+     * Jenkins가 권한 부족 403에만 붙이는 헤더. CSRF crumb 부재 403에는 없다(실측).
+     *
+     * @see #mapForbidden(HttpClientErrorException)
+     */
+    private static final String REQUIRED_PERMISSION_HEADER = "X-Required-Permission";
     /**
      * 파라미터 정의만 뽑는 {@code tree} 질의.
      *
@@ -125,10 +133,14 @@ public class JenkinsClient {
     private static final String RESULT_PREFIX = "SIXMEN_RESULT:";
 
     private final RestClient restClient;
+    private final RestClient setupRestClient;
     private final ObjectMapper objectMapper;
 
-    public JenkinsClient(RestClient jenkinsRestClient, ObjectMapper objectMapper) {
+    public JenkinsClient(@Qualifier("jenkinsRestClient") RestClient jenkinsRestClient,
+                         @Qualifier("jenkinsSetupRestClient") RestClient jenkinsSetupRestClient,
+                         ObjectMapper objectMapper) {
         this.restClient = jenkinsRestClient;
+        this.setupRestClient = jenkinsSetupRestClient;
         this.objectMapper = objectMapper;
     }
 
@@ -188,7 +200,17 @@ public class JenkinsClient {
     }
 
     /**
-     * 연동 setup 스크립트를 실행한다 — Notification 플러그인 보장 + Webhook Credential upsert.
+     * 연동 setup을 실행한다 — 플러그인 보장 + Webhook Credential upsert.
+     *
+     * <p><b>Why 스크립트를 두 번 실행하는가</b>: Groovy는 <b>컴파일 시점에</b> import를 해석한다.
+     * 플러그인 보장과 Credential 등록을 한 스크립트에 두면, credentials 플러그인이 없는 Jenkins에서는
+     * {@code import ...StringCredentialsImpl}이 해석되지 않아 스크립트 전체가 컴파일에 실패하고
+     * <b>설치 코드에 도달조차 못 한다</b>(실측: 플러그인 0개 인스턴스에서 import 4개 해석 실패).
+     * 그래서 1단계({@code jenkins-plugins.groovy})는 플러그인 클래스를 import하지 않고 core API로만
+     * 설치를 보장하고, 2단계({@code jenkins-setup.groovy})가 그 클래스를 쓴다. 1단계에서 동적 설치된
+     * 클래스는 재시작 없이 2단계에서 보인다(실측: 0-플러그인 인스턴스에서 40.5초 설치 직후 0.15초에 성공).
+     *
+     * <p>두 호출 모두 {@code setupRestClient}를 쓴다 — 플러그인 설치가 조회용 30초 예산을 넘긴다.
      *
      * @param credentialId Jenkins Credential ID (예: {@code ssafy-dashboard-123})
      * @param webhookUrl   Credential에 담을 <b>수신 URL 전체</b>(경로 토큰 포함)
@@ -196,11 +218,13 @@ public class JenkinsClient {
      */
     public JenkinsSetupResult setup(String jenkinsUrl, String username, String apiKey,
                                     String credentialId, String webhookUrl) {
-        JsonNode result = runScript(jenkinsUrl, username, apiKey, SETUP_SCRIPT_PATH,
+        JsonNode plugins = runScript(setupRestClient, jenkinsUrl, username, apiKey,
+                PLUGINS_SCRIPT_PATH, Map.of());
+        JsonNode result = runScript(setupRestClient, jenkinsUrl, username, apiKey, SETUP_SCRIPT_PATH,
                 Map.of("credentialId", credentialId, "webhookUrl", webhookUrl));
         return new JenkinsSetupResult(
-                result.path("pluginActive").asBoolean(false),
-                result.path("pluginAction").asText(""),
+                plugins.path("pluginActive").asBoolean(false),
+                plugins.path("pluginAction").asText(""),
                 result.path("credentialAction").asText(""));
     }
 
@@ -531,7 +555,7 @@ public class JenkinsClient {
     private JenkinsJobScriptResult runJobScript(String jenkinsUrl, String username, String apiKey,
                                                 String action, String credentialId,
                                                 String webhookUrl, List<String> jobNames) {
-        JsonNode result = runScript(jenkinsUrl, username, apiKey, JOB_SCRIPT_PATH,
+        JsonNode result = runScript(restClient, jenkinsUrl, username, apiKey, JOB_SCRIPT_PATH,
                 Map.of("action", action, "credentialId", credentialId,
                         "webhookUrl", webhookUrl, "jobNames", jobNames));
         try {
@@ -550,7 +574,7 @@ public class JenkinsClient {
      *
      * @throws JenkinsApiException 호출 실패 또는 스크립트가 결과를 반환하지 않은 경우
      */
-    private JsonNode runScript(String jenkinsUrl, String username, String apiKey,
+    private JsonNode runScript(RestClient client, String jenkinsUrl, String username, String apiKey,
                                String scriptPath, Map<String, Object> params) {
         String script = loadGroovyScript(scriptPath).replace(PARAMS_PLACEHOLDER, encodeParams(params));
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
@@ -558,7 +582,7 @@ public class JenkinsClient {
 
         String body;
         try {
-            body = restClient.post()
+            body = client.post()
                     .uri(URI.create(jenkinsUrl + "/scriptText"))
                     .header(HttpHeaders.AUTHORIZATION, basicAuth(username, apiKey))
                     .contentType(MediaType.APPLICATION_FORM_URLENCODED)
@@ -566,8 +590,11 @@ public class JenkinsClient {
                     .retrieve()
                     .body(String.class);
         } catch (HttpClientErrorException e) {
-            if (e.getStatusCode() == HttpStatus.UNAUTHORIZED || e.getStatusCode() == HttpStatus.FORBIDDEN) {
+            if (e.getStatusCode() == HttpStatus.UNAUTHORIZED) {
                 throw JenkinsApiException.unauthorized();
+            }
+            if (e.getStatusCode() == HttpStatus.FORBIDDEN) {
+                throw mapForbidden(e);
             }
             throw JenkinsApiException.scriptFailed(e.getStatusCode().toString());
         } catch (HttpServerErrorException e) {
@@ -581,6 +608,33 @@ public class JenkinsClient {
         }
 
         return parseScriptResult(body);
+    }
+
+    /**
+     * {@code POST /scriptText}의 403을 원인별로 갈라준다.
+     *
+     * <p><b>Why</b>: 두 원인이 같은 403인데 사용자가 할 일이 다르다. 하나로 뭉치면 "URL과 API Key를
+     * 확인해 주세요"가 되어 이미 맞는 값을 다시 붙여넣게 만든다.
+     *
+     * <ul>
+     *   <li><b>권한 부족</b> — Jenkins가 {@code X-Required-Permission} 헤더를 붙인다(실측:
+     *       {@code hudson.model.Hudson.Administer})</li>
+     *   <li><b>CSRF crumb 부재</b> — 그 헤더가 없다(실측). 실질적으로 API 토큰 자리에 계정 비밀번호를
+     *       넣었다는 뜻이다. Jenkins는 <b>API 토큰 basic auth에만</b> crumb 검사를 건너뛰므로, 비밀번호로는
+     *       연결 검증(GET)은 200으로 통과하고 이 POST만 403이 된다(실측)</li>
+     * </ul>
+     *
+     * <p>자격증명 자체가 틀리면 403이 아니라 401이다(실측: GET·POST 모두).
+     *
+     * <p><b>응답 본문을 파싱하지 않는다.</b> 사용자가 지정한 임의 URL의 응답을 해석·전달하는 것은
+     * SSRF 유출 경로가 된다. 헤더 유무만 본다.
+     */
+    private JenkinsApiException mapForbidden(HttpClientErrorException e) {
+        HttpHeaders headers = e.getResponseHeaders();
+        if (headers != null && headers.getFirst(REQUIRED_PERMISSION_HEADER) != null) {
+            return JenkinsApiException.adminPermissionRequired();
+        }
+        return JenkinsApiException.apiTokenRequired();
     }
 
     /**

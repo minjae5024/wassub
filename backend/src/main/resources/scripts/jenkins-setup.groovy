@@ -1,7 +1,12 @@
 // jenkins-setup.groovy
 //
-// 연동(connect) 시점 1회성 작업: Notification 플러그인 보장 + Webhook Credential upsell(upsert).
+// 연동(connect) 2단계: Webhook Credential upsert.
 // Jenkins Script Console(POST /scriptText)에서 실행된다.
+//
+// ── 1단계가 선행돼야 한다 ────────────────────────────────────────────────────
+// 아래 static import는 credentials/plain-credentials 플러그인의 클래스다. Groovy는 컴파일
+// 시점에 import를 해석하므로 그 플러그인이 없으면 이 스크립트는 실행조차 되지 않는다.
+// 그래서 플러그인 보장은 jenkins-plugins.groovy(1단계)가 먼저 끝낸다.
 //
 // ── 파라미터 주입 방식 ────────────────────────────────────────────────────────
 // Script Console은 스크립트 텍스트 하나만 받고 바인딩을 지원하지 않는다. 그래서 파라미터를
@@ -29,32 +34,11 @@ def params = new JsonSlurper().parseText(
 
 String credentialId = params.credentialId
 String webhookUrl = params.webhookUrl
-String pluginName = 'notification'
 
 def jenkins = Jenkins.get()
 def result = [:]
 
-// ── ① Notification 플러그인 보장 ─────────────────────────────────────────────
-def installed = jenkins.pluginManager.getPlugin(pluginName)
-if (installed != null && installed.isActive()) {
-    result.pluginActive = true
-    result.pluginAction = 'already-installed'
-} else {
-    def updateCenter = jenkins.updateCenter
-    updateCenter.updateAllSites()
-    def available = updateCenter.getPlugin(pluginName)
-    if (available == null) {
-        throw new IllegalStateException(
-                "'${pluginName}' plugin not found in update center. Check Jenkins update center connectivity.")
-    }
-    // deploy(true) = 의존성 포함 동적 설치(재시작 없음). get()으로 완료까지 기다린다.
-    available.deploy(true).get()
-    def after = jenkins.pluginManager.getPlugin(pluginName)
-    result.pluginActive = (after != null && after.isActive())
-    result.pluginAction = 'installed'
-}
-
-// ── ② Webhook Credential upsert ──────────────────────────────────────────────
+// ── Webhook Credential upsert ────────────────────────────────────────────────
 // Why: 폼 API(createCredentials)는 같은 ID가 있으면 조용히 무시하고 302를 준다. 재연동으로
 // secret이 바뀌면 Jenkins는 옛 값을 유지해 모든 웹훅이 거부된다. 여기서는 명시적으로 갱신한다.
 def store = CredentialsProvider.lookupStores(jenkins).find {

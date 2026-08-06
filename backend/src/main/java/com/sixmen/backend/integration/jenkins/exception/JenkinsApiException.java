@@ -24,6 +24,32 @@ public class JenkinsApiException extends BusinessException {
         return new JenkinsApiException(HttpStatus.BAD_GATEWAY, "Jenkins 인증에 실패했습니다. URL과 API Key를 확인해 주세요.");
     }
 
+    /**
+     * Script Console 호출이 CSRF crumb 부재로 403이 된 경우 — API 토큰 자리에 계정 비밀번호를 넣었다.
+     *
+     * <p>Jenkins는 <b>API 토큰 basic auth에만</b> crumb 검사를 건너뛴다. 그래서 비밀번호로는
+     * 연결 검증(GET)이 200으로 통과하고 스크립트 실행(POST)만 403이 된다(실측). 인증 자체는
+     * 이미 성공했으므로 {@link #unauthorized()}로 뭉치면 안 된다 — 사용자가 맞는 URL과 맞는
+     * 계정을 계속 의심하게 된다.
+     */
+    public static JenkinsApiException apiTokenRequired() {
+        return new JenkinsApiException(HttpStatus.BAD_GATEWAY,
+                "Jenkins 계정 비밀번호가 아니라 API 토큰이 필요합니다. "
+                        + "Jenkins → 사용자 → 설정 → API Token에서 발급해 주세요.");
+    }
+
+    /**
+     * Script Console 실행 권한이 없는 계정으로 연동을 시도한 경우.
+     *
+     * <p>Jenkins가 {@code X-Required-Permission} 헤더로 알려준다(실측:
+     * {@code hudson.model.Hudson.Administer}).
+     */
+    public static JenkinsApiException adminPermissionRequired() {
+        return new JenkinsApiException(HttpStatus.BAD_GATEWAY,
+                "Jenkins 계정에 Admin 권한이 없습니다. "
+                        + "Overall/Administer 권한이 있는 계정의 API 토큰을 사용해 주세요.");
+    }
+
     /** Jenkins 서버에 연결할 수 없는 경우(타임아웃, 네트워크 오류 등). */
     public static JenkinsApiException unreachable(Throwable cause) {
         return new JenkinsApiException(HttpStatus.BAD_GATEWAY, "Jenkins에 연결할 수 없습니다. URL을 확인해 주세요.", cause);
