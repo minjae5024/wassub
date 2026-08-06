@@ -27,6 +27,14 @@ export function DetailWidgetContent(props: DashboardWidgetContentProps) {
   return <Content {...props} />;
 }
 
+export function IssuePreviewWidgetContent(
+  props: DashboardWidgetContentProps,
+) {
+  const Preview = getWidgetRenderer(props.widget).issuePreview;
+
+  return Preview ? <Preview {...props} /> : null;
+}
+
 export function DetailWidgetActions({ widget }: DashboardWidgetContentProps) {
   const Actions = getWidgetRenderer(widget).detailActions;
 
@@ -56,6 +64,10 @@ function getWidgetRenderer(widget: DashboardWidget): DashboardWidgetRenderer {
 
 export function isWidgetExpandable(widget: DashboardWidget): boolean {
   return getWidgetRenderer(widget).expandable !== false;
+}
+
+export function hasWidgetIssuePreview(widget: DashboardWidget): boolean {
+  return Boolean(getWidgetRenderer(widget).issuePreview);
 }
 
 export function getWidgetDetailModalLayout(widget: DashboardWidget) {

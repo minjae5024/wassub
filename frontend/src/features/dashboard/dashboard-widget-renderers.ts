@@ -8,6 +8,7 @@ import { notionDashboardWidgetRenderer } from "@/features/notion/dashboard-widge
 export type DashboardWidgetRenderer = {
   compact?: DashboardWidgetContentComponent;
   detail?: DashboardWidgetContentComponent;
+  issuePreview?: DashboardWidgetContentComponent;
   detailActions?: DashboardWidgetContentComponent;
   detailNavigation?: DashboardWidgetContentComponent;
   detailModal?: {
