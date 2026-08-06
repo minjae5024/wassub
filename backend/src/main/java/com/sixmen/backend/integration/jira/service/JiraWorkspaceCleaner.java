@@ -8,6 +8,7 @@ import com.sixmen.backend.workspace.service.WorkspaceResourceCleaner;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 워크스페이스 삭제 시 Jira 자원을 정리한다.
@@ -40,7 +41,10 @@ public class JiraWorkspaceCleaner implements WorkspaceResourceCleaner {
         webhookClient.delete(context, webhookId);
     }
 
+    // Why: 이벤트 로그·연결 행 두 삭제를 한 트랜잭션으로 묶는다. 기존 호출부(WorkspaceDataEraser.erase)는
+    // 이미 트랜잭션 안이라 REQUIRES로 join되고, 연동 해제(disconnect)가 단독 호출할 때는 새 트랜잭션이 된다.
     @Override
+    @Transactional
     public void eraseData(Long workspaceId) {
         issueEventRepository.deleteAllByWorkspaceId(workspaceId);
         connectionRepository.deleteByWorkspaceId(workspaceId);

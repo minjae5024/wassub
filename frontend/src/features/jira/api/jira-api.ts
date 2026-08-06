@@ -1,4 +1,4 @@
-import { getJson, postJson } from "@/lib/api/http-client";
+import { deleteWithoutBody, getJson, postJson } from "@/lib/api/http-client";
 
 export type JiraStatusCategory = "new" | "indeterminate" | "done";
 export type JiraAvailability = "blocked" | "waiting" | "ready";
@@ -85,6 +85,7 @@ export interface JiraDashboardRepository {
     boardId: number,
     signal?: AbortSignal,
   ): Promise<JiraDueItemResponse[]>;
+  disconnect(signal?: AbortSignal): Promise<void>;
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -301,6 +302,10 @@ class HttpJiraDashboardRepository implements JiraDashboardRepository {
       { signal },
     );
     return response.data;
+  }
+
+  async disconnect(signal?: AbortSignal) {
+    await deleteWithoutBody("/api/jira/connection", { signal });
   }
 }
 

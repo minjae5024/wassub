@@ -5,16 +5,20 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.sixmen.backend.global.exception.BusinessException;
 import com.sixmen.backend.integration.jira.entity.WebhookStatus;
 import com.sixmen.backend.integration.jira.dto.JiraConnectionResponse;
 import com.sixmen.backend.integration.jira.dto.JiraFailedWebhookResponse;
+import com.sixmen.backend.integration.jira.service.JiraConnectionDisconnectService;
 import com.sixmen.backend.integration.jira.service.JiraConnectionService;
 import com.sixmen.backend.integration.jira.service.JiraOAuthService;
+import org.springframework.http.HttpStatus;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -44,6 +48,8 @@ class JiraControllerTest {
 
     @MockitoBean
     private JiraConnectionService connectionService;
+    @MockitoBean
+    private JiraConnectionDisconnectService disconnectService;
     @MockitoBean
     private JiraOAuthService oauthService;
 
@@ -110,6 +116,34 @@ class JiraControllerTest {
 
         // 전역 조회가 아니라 요청자 본인 ID로 조회해야 한다.
         verify(connectionService).findFailedWebhooks(1L);
+    }
+
+    @Test
+    @DisplayName("연동 해제는 인증이 필요하다")
+    void disconnectRequiresAuthentication() throws Exception {
+        mockMvc.perform(delete("/api/jira/connection"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @WithMockUser(username = "1")
+    @DisplayName("OWNER가 연동을 해제하면 204를 내려준다")
+    void disconnectReturnsNoContent() throws Exception {
+        mockMvc.perform(delete("/api/jira/connection"))
+                .andExpect(status().isNoContent());
+
+        verify(disconnectService).disconnect(1L);
+    }
+
+    @Test
+    @WithMockUser(username = "1")
+    @DisplayName("OWNER가 아니면 403을 내려준다")
+    void disconnectRejectsNonOwner() throws Exception {
+        doThrow(new BusinessException(HttpStatus.FORBIDDEN, "Workspace OWNER만 관리할 수 있습니다."))
+                .when(disconnectService).disconnect(1L);
+
+        mockMvc.perform(delete("/api/jira/connection"))
+                .andExpect(status().isForbidden());
     }
 
     @Test
