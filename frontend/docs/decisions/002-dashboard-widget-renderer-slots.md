@@ -18,6 +18,8 @@ Accepted
 
 - `compact`: 대시보드의 작은 위젯 카드 본문
 - `detail`: 위젯을 확장했을 때 표시하는 상세 본문
+- `issuePreview`: 축약 위젯의 항목을 직접 선택했을 때 전체 상세 대신 표시하는
+  항목 전용 팝업 본문
 - `detailActions`: 상세 화면 하단의 서비스별 액션
 - `detailNavigation`: 상세 화면 상단의 서비스별 외부 이동 링크
 - `expandable`: `false`이면 카드의 확장 클릭·키보드 트리거를 제거한다. 내부 링크나 버튼을 직접 조작하는 위젯에 사용한다.
@@ -39,6 +41,12 @@ Accepted
 `src/features/<service>/dashboard-widget-renderer.ts`에서 자기 슬롯만 구성한다.
 등록하지 않은 슬롯은 대시보드 feature의 기본 렌더러를 사용한다.
 
+`compact`가 `onOpenIssue(issueKey)`를 호출하면 공통 대시보드는 해당 서비스의
+`issuePreview` 등록 여부를 확인한다. 슬롯이 있으면 위젯 전체 상세를 열지 않고
+작은 공통 팝업 안에 preview만 렌더링한다. 슬롯이 없으면 기존처럼 일반 상세
+화면으로 진입한다. 공통 팝업은 backdrop, body scroll 잠금, 닫기 버튼과 Escape
+처리만 소유하고 실제 데이터 조회와 항목 UI는 서비스 feature가 책임진다.
+
 외부 서비스의 실제 이동 주소가 API 응답으로 결정되는 경우에는
 `detailNavigation` 슬롯에서 조회·로딩·오류 상태를 처리한다. 공통 대시보드
 컴포넌트에는 서비스별 URL이나 조건문을 추가하지 않는다.
@@ -54,6 +62,7 @@ Accepted
 - Jira처럼 고정 높이 모달 안에서 여러 내부 영역이 각각 스크롤되는 화면과,
   Notion처럼 본문 전체 스크롤이 필요한 화면을 공통 컴포넌트의 서비스별
   조건문 없이 함께 지원한다.
+- 축약 위젯의 항목 미리보기가 필요한 서비스를 ID 조건문 없이 추가할 수 있다.
 
 ## Alternatives Considered
 
@@ -80,3 +89,7 @@ Accepted
 서비스 ID 조건문을 추가하지 않는다. `bodyClassName`을 `overflow-hidden`으로
 설정한 서비스는 상세 렌더러 최상위부터 모든 중간 flex/grid 자식에
 `min-h-0`을 전달하고 실제 스크롤 영역을 명시해야 한다.
+
+축약 위젯 항목을 전체 상세와 분리하려면 `issuePreview`를 등록하고 `compact`에서
+`onOpenIssue`를 호출한다. preview 컴포넌트는 전달받은 `initialIssueKey`로 필요한
+상세 데이터만 조회해야 하며 목록 API를 다시 호출하지 않는다.

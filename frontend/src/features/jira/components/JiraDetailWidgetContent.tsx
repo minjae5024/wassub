@@ -46,7 +46,7 @@ export function JiraDetailWidgetContent({
   );
 }
 
-function JiraDirectIssueDetail({ issueKey }: { issueKey: string }) {
+export function JiraDirectIssueDetail({ issueKey }: { issueKey: string }) {
   const [detail, setDetail] = useState<DetailState>({ status: "idle" });
 
   useEffect(() => {

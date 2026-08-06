@@ -7,7 +7,9 @@ import {
   DetailWidgetContent,
   DetailWidgetNavigation,
   getWidgetDetailModalLayout,
+  hasWidgetIssuePreview,
   isWidgetExpandable,
+  IssuePreviewWidgetContent,
 } from "@/features/dashboard/components/DashboardWidgetContent";
 import {
   DASHBOARD_WIDGET_BY_ID,
@@ -36,11 +38,14 @@ const DASHBOARD_LAYOUT: {
 export function DashboardWidgets() {
   const [expandedWidget, setExpandedWidget] = useState<{
     id: DashboardWidgetId;
-    issueKey?: string;
+  } | null>(null);
+  const [issuePreview, setIssuePreview] = useState<{
+    id: DashboardWidgetId;
+    issueKey: string;
   } | null>(null);
 
   useEffect(() => {
-    if (!expandedWidget) {
+    if (!expandedWidget && !issuePreview) {
       return;
     }
 
@@ -50,7 +55,7 @@ export function DashboardWidgets() {
     return () => {
       document.body.style.overflow = previousOverflow;
     };
-  }, [expandedWidget]);
+  }, [expandedWidget, issuePreview]);
 
   return (
     <>
@@ -68,10 +73,15 @@ export function DashboardWidgets() {
               widget={widget}
               className={className}
               onExpand={
-                isExpandable
-                  ? (issueKey) => setExpandedWidget({ id, issueKey })
-                  : undefined
+                isExpandable ? () => setExpandedWidget({ id }) : undefined
               }
+              onOpenIssue={(issueKey) => {
+                if (hasWidgetIssuePreview(widget)) {
+                  setIssuePreview({ id, issueKey });
+                  return;
+                }
+                if (isExpandable) setExpandedWidget({ id });
+              }}
             />
           ) : null;
         })}
@@ -80,8 +90,15 @@ export function DashboardWidgets() {
       {expandedWidget ? (
         <ExpandedWidget
           widget={DASHBOARD_WIDGET_BY_ID.get(expandedWidget.id)!}
-          initialIssueKey={expandedWidget.issueKey}
           onClose={() => setExpandedWidget(null)}
+        />
+      ) : null}
+
+      {issuePreview ? (
+        <IssuePreviewModal
+          widget={DASHBOARD_WIDGET_BY_ID.get(issuePreview.id)!}
+          issueKey={issuePreview.issueKey}
+          onClose={() => setIssuePreview(null)}
         />
       ) : null}
     </>
@@ -92,10 +109,12 @@ function DashboardWidgetCard({
   widget,
   className,
   onExpand,
+  onOpenIssue,
 }: {
   widget: DashboardWidget;
   className: string;
-  onExpand?: (issueKey?: string) => void;
+  onExpand?: () => void;
+  onOpenIssue: (issueKey: string) => void;
 }) {
   return (
     <article
@@ -135,10 +154,7 @@ function DashboardWidgetCard({
           onExpand ? "md:overflow-hidden" : "md:overflow-visible"
         }`}
       >
-        <CompactWidgetContent
-          widget={widget}
-          onOpenIssue={(issueKey) => onExpand?.(issueKey)}
-        />
+        <CompactWidgetContent widget={widget} onOpenIssue={onOpenIssue} />
       </div>
     </article>
   );
@@ -146,11 +162,9 @@ function DashboardWidgetCard({
 
 function ExpandedWidget({
   widget,
-  initialIssueKey,
   onClose,
 }: {
   widget: DashboardWidget;
-  initialIssueKey?: string;
   onClose: () => void;
 }) {
   const detailModal = getWidgetDetailModalLayout(widget);
@@ -215,13 +229,53 @@ function ExpandedWidget({
             "overflow-y-auto px-4 sm:px-6"
           }`}
         >
-          <DetailWidgetContent
-            widget={widget}
-            initialIssueKey={initialIssueKey}
-          />
+          <DetailWidgetContent widget={widget} />
         </div>
 
       </article>
+    </div>
+  );
+}
+
+function IssuePreviewModal({
+  widget,
+  issueKey,
+  onClose,
+}: {
+  widget: DashboardWidget;
+  issueKey: string;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [onClose]);
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${issueKey} 이슈 상세`}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-overlay p-5"
+    >
+      <div className="relative w-full max-w-2xl">
+        <button
+          type="button"
+          autoFocus
+          aria-label={`${issueKey} 이슈 팝업 닫기`}
+          onClick={onClose}
+          className="absolute -right-2 -top-2 z-10 grid size-9 place-items-center border-2 border-line bg-surface shadow-[2px_2px_0_var(--theme-line)] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
+        >
+          <CloseIcon />
+        </button>
+        <IssuePreviewWidgetContent widget={widget} initialIssueKey={issueKey} />
+      </div>
     </div>
   );
 }
