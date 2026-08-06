@@ -149,6 +149,15 @@ GitLab API로도 조회할 수 있다. 로그 본문은 전달하지 않고 `log
 _Avoid_: GitLab Pipeline 웹훅(Jenkins를 쓰면 GitLab 자체 CI가 아니라 Pipeline Hook은
 발생하지 않는다), CI/CD 웹훅(출처가 GitLab인지 Jenkins인지 명시할 것)
 
+**빌드 로그 AI 분석 (Build Log AI Analysis)**:
+실패한 Jenkins 빌드의 콘솔 로그를 AI 서비스에 보내 원인·수정안을 받아 3단 상세 카드에 보여주는
+기능. **사용자가 버튼을 눌러야 시작되고, 전송될 본문 전문을 확인해 동의해야 전송된다** —
+자동으로 일어나지 않는다([ADR-0018](adr/0018-jenkins-build-log-ai-analysis.md)). AI가 돌려주는
+본문은 `aiAnalysis`로 부르고, 보낼 로그 본문은 계약 필드명을 따라 `logSnippet`으로 부른다
+(전문이든 잘라낸 것이든 같은 이름이다).
+_Avoid_: "AI 요약"(요약뿐 아니라 근본 원인·수정안을 함께 준다), "로그 정제"(우리는 실명·비밀값을
+지우지 않는다 — 지운다는 뜻으로 읽힌다), "MR 리뷰"(같은 표·같은 상태 기계를 쓰지만 다른 job type이다)
+
 **PAT (Project Access Token)**:
 워크스페이스마다 1개씩 발급되는 GitLab **프로젝트 단위** access token. 워크스페이스 생성
 시 자동 발급되어 `workspace_tool_connections`에 암호화 저장되고, GitLab 대시보드 조회가

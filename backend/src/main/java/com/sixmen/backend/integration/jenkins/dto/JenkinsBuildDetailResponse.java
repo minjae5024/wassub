@@ -1,8 +1,9 @@
 package com.sixmen.backend.integration.jenkins.dto;
 
-import com.sixmen.backend.integration.jenkins.client.JenkinsBuild;
+import com.sixmen.backend.ai.buildlog.dto.BuildLogAnalysisResponse;
 import com.sixmen.backend.integration.jenkins.client.JenkinsBuild.Cause;
 import com.sixmen.backend.integration.jenkins.client.JenkinsBuild.ChangeItem;
+import com.sixmen.backend.integration.jenkins.client.JenkinsBuild;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.net.URI;
 import java.time.Instant;
@@ -17,8 +18,10 @@ import java.util.regex.Pattern;
  * <p><b>대부분의 필드가 {@code null}일 수 있다.</b> Jenkins가 무엇을 주는지는 job 종류와 트리거
  * 방식에 따라 다르다 — 화면은 "정보 없음"을 정상 상태로 다뤄야 한다.
  *
- * <p>AI 요약 필드는 <b>담지 않는다</b>. AI 파트가 미구현이라 항상 {@code null}이 되고, 쓰지 않는
- * 값을 계약에 넣으면 나중에 빼기 어렵다(ADR-0016 결정 5와 같은 기준).
+ * <p><b>{@code aiAnalysis}는 소비 지점이 생겨서 들어왔다</b>(ADR-0018). ADR-0017 결정 9는 AI 파트가
+ * 미구현이라 이 필드를 두지 않기로 했는데, 이제 사용자가 분석 버튼을 눌러 결과를 이 카드에서 본다.
+ * <b>아직 아무도 요청하지 않은 빌드에서는 {@code null}이다</b> — "분석 안 함"과 "분석 중"을
+ * 구분해야 하므로 그 둘을 같은 값으로 표현하지 않는다.
  */
 public record JenkinsBuildDetailResponse(
         String jobName,
@@ -34,7 +37,9 @@ public record JenkinsBuildDetailResponse(
         @Schema(description = "커밋 해시. 알 수 없으면 null") String commitHash,
         @Schema(description = "커밋 메시지. 알 수 없으면 null") String commitMessage,
         @Schema(description = "커밋 작성자. 유발자가 아니다. 알 수 없으면 null") String commitAuthor,
-        String logUrl
+        String logUrl,
+        @Schema(description = "AI 로그 분석의 상태와 결과. 아직 요청하지 않은 빌드면 null")
+        BuildLogAnalysisResponse aiAnalysis
 ) {
 
     /**
@@ -60,9 +65,11 @@ public record JenkinsBuildDetailResponse(
     /**
      * @param jenkinsUrl 우리가 연동 때 저장한 Jenkins 주소. 로그 URL 조립에 쓴다
      * @param previous   직전 빌드. 이 빌드의 변경집합이 비었을 때만 조회한다. 없으면 {@code null}
+     * @param aiAnalysis AI 로그 분석 상태. 아무도 요청하지 않았으면 {@code null}
      */
     public static JenkinsBuildDetailResponse from(
-            String jobName, String jenkinsUrl, JenkinsBuild build, JenkinsBuild previous) {
+            String jobName, String jenkinsUrl, JenkinsBuild build, JenkinsBuild previous,
+            BuildLogAnalysisResponse aiAnalysis) {
         ChangeItem change = build.effectiveChange(previous);
         Matcher mergeRequest = mergeRequestBranches(build);
         return new JenkinsBuildDetailResponse(
@@ -80,7 +87,8 @@ public record JenkinsBuildDetailResponse(
                 change == null ? null : change.commitId(),
                 change == null ? null : change.msg(),
                 change == null ? null : change.authorNameOrNull(),
-                logUrl(jenkinsUrl, build.url()));
+                logUrl(jenkinsUrl, build.url()),
+                aiAnalysis);
     }
 
     /**

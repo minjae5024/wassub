@@ -106,6 +106,29 @@ public class JenkinsApiException extends BusinessException {
     }
 
     /**
+     * 실패하지 않은 빌드에 로그 분석을 요청한 경우.
+     *
+     * <p>작업 타입이 {@code JENKINS_FAILURE_ANALYSIS}다 — 성공한 빌드를 넣으면 AI가 없는 원인을
+     * 만들어 낸다. SaaS라 워크스페이스 수만큼 호출이 곱해지므로 서버에서도 막는다. 우리 선검사이므로
+     * 409가 아니라 400이다({@link #jobDisabled} 참조).
+     */
+    public static JenkinsApiException buildNotFailed(String jobName, int buildNumber) {
+        return new JenkinsApiException(HttpStatus.BAD_REQUEST,
+                "'" + jobName + "' job의 #" + buildNumber + " 빌드는 실패한 빌드가 아니라 "
+                        + "로그 분석을 요청할 수 없습니다.");
+    }
+
+    /**
+     * 분석할 로그가 비어 있는 경우.
+     *
+     * <p>빈 로그로 분석을 걸면 AI가 엉뚱한 답을 내고 사용자는 그것을 신뢰한다. 시작하지 않는 편이 낫다.
+     */
+    public static JenkinsApiException logEmpty(String jobName, int buildNumber) {
+        return new JenkinsApiException(HttpStatus.BAD_REQUEST,
+                "'" + jobName + "' job의 #" + buildNumber + " 빌드에는 분석할 콘솔 로그가 없습니다.");
+    }
+
+    /**
      * 선택형 파라미터에 선택지 밖의 값을 준 경우.
      *
      * <p><b>값을 메시지에 담지 않는다.</b> 사용자 입력을 그대로 되돌려주지 않으려는 것이며,

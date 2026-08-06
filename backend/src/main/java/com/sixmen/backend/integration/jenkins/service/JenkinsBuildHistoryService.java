@@ -1,5 +1,7 @@
 package com.sixmen.backend.integration.jenkins.service;
 
+import com.sixmen.backend.ai.buildlog.dto.BuildLogAnalysisResponse;
+import com.sixmen.backend.ai.buildlog.service.BuildLogAnalysisJobService;
 import com.sixmen.backend.integration.jenkins.client.JenkinsBuild;
 import com.sixmen.backend.integration.jenkins.client.JenkinsClient;
 import com.sixmen.backend.integration.jenkins.domain.JenkinsBuildStatus;
@@ -48,6 +50,7 @@ public class JenkinsBuildHistoryService {
     private final JenkinsClient jenkinsClient;
     private final OAuthTokenCipher cipher;
     private final WorkspaceToolContextService toolContextService;
+    private final BuildLogAnalysisJobService analysisJobService;
 
     /**
      * 주입된 job과 각 job의 최근 빌드 결과를 조회한다(1단).
@@ -93,6 +96,9 @@ public class JenkinsBuildHistoryService {
     /**
      * 빌드 한 건의 상세를 조회한다(3단).
      *
+     * <p>AI 로그 분석의 상태를 함께 담는다. <b>Jenkins를 한 번 더 호출하지는 않는다</b> — 우리 DB의
+     * 작업 행 한 건을 읽는 것이고, 새로고침 후에도 화면이 "분석 중"을 복원할 수 있어야 한다(ADR-0018).
+     *
      * @throws JenkinsApiException 연동이 없거나(404) job·빌드가 없거나(404) 호출에 실패한 경우
      */
     public JenkinsBuildDetailResponse buildDetail(
@@ -103,7 +109,10 @@ public class JenkinsBuildHistoryService {
         JenkinsBuild build = jenkinsClient.fetchBuild(connection.getJenkinsUrl(),
                 connection.getJenkinsUsername(), apiKey(connection), jobName, buildNumber);
         return JenkinsBuildDetailResponse.from(jobName, connection.getJenkinsUrl(), build,
-                previousBuildIfChangeSetEmpty(connection, jobName, build));
+                previousBuildIfChangeSetEmpty(connection, jobName, build),
+                analysisJobService.findLatest(workspaceId, jobName, buildNumber)
+                        .map(BuildLogAnalysisResponse::from)
+                        .orElse(null));
     }
 
     /**
