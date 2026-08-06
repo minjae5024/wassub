@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   getGitLabMergeRequestReview,
   getGitLabMergeRequestFlow,
@@ -54,14 +54,22 @@ export function useGitLabResource<T>(
     data: null,
     error: null,
   });
+  const [refreshError, setRefreshError] = useState<string | null>(null);
+  const hasReadyDataRef = useRef(false);
+  const refreshInFlightRef = useRef<Promise<T | null> | null>(null);
+  const pendingRefreshRef = useRef(false);
+  const lifecycleControllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (workspaceId === null) return;
     const controller = new AbortController();
+    lifecycleControllerRef.current = controller;
     void request(workspaceId, controller.signal)
       .then((data) => {
         if (!controller.signal.aborted) {
+          hasReadyDataRef.current = true;
           setState({ status: "ready", data, error: null });
+          setRefreshError(null);
         }
       })
       .catch((error: unknown) => {
@@ -71,16 +79,70 @@ export function useGitLabResource<T>(
         ) {
           return;
         }
+        hasReadyDataRef.current = false;
         setState({ status: "error", data: null, error: describeError(error) });
       });
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      if (lifecycleControllerRef.current === controller) {
+        lifecycleControllerRef.current = null;
+      }
+      refreshInFlightRef.current = null;
+      pendingRefreshRef.current = false;
+    };
   }, [attempt, request, workspaceId]);
 
   const retry = useCallback(() => {
+    hasReadyDataRef.current = false;
     setState({ status: "loading", data: null, error: null });
     setAttempt((value) => value + 1);
   }, []);
-  return { ...state, retry };
+
+  const refresh = useCallback(async (): Promise<T | null> => {
+    if (workspaceId === null) return null;
+    if (refreshInFlightRef.current) {
+      pendingRefreshRef.current = true;
+      return refreshInFlightRef.current;
+    }
+
+    const run = async (): Promise<T | null> => {
+      let latest: T | null = null;
+      do {
+        pendingRefreshRef.current = false;
+        const controller = lifecycleControllerRef.current;
+        if (!controller || controller.signal.aborted) return latest;
+        try {
+          latest = await request(workspaceId, controller.signal);
+          if (!controller.signal.aborted) {
+            hasReadyDataRef.current = true;
+            setState({ status: "ready", data: latest, error: null });
+            setRefreshError(null);
+          }
+        } catch (error) {
+          if (
+            controller.signal.aborted ||
+            (error instanceof DOMException && error.name === "AbortError")
+          ) {
+            return latest;
+          }
+          if (hasReadyDataRef.current) {
+            setRefreshError("최신 GitLab 정보를 반영하지 못했습니다.");
+          } else {
+            setState({ status: "error", data: null, error: describeError(error) });
+          }
+        }
+      } while (pendingRefreshRef.current);
+      return latest;
+    };
+
+    const promise = run().finally(() => {
+      refreshInFlightRef.current = null;
+    });
+    refreshInFlightRef.current = promise;
+    return promise;
+  }, [request, workspaceId]);
+
+  return { ...state, retry, refresh, refreshError };
 }
 
 export const gitLabRequests = {
@@ -95,6 +157,8 @@ export function useGitLabMergeRequestReview(
   mergeRequest: { iid: number; sha: string | null } | null,
 ) {
   const [attempt, setAttempt] = useState(0);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
+  const backgroundRefreshRef = useRef(false);
   const [result, setResult] = useState<{
     requestKey: string;
     state: GitLabResourceState<GitLabMergeRequestReview>;
@@ -103,13 +167,15 @@ export function useGitLabMergeRequestReview(
   const sha = mergeRequest?.sha ?? null;
   const requestKey =
     workspaceId !== null && iid !== null && sha !== null
-      ? `${workspaceId}:${iid}:${sha}:${attempt}`
+      ? `${workspaceId}:${iid}:${sha}`
       : null;
 
   useEffect(() => {
     if (workspaceId === null || iid === null || sha === null || requestKey === null) return;
 
     const controller = new AbortController();
+    const isBackgroundRefresh = backgroundRefreshRef.current;
+    backgroundRefreshRef.current = false;
     void getGitLabMergeRequestReview(workspaceId, iid, sha, controller.signal)
       .then((data) => {
         if (!controller.signal.aborted) {
@@ -117,6 +183,7 @@ export function useGitLabMergeRequestReview(
             requestKey,
             state: { status: "ready", data, error: null },
           });
+          setRefreshError(null);
         }
       })
       .catch((error: unknown) => {
@@ -126,25 +193,37 @@ export function useGitLabMergeRequestReview(
         ) {
           return;
         }
-        setResult({
-          requestKey,
-          state: {
-            status: "error",
-            data: null,
-            error: describeError(error),
-          },
-        });
+        if (isBackgroundRefresh) {
+          setRefreshError("최신 GitLab 정보를 반영하지 못했습니다.");
+        } else {
+          setResult({
+            requestKey,
+            state: {
+              status: "error",
+              data: null,
+              error: describeError(error),
+            },
+          });
+        }
       });
 
     return () => controller.abort();
-  }, [iid, requestKey, sha, workspaceId]);
+  }, [attempt, iid, requestKey, sha, workspaceId]);
 
-  const retry = useCallback(() => setAttempt((value) => value + 1), []);
+  const retry = useCallback(() => {
+    setResult(null);
+    setRefreshError(null);
+    setAttempt((value) => value + 1);
+  }, []);
+  const refresh = useCallback(() => {
+    backgroundRefreshRef.current = true;
+    setAttempt((value) => value + 1);
+  }, []);
   const state: GitLabResourceState<GitLabMergeRequestReview> =
     requestKey === null
       ? { status: "idle", data: null, error: null }
       : result?.requestKey === requestKey
         ? result.state
         : { status: "loading", data: null, error: null };
-  return { ...state, retry };
+  return { ...state, retry, refresh, refreshError };
 }

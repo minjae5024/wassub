@@ -118,3 +118,13 @@ export function useWorkspaceEvent(
     [subscribe, type],
   );
 }
+
+export function useWorkspaceSseStatus() {
+  const context = useContext(WorkspaceSseContext);
+  if (!context) {
+    throw new Error(
+      "useWorkspaceSseStatus must be used within WorkspaceSseProvider",
+    );
+  }
+  return context.status;
+}

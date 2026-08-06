@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   GitLabCiStatus,
+  GitLabDiscussionNote,
   GitLabMergeRequestFlow,
   GitLabMyWork,
 } from "@/features/gitlab/api/gitlab-views-api";
@@ -13,6 +14,7 @@ import {
   getGitLabPipelineSummary,
   normalizeGitLabPipelineStatus,
 } from "@/features/gitlab/components/GitLabPipelineStatusBadge";
+import { GitLabMarkdown } from "@/features/gitlab/components/GitLabMarkdown";
 import {
   gitLabRequests,
   type GitLabResourceError,
@@ -20,6 +22,7 @@ import {
   useGitLabMergeRequestReview,
   useGitLabResource,
 } from "@/features/gitlab/hooks/use-gitlab-resource";
+import { useGitLabSseRefresh } from "@/features/gitlab/hooks/use-gitlab-sse-refresh";
 import {
   formatGitLabDateTime,
   toGitLabMergeRequestView,
@@ -37,7 +40,11 @@ const FILTERS = [
   ["reviewer", "내 리뷰"],
 ] as const satisfies ReadonlyArray<readonly [MergeRequestFilter, string]>;
 
-type Resource<T> = GitLabResourceState<T> & { retry: () => void };
+type Resource<T> = GitLabResourceState<T> & {
+  retry: () => void;
+  refresh: () => Promise<T | null>;
+  refreshError: string | null;
+};
 
 export function GitLabDetailWidgetContent() {
   const activeWorkspace = useActiveWorkspace();
@@ -117,6 +124,14 @@ function MergeRequestsSection({
   const visible = byFilter[filter];
   const selected =
     visible.find((item) => item.id === selectedId) ?? visible[0] ?? null;
+  const review = useGitLabMergeRequestReview(workspaceId, selected);
+  useGitLabSseRefresh({
+    workspaceId,
+    selectedIid: selected?.iid,
+    refreshMyWork: myWork.refresh,
+    refreshFlow: flow.refresh,
+    refreshReview: review.refresh,
+  });
   const filterResourceError =
     filter === "all"
       ? flow.status === "error"
@@ -137,6 +152,11 @@ function MergeRequestsSection({
 
   return (
     <section aria-labelledby="gitlab-merge-requests-title">
+      {myWork.refreshError || flow.refreshError ? (
+        <p role="status" className="mb-3 text-xs font-bold text-danger-content">
+          최신 GitLab 정보를 반영하지 못했습니다.
+        </p>
+      ) : null}
       <SectionHeading
         id="gitlab-merge-requests-title"
         eyebrow="MERGE REQUESTS"
@@ -202,7 +222,7 @@ function MergeRequestsSection({
           )}
         </div>
         {selected ? (
-          <SelectedMergeRequest workspaceId={workspaceId} mergeRequest={selected} />
+          <SelectedMergeRequest mergeRequest={selected} review={review} />
         ) : null}
       </div>
     </section>
@@ -271,17 +291,20 @@ function MergeRequestButton({
 }
 
 function SelectedMergeRequest({
-  workspaceId,
   mergeRequest,
+  review,
 }: {
-  workspaceId: number | null;
   mergeRequest: GitLabMergeRequestView;
+  review: ReturnType<typeof useGitLabMergeRequestReview>;
 }) {
-  const review = useGitLabMergeRequestReview(workspaceId, mergeRequest);
-
   return (
     <aside aria-labelledby="gitlab-selected-mr-title">
       <div className="border-2 border-line bg-surface p-4 shadow-[4px_4px_0_var(--theme-line)]">
+        {review.refreshError ? (
+          <p role="status" className="mb-3 text-xs font-bold text-danger-content">
+            {review.refreshError}
+          </p>
+        ) : null}
         <p className="font-mono text-[10px] font-black tracking-[0.12em] text-content-muted">
           SELECTED MR
         </p>
@@ -335,6 +358,9 @@ function ReviewDetails({
   resource: ReturnType<typeof useGitLabMergeRequestReview>;
   hasSha: boolean;
 }) {
+  const [selectedDiscussion, setSelectedDiscussion] =
+    useState<GitLabDiscussionNote | null>(null);
+
   if (!hasSha) {
     return <InlineMessage message="전체 MR 정보를 불러와야 리뷰와 CI를 확인할 수 있습니다." />;
   }
@@ -379,27 +405,13 @@ function ReviewDetails({
           </p>
         ) : null}
         {resource.data.discussions.length > 0 ? (
-          <ul className="mt-2 space-y-2">
+          <ul className="mt-2 grid gap-2 sm:grid-cols-2">
             {resource.data.discussions.map((discussion) => (
-              <li key={discussion.noteId} className="border border-line-subtle p-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
-                  <strong>
-                    {discussion.author
-                      ? discussion.author.displayName || discussion.author.username
-                      : "작성자 확인 불가"}
-                  </strong>
-                  <span className="text-content-muted">
-                    {formatGitLabDateTime(discussion.createdAt)}
-                    {discussion.createdAt !== null &&
-                    discussion.updatedAt !== null &&
-                    discussion.createdAt !== discussion.updatedAt
-                      ? " · 수정됨"
-                      : ""}
-                  </span>
-                </div>
-                <p className="mt-2 whitespace-pre-wrap break-words text-xs text-content">
-                  {discussion.body}
-                </p>
+              <li key={discussion.noteId}>
+                <ReviewCommentCard
+                  discussion={discussion}
+                  onOpen={() => setSelectedDiscussion(discussion)}
+                />
               </li>
             ))}
           </ul>
@@ -409,8 +421,124 @@ function ReviewDetails({
           </p>
         )}
       </section>
+      <ReviewCommentDialog
+        discussion={selectedDiscussion}
+        onClose={() => setSelectedDiscussion(null)}
+      />
     </div>
   );
+}
+
+function ReviewCommentCard({
+  discussion,
+  onOpen,
+}: {
+  discussion: GitLabDiscussionNote;
+  onOpen: () => void;
+}) {
+  const author = getDiscussionAuthor(discussion);
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="group flex h-full min-h-32 w-full flex-col border-2 border-line bg-surface p-3 text-left shadow-[3px_3px_0_var(--theme-line)] transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+      aria-label={`${author}의 리뷰 상세 보기`}
+    >
+      <span className="flex w-full flex-wrap items-center justify-between gap-2 text-[10px]">
+        <strong>{author}</strong>
+        <span className="text-content-muted">{getDiscussionDateLabel(discussion)}</span>
+      </span>
+      <span className="mt-3 line-clamp-4 whitespace-pre-wrap break-words text-xs leading-5 text-content-muted">
+        {getMarkdownPreview(discussion.body)}
+      </span>
+      <span className="mt-auto pt-3 font-mono text-[10px] font-black text-accent group-hover:underline">
+        리뷰 전체 보기
+      </span>
+    </button>
+  );
+}
+
+function ReviewCommentDialog({
+  discussion,
+  onClose,
+}: {
+  discussion: GitLabDiscussionNote | null;
+  onClose: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (discussion && !dialog.open) dialog.showModal();
+    if (!discussion && dialog.open) dialog.close();
+  }, [discussion]);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      onClose={onClose}
+      onCancel={onClose}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+      aria-labelledby="gitlab-review-dialog-title"
+      className="m-auto max-h-[85vh] w-[min(52rem,calc(100vw-2rem))] overflow-hidden border-2 border-line bg-surface p-0 text-content shadow-[8px_8px_0_var(--theme-line)] backdrop:bg-black/60"
+    >
+      {discussion ? (
+        <article className="flex max-h-[85vh] flex-col">
+          <header className="flex shrink-0 items-start justify-between gap-4 border-b-2 border-line bg-surface-subtle p-4">
+            <div>
+              <p className="font-mono text-[10px] font-black tracking-[0.12em] text-content-muted">
+                REVIEW COMMENT
+              </p>
+              <h4 id="gitlab-review-dialog-title" className="mt-1 text-base font-black">
+                {getDiscussionAuthor(discussion)}의 리뷰
+              </h4>
+              <p className="mt-1 text-[10px] text-content-muted">
+                {getDiscussionDateLabel(discussion)}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="shrink-0 border-2 border-line bg-surface px-3 py-1.5 font-mono text-[10px] font-black hover:bg-highlight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              닫기
+            </button>
+          </header>
+          <div className="min-h-0 overflow-y-auto p-5 sm:p-6">
+            <GitLabMarkdown markdown={discussion.body} />
+          </div>
+        </article>
+      ) : null}
+    </dialog>
+  );
+}
+
+function getDiscussionAuthor(discussion: GitLabDiscussionNote) {
+  return discussion.author
+    ? discussion.author.displayName || discussion.author.username
+    : "작성자 확인 불가";
+}
+
+function getDiscussionDateLabel(discussion: GitLabDiscussionNote) {
+  const edited =
+    discussion.createdAt !== null &&
+    discussion.updatedAt !== null &&
+    discussion.createdAt !== discussion.updatedAt;
+  return `${formatGitLabDateTime(discussion.createdAt)}${edited ? " · 수정됨" : ""}`;
+}
+
+function getMarkdownPreview(markdown: string) {
+  return markdown
+    .replace(/```[\s\S]*?```/g, "코드 블록")
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/^[#>-]+\s*/gm, "")
+    .replace(/[*_~`]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function CiStatusItem({ status }: { status: GitLabCiStatus }) {
