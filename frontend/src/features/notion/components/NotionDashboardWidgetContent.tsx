@@ -58,6 +58,14 @@ export function NotionDashboardWidgetContent() {
   useEffect(() => {
     if (activeWorkspace.status !== "ready") return;
     const controller = new AbortController();
+    void Promise.resolve().then(() => {
+      if (controller.signal.aborted) return;
+      setNotices([]);
+      setFavorites([]);
+      setPickerKind(null);
+      setRemovedShortcut(null);
+      setLoadStatus("loading");
+    });
     void getRegisteredNotionPages(activeWorkspace.workspace.workspaceId, "ALL", controller.signal)
       .then((pages) => {
         const toShortcut = (page: (typeof pages)[number]): NotionShortcut => ({
@@ -109,10 +117,11 @@ export function NotionDashboardWidgetContent() {
 
     if (activeWorkspace.status !== "ready") return;
     try {
-      await updateNotionPagePreference(activeWorkspace.workspace.workspaceId, page.id, {
-        favorite: kind === "favorite" || favoritePageIds.has(page.id),
-        important: kind === "notice" || noticePageIds.has(page.id),
-      });
+      await updateNotionPagePreference(
+        activeWorkspace.workspace.workspaceId,
+        page.id,
+        kind === "favorite" ? { favorite: true } : { important: true },
+      );
       setShortcuts(kind, (current) => [...current, { ...page, displayName: page.title }]);
       setPickerKind(null);
     } catch {
@@ -129,10 +138,11 @@ export function NotionDashboardWidgetContent() {
 
     if (activeWorkspace.status !== "ready") return;
     try {
-      await updateNotionPagePreference(activeWorkspace.workspace.workspaceId, id, {
-        favorite: kind !== "favorite" && favoritePageIds.has(id),
-        important: kind !== "notice" && noticePageIds.has(id),
-      });
+      await updateNotionPagePreference(
+        activeWorkspace.workspace.workspaceId,
+        id,
+        kind === "favorite" ? { favorite: false } : { important: false },
+      );
     } catch {
       setLoadStatus("error");
       return;
@@ -158,10 +168,11 @@ export function NotionDashboardWidgetContent() {
     const { kind, item, index } = removedShortcut;
     if (activeWorkspace.status !== "ready") return;
     try {
-      await updateNotionPagePreference(activeWorkspace.workspace.workspaceId, item.id, {
-        favorite: kind === "favorite" || favoritePageIds.has(item.id),
-        important: kind === "notice" || noticePageIds.has(item.id),
-      });
+      await updateNotionPagePreference(
+        activeWorkspace.workspace.workspaceId,
+        item.id,
+        kind === "favorite" ? { favorite: true } : { important: true },
+      );
     } catch {
       setLoadStatus("error");
       return;
@@ -192,20 +203,22 @@ export function NotionDashboardWidgetContent() {
       {loadStatus === "error" ? <p role="alert" className="absolute inset-x-0 top-0 z-20 bg-danger-surface px-3 py-2 text-xs text-danger-content">Notion 데이터를 처리하지 못했습니다.</p> : null}
       <ShortcutSection
         title="공지사항"
+        scopeLabel="팀 공용"
         kind="notice"
         shortcuts={notices}
         onAdd={() => setPickerKind("notice")}
-        canManage={activeWorkspace.status === "ready" && activeWorkspace.workspace.role === "OWNER"}
+        canManage={activeWorkspace.status === "ready"}
         onRemove={(id) => void removeShortcut("notice", id)}
         onReorder={(items) => setNotices(items)}
       />
 
       <ShortcutSection
         title="즐겨찾기"
+        scopeLabel="내 즐겨찾기"
         kind="favorite"
         shortcuts={favorites}
         onAdd={() => setPickerKind("favorite")}
-        canManage={activeWorkspace.status === "ready" && activeWorkspace.workspace.role === "OWNER"}
+        canManage={activeWorkspace.status === "ready"}
         onRemove={(id) => void removeShortcut("favorite", id)}
         onReorder={(items) => setFavorites(items)}
       />
@@ -255,6 +268,7 @@ export function NotionDashboardWidgetContent() {
 
 function ShortcutSection({
   title,
+  scopeLabel,
   kind,
   shortcuts,
   onAdd,
@@ -263,6 +277,7 @@ function ShortcutSection({
   canManage,
 }: {
   title: string;
+  scopeLabel: string;
   kind: NotionShortcutKind;
   shortcuts: NotionShortcut[];
   onAdd: () => void;
@@ -303,7 +318,7 @@ function ShortcutSection({
           {title}
         </h3>
         <span className="text-[9px] font-bold text-content-subtle">
-          {kind === "notice" ? "상세 화면으로 이동 · " : ""}
+          {scopeLabel} · {kind === "notice" ? "상세 화면으로 이동 · " : ""}
           {shortcuts.length}/{MAX_SHORTCUTS}
         </span>
       </div>
