@@ -1,3 +1,4 @@
+import { JenkinsIntegrationSettings } from "@/features/jenkins/components/JenkinsIntegrationSettings";
 import { JiraIntegrationSettings } from "@/features/jira/components/JiraIntegrationSettings";
 import { NotionConnectionTestCard } from "@/features/notion/components/NotionConnectionTestCard";
 import { NotionDatabaseSetupCard } from "@/features/notion/components/NotionDatabaseSetupCard";
@@ -19,6 +20,7 @@ export default function IntegrationsSettingsPage() {
       <NotionConnectionTestCard />
       <NotionDatabaseSetupCard />
       <NotionTemplateSettingsCard />
+      <JenkinsIntegrationSettings />
     </div>
   );
 }

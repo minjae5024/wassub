@@ -8,6 +8,7 @@ import { authTokenStore } from "@/features/auth/storage/auth-token-store";
 import { workspaceSetupStore } from "@/features/workspace/storage/workspace-setup-store";
 import { WorkspaceLinksMenu } from "@/features/workspace/components/WorkspaceLinksMenu";
 import { PollMenu } from "@/features/poll/components/PollMenu";
+import { JenkinsMenu } from "@/features/jenkins/components/JenkinsMenu";
 
 export function ServiceHeader() {
   const router = useRouter();
@@ -46,6 +47,7 @@ export function ServiceHeader() {
         </Link>
         <span className="hidden h-6 border-l-2 border-line sm:block" aria-hidden="true" />
         <WorkspaceLinksMenu />
+        <JenkinsMenu />
       </div>
 
       <div className="flex min-w-0 items-center gap-2">
