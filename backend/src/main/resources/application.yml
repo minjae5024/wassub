@@ -51,6 +51,14 @@ logging:
 app:
   frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:3000}
   internal-api-key: ${INTERNAL_AI_API_KEY:}
+  agent:
+    # 설치 명령어에 들어가는 서버 주소. EC2에서 접근 가능한 공개 URL이어야 한다.
+    # 로컬은 ngrok 고정 도메인, dev는 https://wassub.example.com:8000
+    public-base-url: ${AGENT_PUBLIC_BASE_URL:http://localhost:8080}
+    # 에이전트 바이너리와 install.sh가 놓인 경로. jar 밖에 두고 볼륨으로 마운트한다.
+    dist-path: ${AGENT_DIST_PATH:../agent/dist}
+    # 설치 명령어에 넣어줄 헬스체크 대상. 비어 있으면 --health-url을 붙이지 않는다.
+    default-health-url: ${AGENT_DEFAULT_HEALTH_URL:}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000}
   jwt:

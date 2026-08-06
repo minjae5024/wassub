@@ -25,3 +25,8 @@ __pycache__/
 *.pyc
 .pytest_cache/
 mr-ai
+
+# Go 에이전트 빌드 산출물 (install.sh / build.sh / *.go 는 커밋한다)
+agent/dist/
+agent/ssafy-agent
+agent/ssafy-agent-linux-amd64

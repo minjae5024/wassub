@@ -52,6 +52,21 @@ services:
       - INTEGRATION_AI_API_KEY=${INTEGRATION_AI_API_KEY}
       - INTERNAL_AI_API_KEY=${INTERNAL_AI_API_KEY}
       - INTERNAL_API_KEY=${INTEGRATION_AI_API_KEY}
+      # 에이전트 설치 명령어에 박히는 공개 주소. EC2에서 접근 가능해야 한다.
+      - AGENT_PUBLIC_BASE_URL=${AGENT_PUBLIC_BASE_URL:-https://wassub.example.com:8000}
+      # 아래 volumes로 들여보낸 배포 디렉터리. 절대경로여야 한다 — 기본값
+      # ../agent/dist는 WORKDIR /app 기준 /agent/dist로 해석돼 존재하지 않는다.
+      - AGENT_DIST_PATH=/opt/agent-dist
+      # 설치 명령어에 기본으로 넣어줄 헬스체크 대상. nginx 경유 공개 URL을 쓴다 —
+      # blue-green으로 호스트 포트(8081↔8084)가 오가서 localhost로는 고정할 수 없다.
+      # 모든 워크스페이스에 같은 값이 들어가므로, 워크스페이스별 입력을 붙이면
+      # 이 키는 제거한다.
+      - AGENT_DEFAULT_HEALTH_URL=${AGENT_DEFAULT_HEALTH_URL:-https://wassub.example.com:8000/api/health}
+    # 에이전트 바이너리와 install.sh는 이미지에 넣지 않는다. 6.5MB짜리를 jar에
+    # 담으면 에이전트를 고칠 때마다 백엔드를 재빌드·재배포해야 하는데, 호스트
+    # 디렉터리를 마운트하면 scp만으로 교체된다. blue/green이 같은 경로를 읽는다.
+    volumes:
+      - /home/ubuntu/agent-dist:/opt/agent-dist:ro
     networks:
       - global-net
     healthcheck:

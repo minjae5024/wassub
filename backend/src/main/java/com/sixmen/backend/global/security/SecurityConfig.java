@@ -11,6 +11,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import com.sixmen.backend.agent.security.AgentTokenFilter;
 import com.sixmen.backend.integration.oauth.OAuthTokenProperties;
 import com.sixmen.backend.integration.gitlab.handler.GitLabOAuthFailureHandler;
 import com.sixmen.backend.integration.gitlab.handler.GitLabOAuthSuccessHandler;
@@ -40,6 +41,7 @@ public class SecurityConfig {
     private final JsonAccessDeniedHandler accessDeniedHandler;
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final InternalApiKeyFilter internalApiKeyFilter;
+    private final AgentTokenFilter agentTokenFilter;
     private final GitLabOAuthSuccessHandler gitLabOAuthSuccessHandler;
     private final GitLabOAuthFailureHandler gitLabOAuthFailureHandler;
 
@@ -73,7 +75,7 @@ public class SecurityConfig {
     private static final String JENKINS_WEBHOOK_PATH = "/api/workspaces/*/jenkins/webhook/*";
 
     private static final String[] PUBLIC_PATHS = {
-            "/health",
+            "/api/health",
             "/swagger-ui/**",
             "/swagger-ui.html",
             "/v3/api-docs/**",
@@ -112,12 +114,21 @@ public class SecurityConfig {
                     // InternalApiKeyFilter가 한다 — 두 곳이 함께 있어야 동작한다.
                     auth.requestMatchers(HttpMethod.POST, "/internal/ai-review/jobs/*/gitlab-credential").permitAll();
                     auth.requestMatchers(HttpMethod.POST, "/internal/ai-review/callbacks").permitAll();
+                    // EC2 에이전트가 호출하는 경로. JWT가 아니라 에이전트 토큰으로 인증하며
+                    // 검증은 AgentTokenFilter가 한다 — 두 곳이 함께 있어야 동작한다.
+                    // 같은 /api/agents 아래의 다른 메서드가 열리지 않게 메서드+경로로 좁힌다.
+                    auth.requestMatchers(HttpMethod.POST, "/api/agents/metrics").permitAll();
+                    // 설치 스크립트/바이너리는 토큰을 받기 전 단계라 인증이 없다. 비밀이 아니며
+                    // 실제 권한은 설치 시 주입되는 토큰에 있다.
+                    auth.requestMatchers(HttpMethod.GET, "/api/agents/install.sh").permitAll();
+                    auth.requestMatchers(HttpMethod.GET, "/api/agents/binary").permitAll();
                     auth.requestMatchers(HttpMethod.POST, "/internal/jenkins-analysis/callbacks").permitAll();
                     auth.requestMatchers(PUBLIC_PATHS).permitAll();
                     auth.anyRequest().authenticated();
                 })
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(internalApiKeyFilter, JwtAuthenticationFilter.class)
+                .addFilterBefore(agentTokenFilter, JwtAuthenticationFilter.class)
                 .oauth2Login(oauth -> oauth
                         .successHandler(gitLabOAuthSuccessHandler)
                         .failureHandler(gitLabOAuthFailureHandler))

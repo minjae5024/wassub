@@ -31,6 +31,8 @@ erDiagram
     POLLS ||--o{ POLL_OPTIONS : "선택 항목"
     POLLS ||--o{ POLL_VOTES : "표"
 
+    WORKSPACES ||--o{ AGENT_METRICS : "EC2 시스템 메트릭 시계열"
+
     WORKSPACES ||--o{ NOTION_DOCUMENT_CREATIONS : "Notion document creation"
     USERS ||--o{ NOTION_DOCUMENT_CREATIONS : "document creation request"
     NOTION_DATABASE_MAPPINGS ||--o{ NOTION_DOCUMENT_CREATIONS : "selected database"
@@ -215,6 +217,30 @@ erDiagram
         VARCHAR status "ACTIVE | ENDED"
         TIMESTAMP created_at "생성 시각"
         TIMESTAMP ended_at "종료 시각 (nullable)"
+        VARCHAR agent_token "EC2 에이전트 전송 토큰 (평문, unique, nullable)"
+        TIMESTAMP agent_last_seen_at "마지막 메트릭 수신 시각 (연결 상태 판정, nullable)"
+        JSONB agent_containers "실행 중 컨테이너 최신 스냅샷 (nullable)"
+        JSONB agent_host_info "호스트 사양·신원 최신 스냅샷 (nullable)"
+    }
+
+    AGENT_METRICS {
+        BIGSERIAL id PK "고유 ID"
+        BIGINT workspace_id FK "워크스페이스 ID"
+        VARCHAR sample_id "에이전트 생성 샘플 ID (중복 전송 판별)"
+        TIMESTAMP collected_at "에이전트의 수집 시각"
+        DOUBLE cpu_percent "CPU 사용률"
+        INTEGER logical_cpu_count "논리 코어 수"
+        DOUBLE memory_used_percent "메모리 사용률"
+        DOUBLE disk_used_percent "루트 파티션 사용률"
+        BIGINT network_rx_bytes_total "부팅 후 누적 수신 바이트 (속도 아님)"
+        BIGINT network_tx_bytes_total "부팅 후 누적 송신 바이트 (속도 아님)"
+        DOUBLE load1 "1분 평균 load"
+        DOUBLE load5 "5분 평균 load"
+        DOUBLE load15 "15분 평균 load"
+        BIGINT uptime_seconds "부팅 후 경과 초"
+        INTEGER health_status_code "헬스체크 HTTP 상태 (nullable)"
+        INTEGER health_latency_ms "헬스체크 응답 시간 (nullable)"
+        VARCHAR agent_version "에이전트 버전"
     }
 
     WORKSPACE_MEMBERS {
@@ -507,6 +533,31 @@ GitLab 프로젝트 하나와 워크스페이스 하나를 연결하고, 실제 
   같은 테이블에 담기 때문이다. 대시보드는 `encrypted_access_token`이 없으면
   `GITLAB_NOT_CONNECTED`로 처리한다.
 
+### agent_metrics (+ workspaces의 agent_* 컬럼)
+
+EC2에 설치한 수집 에이전트가 60초 간격으로 보내는 시스템 메트릭이다. 실행·설치 절차는
+[`agent-local-run.md`](../../docs/agent-local-run.md), 설계 근거는
+[설계 문서](../../docs/superpowers/specs/2026-08-04-ec2-agent-metrics-design.md) 참조.
+
+| 컬럼 | 비즈니스 의미 | 제약 |
+|---|---|---|
+| `workspaces.agent_token` | 에이전트가 메트릭을 보낼 때 쓰는 워크스페이스 전용 토큰. **JWT가 아니다** — EC2에는 로그인한 사용자가 없다. 권한은 "이 워크스페이스에 메트릭을 보낸다" 하나뿐이라 평문으로 저장하며, 비교는 `MessageDigest.isEqual`로 한다. 로그에 값을 남기지 않는다 | `unique`, nullable |
+| `workspaces.agent_last_seen_at` | 마지막 메트릭 수신 시각. **연결 상태와 설치 여부를 이 값 하나로 판정한다** — `null`=설치 대기, 3분 이내=정상, 초과=연결 끊김. 별도 하트비트 엔드포인트를 두지 않는 이유는 60초 주기 메트릭 자체가 하트비트이기 때문이다 | nullable |
+| `workspaces.agent_containers` | 실행 중 컨테이너 목록(`name`/`state`/`status`/`image`/`ports`/`createdAt`). **시계열로 쌓지 않고 최신 스냅샷만 UPDATE한다** — 하루 1,440번 중 대부분이 직전과 동일한 내용이라 누적하면 같은 JSON이 반복 적재된다. 수집 실패(`null`) 시에는 이전 스냅샷을 유지한다(Docker 미사용은 빈 배열이라 구분된다). `createdAt`(컨테이너 생성 = 배포 시각)은 차트의 배포 마커 근거다 | `jsonb`, nullable |
+| `workspaces.agent_host_info` | 호스트 사양·신원(`hostname`/`platform`/`platformVersion`/`kernelVersion`/`kernelArch`/`virtualization`/`processCount`/`cpuModel`/`memoryTotalBytes`/`diskTotalBytes`/`diskFstype`). `agent_containers`와 같은 이유로 최신 값만 덮어쓴다. **총량을 저장하는 이유**: 메트릭은 퍼센트만 담아서 "디스크 82%"의 심각도를 판단할 수 없다 — 전체가 20GB인지 500GB인지에 따라 남은 여유가 다르다. 구버전 에이전트(0.2.x)는 보내지 않으므로 `null`이면 이전 값을 유지한다 | `jsonb`, nullable |
+| `agent_metrics.collected_at` | **에이전트가 수집한 시각**이며 서버 수신 시각이 아니다. 조회 시 이 값으로 버킷을 나눈다 | `NOT NULL` |
+| `agent_metrics.(workspace_id, collected_at DESC)` | range 조회와 최신 샘플 조회를 함께 커버하는 유일한 인덱스 | `idx_agent_metrics_workspace_collected` |
+| `agent_metrics.network_*_bytes_total` | **누적값을 그대로 저장한다.** 초당 속도 환산은 조회 시 인접 버킷을 차분해서 한다 — 에이전트를 무상태로 유지해 재시작·전송 실패가 있어도 계산 기준점이 깨지지 않게 하기 위해서다. 재부팅으로 카운터가 0으로 돌아가 차분이 음수면 해당 구간을 `null`로 비운다 | nullable |
+| `agent_metrics.health_status_code` | 에이전트가 EC2 **내부**에서 지정 URL에 GET한 결과. 검사 대상 URL은 설치 시 인자로 고정한다(서버가 내려주면 에이전트가 임의 URL을 때리는 SSRF 구조가 된다) | nullable |
+
+- 개별 지표가 **모두 nullable**이다 — 에이전트가 항목별 부분 실패를 허용하므로(한 지표 수집이
+  실패해도 나머지는 전송) 일부가 빈 샘플도 받아 저장한다. 조회 쪽은 코어 수·uptime·헬스체크를
+  "뒤에서부터 처음 만나는 non-null 값"으로 읽어 화면에서 값이 사라지지 않게 한다.
+- 수신 페이로드에 **`workspaceId`가 없다.** 워크스페이스는 `Authorization` 헤더의 토큰으로만
+  판정한다 — body에 담게 하면 토큰 소유자가 남의 워크스페이스에 데이터를 밀어넣을 수 있다.
+- **보존(삭제) 정책은 구현하지 않았다.** 워크스페이스 1개당 하루 1,440행(≈144KB)이라 한 달이
+  4MB 수준이다. 필요해지면 위 인덱스를 그대로 쓰는
+  `DELETE FROM agent_metrics WHERE collected_at < now() - interval '30 days'` 한 줄로 충분하다.
 ### workspace_links
 
 워크스페이스가 저장해 대시보드 상단 바에 표시하는 팀 공용 외부 링크. 멤버 전원이 추가/수정/삭제한다.
