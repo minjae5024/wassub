@@ -1,11 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
-import { logout } from "@/features/auth/api/auth-api";
-import { authTokenStore } from "@/features/auth/storage/auth-token-store";
-import { workspaceSetupStore } from "@/features/workspace/storage/workspace-setup-store";
 import { WorkspaceLinksMenu } from "@/features/workspace/components/WorkspaceLinksMenu";
 import { PollMenu } from "@/features/poll/components/PollMenu";
 import { Ec2MonitorMenu } from "@/features/agent/components/Ec2MonitorMenu";
@@ -13,24 +8,6 @@ import { TodoMenu } from "@/features/todo/components/TodoMenu";
 import { JenkinsMenu } from "@/features/jenkins/components/JenkinsMenu";
 
 export function ServiceHeader() {
-  const router = useRouter();
-  const pathname = usePathname();
-  const [isLoggingOut, setIsLoggingOut] = useState(false);
-
-  const handleLogout = async () => {
-    if (isLoggingOut) {
-      return;
-    }
-    setIsLoggingOut(true);
-    try {
-      await logout();
-    } finally {
-      authTokenStore.clear();
-      workspaceSetupStore.clear();
-      router.replace("/login");
-    }
-  };
-
   return (
     <header className="relative z-40 flex h-14 shrink-0 items-center justify-between border-b-2 border-line bg-surface-subtle px-4 sm:px-6">
       <div className="flex min-w-0 items-center gap-2 sm:gap-3">
@@ -82,59 +59,17 @@ export function ServiceHeader() {
           </div>
         </div>
 
-        <div className="group relative">
-          <button
-            type="button"
-            aria-label="사용자 메뉴"
-            aria-haspopup="menu"
-            className="grid size-9 place-items-center rounded-full border-2 border-line bg-highlight font-mono text-xs font-black shadow-[2px_2px_0_var(--theme-line)]"
-          >
-            SS
-          </button>
-          <div
-            role="menu"
-            aria-label="사용자 메뉴"
-            className="invisible absolute right-0 top-full z-50 mt-2 w-44 border-2 border-line bg-surface p-2 opacity-0 shadow-[4px_4px_0_var(--theme-line)] transition-[opacity,visibility] group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100"
-          >
-            <button
-              type="button"
-              role="menuitem"
-              disabled
-              className="flex w-full cursor-not-allowed items-center gap-2 px-3 py-2 text-left font-mono text-xs font-black text-content-subtle"
-            >
-              <ProfileIcon />
-              프로필
-              <span className="ml-auto text-[9px]">준비 중</span>
-            </button>
-            <Link
-              href="/settings"
-              role="menuitem"
-              className="flex w-full items-center gap-2 px-3 py-2 font-mono text-xs font-black hover:bg-highlight focus-visible:bg-highlight focus-visible:outline-none"
-            >
-              <SettingsIcon />
-              설정
-            </Link>
-            <button
-              type="button"
-              role="menuitem"
-              disabled={isLoggingOut}
-              onClick={() => void handleLogout()}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left font-mono text-xs font-black hover:bg-highlight focus-visible:bg-highlight focus-visible:outline-none disabled:cursor-wait disabled:opacity-60"
-            >
-              <LogoutIcon />
-              {isLoggingOut ? "로그아웃 중..." : "로그아웃"}
-            </button>
-          </div>
-        </div>
+        <Link
+          href="/settings"
+          aria-label="설정"
+          title="설정"
+          className="grid size-9 place-items-center border-2 border-line bg-highlight text-content shadow-[2px_2px_0_var(--theme-line)] transition-transform hover:-translate-y-0.5 hover:bg-accent-bright focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-bright active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
+        >
+          <SettingsIcon />
+        </Link>
       </div>
     </header>
   );
-}
-
-function getServiceName(pathname: string) {
-  if (pathname.startsWith("/settings")) return "Settings";
-  if (pathname.startsWith("/guidelines")) return "Guidelines";
-  return "Dashboard";
 }
 
 function WorkspaceIcon() {
@@ -153,28 +88,11 @@ function ChevronDownIcon() {
   );
 }
 
-function ProfileIcon() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-4">
-      <circle cx="12" cy="8" r="4" />
-      <path d="M4 21a8 8 0 0 1 16 0" />
-    </svg>
-  );
-}
-
 function SettingsIcon() {
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-4">
       <circle cx="12" cy="12" r="3" />
       <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l-2.86 2.86A1.7 1.7 0 0 0 15 19.4 1.7 1.7 0 0 0 14 21h-4a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.88.34l-2.86-2.86A1.7 1.7 0 0 0 4.6 15 1.7 1.7 0 0 0 3 14v-4a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.34-1.88l2.86-2.86A1.7 1.7 0 0 0 9 4.6 1.7 1.7 0 0 0 10 3h4a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.88-.34l2.86 2.86A1.7 1.7 0 0 0 19.4 9 1.7 1.7 0 0 0 21 10v4a1.7 1.7 0 0 0-1.6 1Z" />
-    </svg>
-  );
-}
-
-function LogoutIcon() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-4">
-      <path d="M10 17l5-5-5-5M15 12H3M14 3h6a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1h-6" />
     </svg>
   );
 }

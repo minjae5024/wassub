@@ -4,10 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const SETTINGS_NAV_ITEMS = [
-  { href: "/settings/integrations", label: "연동 관리", index: "01" },
-  { href: "/settings/dashboard", label: "대시보드 관리", index: "02" },
-  { href: "/settings/notifications", label: "알림 설정", index: "03" },
-  { href: "/settings/account", label: "계정 및 보안", index: "04" },
+  { href: "/settings/integrations", label: "연동 설정", index: "01" },
+  { href: "/settings/account", label: "계정 및 보안", index: "02" },
 ] as const;
 
 export function SettingsNav() {
@@ -20,7 +18,7 @@ export function SettingsNav() {
       </p>
       <ul className="flex gap-2 overflow-x-auto pb-1 md:flex-col md:overflow-visible md:pb-0">
         {SETTINGS_NAV_ITEMS.map((item) => {
-          const isCurrent = pathname === item.href;
+          const isCurrent = pathname.startsWith(item.href);
 
           return (
             <li key={item.href} className="shrink-0">
