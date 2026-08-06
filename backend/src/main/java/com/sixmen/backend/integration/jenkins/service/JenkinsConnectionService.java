@@ -98,7 +98,7 @@ public class JenkinsConnectionService {
         // ② 연결 검증
         jenkinsClient.validateConnection(url, username, apiKey);
 
-        // ③ setup 스크립트 실행 — 플러그인 보장 + Credential upsert를 한 번에
+        // ③ setup 실행 — 플러그인 보장(1단계) + Credential upsert(2단계)
         JenkinsSetupResult setup = jenkinsClient.setup(url, username, apiKey, credentialId, webhookUrl);
         log.info("Jenkins setup for workspace {}: plugin={}, credential={}",
                 workspaceId, setup.pluginAction(), setup.credentialAction());

@@ -147,6 +147,34 @@ Notification Plugin이 보내는 형태로 확정됐다(ADR-0010 결정 4). 주�
 **AI 서비스 DB에 남는 것을 감추지 않는다.** 보관 기간은 미정이다
 ([decisions-later.md](../decisions-later.md) 참조).
 
+## 연동이 Jenkins에 보장하는 것
+
+`POST /jenkins/connect`는 사용자의 Jenkins에 **플러그인 세 개**를 보장한다. 이것이 이후 주입·수신
+흐름 전체가 딛는 계약이다.
+
+| 플러그인 | 왜 필요한가 |
+|---|---|
+| `notification` | 빌드 결과를 우리 수신 엔드포인트로 보낸다 |
+| `credentials` | Credential 저장소(`SystemCredentialsProvider`) |
+| `plain-credentials` | 수신 URL을 `StringCredentialsImpl`에 담는다. 주입이 이 Credential을 `UrlType.SECRET`으로 참조하므로 **없으면 주입 자체가 불가능하다** |
+
+**스크립트를 두 번 실행한다.** Groovy는 컴파일 시점에 import를 해석하므로, 플러그인 보장과
+Credential 등록을 한 스크립트에 두면 credentials 플러그인이 없는 Jenkins에서 스크립트 전체가
+컴파일에 실패해 **설치 코드에 도달조차 못 한다**(실측).
+
+1. `jenkins-plugins.groovy` — 플러그인 클래스를 **import하지 않고** core API로만 셋을 보장한다
+2. `jenkins-setup.groovy` — 1단계가 깔아 둔 클래스를 써서 Credential을 upsert한다
+
+동적 설치된 클래스는 Jenkins 재시작 없이 2단계에서 보인다(실측).
+
+> **설치 위저드를 통과한 Jenkins는 `credentials`·`plain-credentials`를 이미 갖고 있다** — 위저드
+> 권장 플러그인 19개의 의존성 폐포에 포함된다(`credentials-binding` → `plain-credentials`, 실측).
+> 위저드를 건너뛴 인스턴스만 1단계가 셋 전부를 깐다.
+
+**소요 시간**(2026-08-05 실측, Jenkins 2.541.3 LTS jdk17): 위저드 통과형 신규 인스턴스 **29.7초**,
+플러그인 0개 인스턴스 **42.4초**, 재연동 **0.18초**. 그래서 setup만 read timeout이 55초다
+([`JenkinsRestClientConfig`](../../src/main/java/com/sixmen/backend/integration/jenkins/config/JenkinsRestClientConfig.java)).
+
 ## 웹훅 주입 흐름
 
 연동만 하면 알림이 오지 않는다. Jenkins가 우리 서버를 호출하려면 **job마다** Notification
