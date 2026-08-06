@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { getMe } from "@/features/auth/api/auth-api";
 import { authTokenStore } from "@/features/auth/storage/auth-token-store";
+import { OnboardingTour } from "@/features/onboarding/components/OnboardingTour";
 import { ServiceHeader } from "./ServiceHeader";
 
 export function ServiceShell({ children }: { children: ReactNode }) {
@@ -54,6 +55,7 @@ export function ServiceShell({ children }: { children: ReactNode }) {
         >
           {children}
         </div>
+        <OnboardingTour />
       </div>
     </div>
   );
