@@ -11,7 +11,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.sixmen.backend.integration.jenkins.client.JenkinsBuild;
+import com.sixmen.backend.ai.buildlog.service.BuildLogAnalysisJobService;
+import com.sixmen.backend.ai.review.domain.AiReviewJob;
+import com.sixmen.backend.ai.review.domain.AiReviewJobStatus;
 import com.sixmen.backend.integration.jenkins.client.JenkinsBuild.Action;
 import com.sixmen.backend.integration.jenkins.client.JenkinsBuild.Author;
 import com.sixmen.backend.integration.jenkins.client.JenkinsBuild.Branch;
@@ -19,27 +21,29 @@ import com.sixmen.backend.integration.jenkins.client.JenkinsBuild.Cause;
 import com.sixmen.backend.integration.jenkins.client.JenkinsBuild.ChangeItem;
 import com.sixmen.backend.integration.jenkins.client.JenkinsBuild.ChangeSet;
 import com.sixmen.backend.integration.jenkins.client.JenkinsBuild.Revision;
+import com.sixmen.backend.integration.jenkins.client.JenkinsBuild;
 import com.sixmen.backend.integration.jenkins.client.JenkinsClient;
 import com.sixmen.backend.integration.jenkins.domain.JenkinsBuildStatus;
 import com.sixmen.backend.integration.jenkins.domain.JenkinsConnection;
 import com.sixmen.backend.integration.jenkins.domain.JenkinsJobInjection;
-import com.sixmen.backend.integration.jenkins.dto.JenkinsBuildDetailResponse;
 import com.sixmen.backend.integration.jenkins.dto.JenkinsBuildDetailResponse.TriggerType;
-import com.sixmen.backend.integration.jenkins.dto.JenkinsBuildHistoryResponse;
+import com.sixmen.backend.integration.jenkins.dto.JenkinsBuildDetailResponse;
 import com.sixmen.backend.integration.jenkins.dto.JenkinsBuildHistoryResponse.Build;
-import com.sixmen.backend.integration.jenkins.dto.JenkinsJobStatusResponse;
+import com.sixmen.backend.integration.jenkins.dto.JenkinsBuildHistoryResponse;
 import com.sixmen.backend.integration.jenkins.dto.JenkinsJobStatusResponse.BuildBadge;
 import com.sixmen.backend.integration.jenkins.dto.JenkinsJobStatusResponse.Job;
+import com.sixmen.backend.integration.jenkins.dto.JenkinsJobStatusResponse;
 import com.sixmen.backend.integration.jenkins.exception.JenkinsApiException;
 import com.sixmen.backend.integration.jenkins.repository.JenkinsBuildStatusRepository;
 import com.sixmen.backend.integration.jenkins.repository.JenkinsConnectionRepository;
 import com.sixmen.backend.integration.jenkins.repository.JenkinsJobInjectionRepository;
 import com.sixmen.backend.integration.oauth.OAuthTokenCipher;
-import com.sixmen.backend.workspace.exception.ToolContextException;
 import com.sixmen.backend.workspace.exception.ToolContextException.Reason;
+import com.sixmen.backend.workspace.exception.ToolContextException;
 import com.sixmen.backend.workspace.service.WorkspaceToolContextService;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -77,6 +81,9 @@ class JenkinsBuildHistoryServiceTest {
 
     @Mock
     private WorkspaceToolContextService toolContextService;
+
+    @Mock
+    private BuildLogAnalysisJobService analysisJobService;
 
     @InjectMocks
     private JenkinsBuildHistoryService service;
@@ -405,6 +412,49 @@ class JenkinsBuildHistoryServiceTest {
     }
 
     // ── 빌드 상세 (3단) ────────────────────────────────────────────────────────
+
+    @DisplayName("분석을 요청하지 않은 빌드의 aiAnalysis는 null이다")
+    @Test
+    void buildDetail_analysisNeverRequested_leavesAiAnalysisNull() {
+        // given
+        givenConnection();
+        givenBuild(detail(12, "FAILURE", "Started by user admin",
+                "hudson.model.Cause$UserIdCause", "origin/main", change("abc1234def", "hong")));
+        when(analysisJobService.findLatest(WORKSPACE_ID, JOB_NAME, 12)).thenReturn(Optional.empty());
+
+        // when
+        JenkinsBuildDetailResponse response =
+                service.buildDetail(USER_ID, WORKSPACE_ID, JOB_NAME, 12);
+
+        // then — "아직 안 눌렀다"와 "분석 중"을 같은 값으로 표현하지 않는다
+        assertThat(response.aiAnalysis()).isNull();
+    }
+
+    @DisplayName("분석 결과가 있으면 aiAnalysis에 markdown과 data를 담아 준다")
+    @Test
+    void buildDetail_analysisResultReceived_fillsAiAnalysis() {
+        // given
+        givenConnection();
+        givenBuild(detail(12, "FAILURE", "Started by user admin",
+                "hudson.model.Cause$UserIdCause", "origin/main", change("abc1234def", "hong")));
+        AiReviewJob job = AiReviewJob.create("job-jk-12", BuildLogAnalysisJobService.JOB_TYPE,
+                WORKSPACE_ID, Map.of("jobName", JOB_NAME, "buildNumber", 12));
+        // AI가 준 키는 snake_case다. 가공하지 않고 그대로 넘기는지 확인한다
+        job.applyResult(null, null, Map.of(
+                "markdown", "## 🚨 Jenkins 빌드 실패 원인 분석",
+                "data", Map.of("summary", "NPE", "failing_file", "UserService.java:L42")));
+        when(analysisJobService.findLatest(WORKSPACE_ID, JOB_NAME, 12)).thenReturn(Optional.of(job));
+
+        // when
+        JenkinsBuildDetailResponse response =
+                service.buildDetail(USER_ID, WORKSPACE_ID, JOB_NAME, 12);
+
+        // then
+        assertThat(response.aiAnalysis().status()).isEqualTo(AiReviewJobStatus.RESULT_RECEIVED);
+        assertThat(response.aiAnalysis().markdown()).isEqualTo("## 🚨 Jenkins 빌드 실패 원인 분석");
+        assertThat(response.aiAnalysis().data())
+                .containsEntry("failing_file", "UserService.java:L42");
+    }
 
     @DisplayName("MR로 인한 빌드는 원인 문장에서 소스·타겟 브랜치를 뽑는다")
     @Test

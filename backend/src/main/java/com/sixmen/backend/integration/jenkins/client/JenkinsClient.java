@@ -6,6 +6,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sixmen.backend.integration.jenkins.exception.JenkinsApiException;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -96,6 +97,30 @@ public class JenkinsClient {
     private static final String PREVIOUS_BUILD_TREE_QUERY = "api/json?tree=number"
             + ",actions%5BlastBuiltRevision%5Bbranch%5BSHA1%5D%5D%5D"
             + "," + DETAIL_CHANGE_SETS;
+    /**
+     * 콘솔 로그 <b>평문</b> 경로.
+     *
+     * <p>우리가 상세 응답에 담는 {@code logUrl}({@code .../console})은 HTML 페이지다. 같은 빌드에서
+     * {@code console}이 111 KB, {@code consoleText}가 365 B였다(실측) — 끝 세그먼트만 바꾼다.
+     *
+     * <p><b>{@code logText/progressiveText}를 쓰지 않는다.</b> 그쪽은 전체 크기를
+     * {@code X-Text-Size}로 주고 꼬리만 받을 수 있지만 ANSI escape와 콘솔 노트({@code ha:////})가
+     * 섞여 온다. {@code consoleText}는 둘을 이미 제거해서 준다(실측: 양쪽 0줄).
+     */
+    private static final String CONSOLE_TEXT_PATH = "consoleText";
+    /**
+     * 콘솔 로그를 읽어들일 상한.
+     *
+     * <p><b>받아보기 전에 크기를 알 수 없다</b> — {@code consoleText}는 {@code Content-Length}가 없고
+     * {@code Transfer-Encoding: chunked}로 온다(실측, 2.541.3·2.568.1 양쪽). 그래서 읽으면서 끊는다.
+     *
+     * <p>실사용 실패 빌드 7건의 최대가 28.5 KB였다. 그 35배를 상한으로 둔다 — 정상 로그를 자르지
+     * 않으면서 무한정 읽지 않는 것이 목적이므로 넉넉한 쪽으로 잡는다. 실제로 AI에 보내는 양은
+     * 여기서 다시 앵커 추출로 좁혀진다.
+     *
+     * <p><b>대용량 로그와 read timeout(30초)의 관계는 측정하지 않았다.</b>
+     */
+    private static final int CONSOLE_TEXT_MAX_BYTES = 1024 * 1024;
     /** 스크립트가 성공했을 때만 출력하는 접두사. {@code /scriptText}는 실패에도 200을 준다. */
     private static final String RESULT_PREFIX = "SIXMEN_RESULT:";
 
@@ -353,6 +378,72 @@ public class JenkinsClient {
         } catch (ResourceAccessException e) {
             throw JenkinsApiException.unreachable(e);
         }
+    }
+
+    /**
+     * 빌드의 콘솔 로그 평문을 가져온다. 상한({@link #CONSOLE_TEXT_MAX_BYTES})에서 끊는다.
+     *
+     * <p>진행 중인 빌드도 그때까지의 로그를 준다. 상한에 걸려 끊었을 때는 <b>마지막 줄을 버린다</b> —
+     * 바이트 경계에서 자르면 줄이 반토막 나고 한글이 깨진다.
+     *
+     * @return 콘솔 로그 평문. 로그가 비어 있으면 빈 문자열
+     * @throws JenkinsApiException job·빌드가 없거나(404) 호출에 실패한 경우
+     */
+    public String fetchConsoleText(String jenkinsUrl, String username, String apiKey,
+                                   String jobFullName, int buildNumber) {
+        String uri = jenkinsUrl + "/" + JenkinsJobPath.of(jobFullName) + buildNumber + "/"
+                + CONSOLE_TEXT_PATH;
+        try {
+            // Why: body(String.class)를 쓰지 않는다. 크기를 모른 채 전문을 힙에 올리게 되고,
+            // exchange 없이는 읽는 중에 끊을 방법이 없다. 대신 상태코드 처리를 직접 해야 한다.
+            return restClient.get()
+                    .uri(URI.create(uri))
+                    .header(HttpHeaders.AUTHORIZATION, basicAuth(username, apiKey))
+                    .exchange((request, response) -> {
+                        HttpStatusCode status = response.getStatusCode();
+                        if (status.isError()) {
+                            throw mapConsoleError(status, jobFullName, buildNumber);
+                        }
+                        try (InputStream body = response.getBody()) {
+                            return readCapped(body, jobFullName, buildNumber);
+                        }
+                    });
+        } catch (ResourceAccessException e) {
+            throw JenkinsApiException.unreachable(e);
+        }
+    }
+
+    /** {@code consoleText} 응답의 오류 상태 매핑. {@link #mapJobError}와 같은 기준이다. */
+    private JenkinsApiException mapConsoleError(HttpStatusCode status, String jobFullName,
+                                                int buildNumber) {
+        if (status == HttpStatus.UNAUTHORIZED || status == HttpStatus.FORBIDDEN) {
+            return JenkinsApiException.unauthorized();
+        }
+        if (status == HttpStatus.NOT_FOUND) {
+            return JenkinsApiException.buildNotFound(jobFullName, buildNumber);
+        }
+        log.warn("Jenkins 콘솔 로그 조회가 실패했습니다: job={}, build=#{}, status={}",
+                jobFullName, buildNumber, status);
+        return new JenkinsApiException(HttpStatus.BAD_GATEWAY, "Jenkins 콘솔 로그를 가져올 수 없습니다.");
+    }
+
+    /** 상한까지만 읽는다. 상한에 걸리면 온전한 줄까지만 남긴다. */
+    private String readCapped(InputStream body, String jobFullName, int buildNumber)
+            throws IOException {
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+        byte[] chunk = new byte[8192];
+        int read;
+        while (buffer.size() < CONSOLE_TEXT_MAX_BYTES && (read = body.read(chunk)) != -1) {
+            buffer.write(chunk, 0, Math.min(read, CONSOLE_TEXT_MAX_BYTES - buffer.size()));
+        }
+        String text = buffer.toString(StandardCharsets.UTF_8);
+        if (buffer.size() < CONSOLE_TEXT_MAX_BYTES) {
+            return text;
+        }
+        log.info("Jenkins 콘솔 로그가 상한({} bytes)을 넘어 끊었습니다: job={}, build=#{}",
+                CONSOLE_TEXT_MAX_BYTES, jobFullName, buildNumber);
+        int lastNewline = text.lastIndexOf('\n');
+        return lastNewline < 0 ? text : text.substring(0, lastNewline);
     }
 
     /**

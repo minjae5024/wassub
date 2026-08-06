@@ -135,6 +135,14 @@ controller/domain/dto/repository/service로 도메인 응집한다. 새 AI 기�
   > **이름이 겹친다**: 백엔드 패키지 `com.sixmen.backend.ai`와 저장소 루트 폴더 `ai/`(Python
   > 서버)는 서로 다른 물건이다. 전자는 Spring Boot 안의 "분석 결과 저장소" 역할만 하고,
   > 후자가 실제 AI 어시스턴스 기능(GMS 게이트웨이 호출 등)을 구현한다.
+- **`ai/buildlog/`** (Jenkins 빌드 로그 실패 분석): 사용자가 3단 상세에서 버튼을 눌러 시작한다.
+  **기능이 두 패키지로 갈려 있다** — Jenkins REST 호출과 로그 처리는 `integration/jenkins/`에,
+  AI 파트와의 계약(job type 문자열, `target` 필드 이름, 상태 기계, 콜백 수신, 결과 DTO)은 여기에
+  둔다. 작업자 경계와 같다. 작업 표는 `ai/review/`의 `ai_review_jobs`를 job type으로 공유하고
+  ([`../ERD.md`](../ERD.md#ai_review_jobs)), 조회 리포지토리만 이 패키지에 따로 둬서 MR 리뷰 소유
+  파일을 건드리지 않는다. 결정 근거는
+  [`../adr/0018-jenkins-build-log-ai-analysis.md`](../adr/0018-jenkins-build-log-ai-analysis.md),
+  흐름은 [`../flows/jenkins-integration.md`](../flows/jenkins-integration.md) 참조.
 - **인증**: `PATCH /api/ai/notices/{id}`는 AI 서버가 호출하므로 JWT가 아니라
   `X-Internal-Api-Key` 헤더(`InternalApiKeyFilter`)로 검증한다. 같은 경로의 `GET`은 프론트가
   JWT로 호출한다 — 경로 전체가 아니라 **메서드 단위로** `SecurityConfig`의 접근 규칙을 좁혀서,

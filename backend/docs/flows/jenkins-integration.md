@@ -126,13 +126,26 @@ Notification Plugin이 보내는 형태로 확정됐다(ADR-0010 결정 4). 주�
 
 ## 로그 처리 원칙
 
-**WASSUB는 Jenkins 로그 본문을 DB에 저장하거나 SSE로 전달하지 않는다.** 이유:
+**WASSUB는 Jenkins 로그 본문을 우리 DB에 저장하거나 SSE로 전달하지 않는다.** 이유:
 
 - 로그는 Jenkins가 갖고 있는 진실이고, 용량·수명·보안 책임이 크다.
-- MVP 범위를 벗어난다.
 - 실패 시 `logUrl`만 주면 프론트가 그 페이지로 바로 가면 된다.
 
 "실데이터는 외부에서" 원칙을 따른다(`sse-notification.md` 개요 참조).
+
+**단 하나의 예외가 AI 분석이다**([ADR-0018](../adr/0018-jenkins-build-log-ai-analysis.md)).
+사용자가 버튼을 누르고 보낼 본문을 확인한 뒤에만 콘솔 로그 **전문**이 AI 서비스로 전송된다.
+그때도 원칙의 범위를 지킨다 — 아래 표가 "DB"의 범위를 분명히 한다.
+
+| 어디 | 로그 본문 | 근거 |
+|---|---|---|
+| `ai_review_jobs.target` (우리 DB) | **없다** | 저장용 `target`에는 메타데이터만. 로그는 전송 요청 사본에만 싣는다 |
+| `jenkins_build_statuses` (우리 DB) | 없다 | 번호와 결과만 저장한다 |
+| `cicd.build` · `jenkins.analysis.completed` (SSE) | 없다 | 식별자만 싣는다 |
+| `ai_job.target` (**AI 서비스 DB**) | **있다** | worker가 재시도할 때마다 `target`을 다시 읽어 실행한다. 그쪽의 의도된 설계다 |
+
+**AI 서비스 DB에 남는 것을 감추지 않는다.** 보관 기간은 미정이다
+([decisions-later.md](../decisions-later.md) 참조).
 
 ## 웹훅 주입 흐름
 
@@ -392,6 +405,133 @@ Jenkins REST에 빌드 유발자가 없다 — `causes[]`·`actions[].parameters
 일시적인 404로 정상 기록을 되돌릴 수 없이 날리는 것을 피한다. 호버하면 2단이 404를 주고,
 정리는 정상 경로인 `POST /jenkins/jobs/remove {all:true}`가 한다.
 
+## 빌드 로그 AI 분석 흐름
+
+실패한 빌드의 콘솔 로그를 AI 서비스에 보내 원인 분석을 받고, 3단 상세 카드에 보여준다.
+**자동으로 일어나지 않는다** — 사용자가 버튼을 누르고, 보낼 본문을 확인해야 시작된다
+([ADR-0018](../adr/0018-jenkins-build-log-ai-analysis.md)).
+
+```
+GET  /api/workspaces/{id}/jenkins/jobs/builds/{n}/log-snippet?jobName=   미리보기 (멤버 전원)
+POST /api/workspaces/{id}/jenkins/jobs/builds/{n}/analysis?jobName=      전송 (멤버 전원)
+POST /internal/jenkins-analysis/callbacks                                 결과 수신 (AI 서비스)
+```
+
+### 단계
+
+```
+① 미리보기   GET .../log-snippet
+               consoleText 전문 조회 → 전송할 본문 확정 → 화면에 그대로 표시
+               아무것도 전송하지 않는다. 작업도 만들지 않는다
+                 ↓ 사용자가 "확인했습니다 · 전송"
+② 요청       POST .../analysis
+               실패·불안정 빌드인지 검사 (아니면 400)
+               같은 빌드에 미완료·완료 작업이 있으면 그것을 그대로 돌려준다 (버튼 연타 방어)
+               ↓
+③ 저장       AiReviewJob.create(UUID, "JENKINS_FAILURE_ANALYSIS", workspaceId, target)
+               → PENDING_DELIVERY. target 에 로그를 넣지 않는다
+               ↓
+④ 전송       POST {ai}/internal/ai/jobs   (target + logSnippet)
+               202 면 SUBMITTED, 실패면 FAILED(DISPATCH_FAILED). 재시도하지 않는다
+               ↓  (AI worker 가 점유 → LLM → 결과 저장)
+⑤ 수신       POST /internal/jenkins-analysis/callbacks
+               isSettled 로 중복 수신을 흘린다 (AI 가 최대 5회 재시도한다)
+               saveResult → RESULT_RECEIVED / SKIPPED / FAILED
+               RESULT_RECEIVED 면 markCompleted(null) → COMPLETED → SSE 발행
+               ↓
+⑥ 노출       jenkins.analysis.completed (SSE) → 프런트가 3단 상세를 다시 읽는다
+               GET .../builds/{n} 의 aiAnalysis
+```
+
+### 전송할 본문은 전문이다
+
+`GET {buildPath}consoleText`를 받아 **가공하지 않고 그대로** 보낸다. `[Pipeline]` 골격 줄도
+남는다 — AI 서비스가 전문을 받아 자기들이 처리한다.
+
+상한이 두 개 있고 막는 것이 다르다.
+
+| 상한 | 값 | 무엇을 막나 |
+|---|---|---|
+| 읽기 | 1 MiB | `consoleText`에 `Content-Length`가 없어(chunked) 받아보기 전에 크기를 모른다. 우리 서버의 메모리·시간 |
+| 전송 | 128 KiB | LLM 프롬프트 크기 |
+
+**전송 상한을 넘을 때만** 좁힌다. 그때는 에러 앵커(원인 문구)를 뒤에서부터 찾아 앞 40줄 + 뒤 20줄을
+잘라내고, 앵커도 못 찾으면 꼬리 60줄로 떨어진다. 어느 방식인지가 응답의 `mode`로 나온다.
+
+| `mode` | 뜻 | 화면 |
+|---|---|---|
+| `FULL` | 콘솔 로그 전문 (정상) | 안전 표시 |
+| `ANCHORED` | 전문이 상한을 넘어 에러 지점 기준으로 좁혔다 | 주의 표시 |
+| `TAIL` | 상한을 넘었고 에러 지점도 못 찾아 꼬리만 잘랐다. **원인이 안 담겼을 수 있다** | 경고 표시 |
+| `EMPTY` | 보낼 로그가 없다 | 요청 자체가 400 |
+
+### 동의가 안전판이다
+
+**우리는 로그에서 실명·비밀값을 지우지 않는다.** 지운다고 선언하면 지워지지 않은 것에 대한 책임이
+우리에게 오는데, 그것을 검증할 수 없다. 대신 **전송될 본문을 그대로 보여주고 동의를 받는다** —
+미리보기와 실제 전송이 같은 규칙으로 같은 본문을 만든다. 화면은 이 본문을 가공 없이 보여줘야 한다.
+
+### 같은 빌드를 다시 분석하지 않는다
+
+빌드 로그는 불변이므로 재분석할 이유가 없다. 상태로 갈린다.
+
+| 기존 작업 상태 | 재요청 결과 |
+|---|---|
+| `PENDING_DELIVERY` · `SUBMITTED` | 진행 중인 그 작업을 돌려준다 |
+| `RESULT_RECEIVED` · `COMPLETED` | 이미 있는 결과를 돌려준다 |
+| `FAILED` · `SKIPPED` | **새 작업을 만든다** (실패한 분석은 다시 시도할 수 있어야 한다) |
+
+유니크 제약을 걸지 않고 조회로 막는다 — `ai_review_jobs`는 MR 리뷰와 공유하는 표다.
+
+### 진행 상태를 상세 응답에 담는다
+
+`aiAnalysis`는 `{jobId, status, markdown, data, skipReason, errorCode, requestedAt}`이다.
+**아무도 분석을 요청하지 않은 빌드에서는 필드 자체가 `null`이다** — "안 눌렀다"와 "분석 중"을
+같은 값으로 표현하지 않는다. 새로고침하면 SSE 이력이 없으므로 이 필드가 화면 복원의 유일한 근거다.
+
+`data`의 키는 **AI가 준 snake_case 그대로**다(`summary`·`failing_file`·`root_cause`·`suggested_fix`).
+가공하지 않는다.
+
+### AI 분석 예외
+
+| 상황 | 응답 |
+|---|---|
+| `jobName` 누락 | 400 |
+| 워크스페이스 멤버 아님 | 403 |
+| 실패·불안정 빌드가 아님 (성공·진행 중 포함) | 400 |
+| 분석할 콘솔 로그가 비어 있음 | 400 |
+| Jenkins 연동 없음 | 404 |
+| job·빌드 번호가 없음 | 404 |
+| Jenkins 호출 실패 | 502 |
+| AI 서비스에 전달 실패 | 200 + `aiAnalysis.status=FAILED`, `errorCode=DISPATCH_FAILED` |
+
+전달 실패를 4xx/5xx로 올리지 않는 이유는 **작업 기록이 남아야** 사용자가 다시 시도할 수 있고
+추적이 되기 때문이다. 상태로 알린다.
+
+### 콜백 경로는 두 곳에 등록해야 열린다
+
+`/internal/jenkins-analysis/callbacks`는 MR 리뷰(`/internal/ai-review/callbacks`)와 경로가 다르다 —
+AI 서비스가 `job_type`으로 갈라 보낸다. **두 곳에 등록해야 한다.**
+
+| 파일 | 역할 | 빠뜨리면 |
+|---|---|---|
+| `InternalApiKeyFilter` | `X-Internal-Api-Key` 검증 (`CALLBACK_PATH` 정규식) | 키 검증 없이 통과한다 (인증 구멍) |
+| `SecurityConfig` | JWT 필터 통과 (`permitAll`) | 올바른 키에도 401 |
+
+두 등록은 S15P11A502-192가 넣었다. 새 내부 경로를 추가할 때 같은 두 곳을 함께 봐야 한다.
+
+헤더 이름은 **양방향 모두 `X-Internal-Api-Key`이고 값만 다르다** — Spring→AI는
+`INTERNAL_API_KEY`, AI→Spring은 `app.internal-api-key`(`INTERNAL_AI_API_KEY`)다.
+
+### GitLab 연동이 없으면 분석이 시작되지 않는다
+
+AI worker는 **job type과 무관하게** 작업을 점유한 직후 GitLab PAT를 받아간다
+(`POST /internal/ai-review/jobs/{jobId}/gitlab-credential`). Jenkins 분석 executor는 그 PAT를 쓰지
+않지만 호출은 일어난다. 워크스페이스에 GitLab 연동이 없으면 그 호출이 409가 되고, worker가
+3회 재시도한 뒤 `FAILED`(`errorCode=UNKNOWN`)로 끝난다. **분석은 시작조차 하지 않는다.**
+
+AI 파트에 job type별로 건너뛰도록 요청했다([decisions-later.md](../decisions-later.md) 참조).
+
 ## 컴포넌트
 
 ```
@@ -484,9 +624,11 @@ integration/jenkins/
 
 ## 미해결 / 이후 과제
 
-- **빌드 로그 → AI 요약**: 상세 카드에 AI 요약 자리가 기획돼 있으나 응답에 필드를 넣지 않았다.
-  `consoleText` 조회 경로와 위의 「로그 처리 원칙」 개정, 로그 정제 범위 결정이 선행이다 — 별도 티켓
-  ([decisions-later.md](../decisions-later.md) "Jenkins 빌드 로그 정제 범위").
+- **AI 분석이 GitLab 연동에 묶여 있다**: AI worker가 job type과 무관하게 GitLab PAT를 요구해
+  미연동 워크스페이스에서는 분석이 시작되지 않는다. AI 파트에 요청했다
+  ([decisions-later.md](../decisions-later.md) 참조).
+- **AI 서비스 DB의 로그 보관 기간**: `ai_job.target`에 로그가 무기한 남는다. MR 리뷰도 같은 표를
+  쓴다 ([decisions-later.md](../decisions-later.md) 참조).
 - **빌드 유발자**: Jenkins REST가 유발자를 주지 않아 커밋 작성자(`commitAuthor`)로 대체했다.
   "누가 이 빌드를 돌렸나"는 아직 답할 수 없다
   ([decisions-later.md](../decisions-later.md) 참조).
@@ -506,4 +648,5 @@ integration/jenkins/
 - [ADR-0010](../adr/0010-jenkins-webhook-url-path-token.md) — 수신 검증과 주입 계약
 - [ADR-0011](../adr/0011-jenkins-webhook-injection-state.md) — 주입 상태 판단과 실측 근거
 - [ADR-0017](../adr/0017-jenkins-build-history-heals-stored-status.md) — 이력 조회가 저장 행을 갱신하는 근거
+- [ADR-0018](../adr/0018-jenkins-build-log-ai-analysis.md) — 로그 AI 분석의 동의·전문 전송·미보관 근거
 - [gitlab-integration.md](gitlab-integration.md) — GitLab Commit Status / 웹훅 수신 대비
