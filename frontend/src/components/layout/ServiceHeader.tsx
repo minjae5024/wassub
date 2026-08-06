@@ -8,6 +8,7 @@ import { authTokenStore } from "@/features/auth/storage/auth-token-store";
 import { workspaceSetupStore } from "@/features/workspace/storage/workspace-setup-store";
 import { WorkspaceLinksMenu } from "@/features/workspace/components/WorkspaceLinksMenu";
 import { PollMenu } from "@/features/poll/components/PollMenu";
+import { TodoMenu } from "@/features/todo/components/TodoMenu";
 import { JenkinsMenu } from "@/features/jenkins/components/JenkinsMenu";
 
 export function ServiceHeader() {
@@ -51,6 +52,7 @@ export function ServiceHeader() {
       </div>
 
       <div className="flex min-w-0 items-center gap-2">
+        <TodoMenu />
         <PollMenu />
         <div className="group relative">
           <button

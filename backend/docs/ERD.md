@@ -26,6 +26,7 @@ erDiagram
     WORKSPACES ||--o{ NOTION_DATABASE_MAPPINGS : "기본 Database 매핑"
     WORKSPACES ||--o{ NOTION_TEMPLATE_SETTINGS : "저장 Markdown 템플릿"
     WORKSPACES ||--o{ WORKSPACE_LINKS : "대시보드 외부 링크"
+    WORKSPACES ||--o{ WORKSPACE_TODOS : "팀 공용 할 일"
     WORKSPACES ||--o{ POLLS : "팀 투표"
     POLLS ||--o{ POLL_OPTIONS : "선택 항목"
     POLLS ||--o{ POLL_VOTES : "표"
@@ -231,6 +232,15 @@ erDiagram
         VARCHAR url "외부 URL, http/https (최대 2048자)"
         INT sort_order "표시 순서 (오름차순)"
         TIMESTAMP created_at "생성 시각"
+    }
+
+    WORKSPACE_TODOS {
+        BIGSERIAL id PK "고유 ID"
+        BIGINT workspace_id "워크스페이스 ID (FK 아님)"
+        VARCHAR content "할 일 내용 (최대 500자)"
+        BOOLEAN done "완료 여부"
+        DATE due_date "마감일 (선택, nullable)"
+        INT sort_order "표시 순서 (오름차순)"
     }
 
     POLLS {
@@ -510,6 +520,21 @@ GitLab 프로젝트 하나와 워크스페이스 하나를 연결하고, 실제 
 
 - 사용자 단위가 아니라 **워크스페이스 단위**라 `user_id`를 두지 않는다(팀 공용).
 - 워크스페이스당 개수 상한(현재 20)을 서비스에서 강제한다.
+
+### workspace_todos
+
+Jira 이슈로 만들 정도가 아닌 가벼운 할 일을 담는 **팀 공용 To-Do 체크리스트**. 멤버 전원이
+추가/완료 토글/삭제한다(`WorkspaceLink`와 동일한 팀 소유 모델, per-item 소유 없음).
+
+| 컬럼 | 비즈니스 의미 | 제약 |
+|---|---|---|
+| `workspace_id` | 소속 워크스페이스 ID. FK 아님(관례) | `NOT NULL` |
+| `content` | 할 일 내용 | `NOT NULL`, `VARCHAR(500)` |
+| `done` | 완료 여부 | `NOT NULL` |
+| `due_date` | 마감일(선택). 날짜 그룹핑·이월 없음 | `nullable`, `DATE` |
+| `sort_order` | 표시 순서. 추가 시 맨 뒤 | `NOT NULL` |
+
+- 워크스페이스당 개수 상한(현재 50)을 서비스에서 강제한다. SSE는 발행하지 않는다(실시간 아님).
 
 ### workspace_polls / poll_options / poll_votes
 

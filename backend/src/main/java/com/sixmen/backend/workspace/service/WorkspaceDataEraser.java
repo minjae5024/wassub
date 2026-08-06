@@ -8,6 +8,7 @@ import com.sixmen.backend.workspace.repository.WorkspaceLinkRepository;
 import com.sixmen.backend.workspace.repository.WorkspaceMemberCandidateRepository;
 import com.sixmen.backend.workspace.repository.WorkspaceMemberRepository;
 import com.sixmen.backend.workspace.repository.WorkspaceRepository;
+import com.sixmen.backend.workspace.repository.WorkspaceTodoRepository;
 import com.sixmen.backend.workspace.repository.WorkspaceToolConnectionRepository;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +34,7 @@ public class WorkspaceDataEraser {
     private final WorkspaceMemberCandidateRepository candidateRepository;
     private final WorkspaceToolConnectionRepository connectionRepository;
     private final WorkspaceLinkRepository linkRepository;
+    private final WorkspaceTodoRepository todoRepository;
     private final PollRepository pollRepository;
     private final PollOptionRepository pollOptionRepository;
     private final PollVoteRepository pollVoteRepository;
@@ -47,6 +49,7 @@ public class WorkspaceDataEraser {
     @Transactional
     public void erase(Long workspaceId) {
         linkRepository.deleteAllByWorkspaceId(workspaceId);
+        todoRepository.deleteAllByWorkspaceId(workspaceId);
         erasePolls(workspaceId);
         cleaners.forEach(cleaner -> cleaner.eraseData(workspaceId));
         candidateRepository.deleteAllByWorkspaceId(workspaceId);
