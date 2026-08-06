@@ -26,7 +26,7 @@ export default function SettingsLayout({ children }: SettingsLayoutProps) {
           설정
         </h1>
         <p className="mt-3 max-w-2xl font-sans text-sm leading-6 text-content-muted">
-          서비스 연동과 대시보드, 알림 및 계정 설정을 관리합니다.
+          작업 도구 연동과 내 계정 정보를 관리합니다.
         </p>
       </header>
 

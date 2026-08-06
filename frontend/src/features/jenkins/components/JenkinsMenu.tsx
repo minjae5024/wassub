@@ -94,7 +94,7 @@ export function JenkinsMenu() {
                 설정에서 젠킨스 연동을 진행해 주세요.
               </p>
               <Link
-                href="/settings/integrations"
+                href="/settings/integrations/jenkins"
                 onClick={() => setIsOpen(false)}
                 className="mt-3 inline-block border-2 border-line bg-highlight px-3 py-1 font-mono text-[10px] font-black hover:bg-accent-bright focus-visible:outline-2 focus-visible:outline-accent"
               >

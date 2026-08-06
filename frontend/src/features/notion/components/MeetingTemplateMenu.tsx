@@ -89,7 +89,7 @@ export function MeetingTemplateMenu({ placement = "top", compact = false }: Prop
             <p className="border-b-2 border-line px-4 py-3 font-mono text-xs font-black">템플릿 선택</p>
             {loading ? <p className="p-4 text-sm text-content-muted">설정을 확인하는 중입니다.</p> : null}
             {!loading && creatableTemplates.length === 0 ? (
-              <div className="p-4"><p className="text-sm text-content-muted">생성 가능한 템플릿이 없습니다.</p><a href="/settings/integrations" className="mt-2 inline-block text-xs font-black text-accent underline">Notion 설정으로 이동</a></div>
+              <div className="p-4"><p className="text-sm text-content-muted">생성 가능한 템플릿이 없습니다.</p><a href="/settings/integrations/notion" className="mt-2 inline-block text-xs font-black text-accent underline">Notion 설정으로 이동</a></div>
             ) : null}
             {creatableTemplates.length > 0 ? <ul role="menu" aria-label="Notion 문서 템플릿">{creatableTemplates.map((template) => (
               <li key={template.purpose} role="none"><button type="button" role="menuitem" disabled={pending !== null} onClick={() => void createDocument(template.purpose)} className="w-full px-4 py-3 text-left text-sm font-bold hover:bg-highlight disabled:opacity-50">{pending?.purpose === template.purpose ? "생성 확인 중…" : `${NOTION_PURPOSE_LABEL[template.purpose]} · ${template.title}`}</button></li>
