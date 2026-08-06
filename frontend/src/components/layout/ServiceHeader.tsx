@@ -6,10 +6,12 @@ import { PollMenu } from "@/features/poll/components/PollMenu";
 import { Ec2MonitorMenu } from "@/features/agent/components/Ec2MonitorMenu";
 import { TodoMenu } from "@/features/todo/components/TodoMenu";
 import { JenkinsMenu } from "@/features/jenkins/components/JenkinsMenu";
+import { START_ONBOARDING_TOUR_EVENT } from "@/features/onboarding/components/OnboardingTour";
+import { TOUR_TARGETS } from "@/features/onboarding/model/tour-targets";
 
 export function ServiceHeader() {
   return (
-    <header className="relative z-40 flex h-14 shrink-0 items-center justify-between border-b-2 border-line bg-surface-subtle px-4 sm:px-6">
+    <header data-tour={TOUR_TARGETS.teamTools} className="relative z-40 flex h-14 shrink-0 items-center justify-between border-b-2 border-line bg-surface-subtle px-4 sm:px-6">
       <div className="flex min-w-0 items-center gap-2 sm:gap-3">
         <Link
           href="/dashboard"
@@ -33,6 +35,16 @@ export function ServiceHeader() {
       <div className="flex min-w-0 items-center gap-2">
         <TodoMenu />
         <PollMenu />
+        <button
+          type="button"
+          aria-label="튜토리얼 다시 보기"
+          title="튜토리얼 다시 보기"
+          onClick={() => window.dispatchEvent(new Event(START_ONBOARDING_TOUR_EVENT))}
+          className="grid size-9 place-items-center border-2 border-line bg-surface font-mono text-sm font-black shadow-[2px_2px_0_var(--theme-line)] hover:bg-highlight"
+        >
+          ?
+        </button>
+
         <div className="group relative">
           <button
             type="button"
@@ -60,6 +72,7 @@ export function ServiceHeader() {
         </div>
 
         <Link
+          data-tour={TOUR_TARGETS.settings}
           href="/settings"
           aria-label="설정"
           title="설정"

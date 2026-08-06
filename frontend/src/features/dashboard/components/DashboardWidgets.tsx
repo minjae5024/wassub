@@ -16,6 +16,7 @@ import {
   type DashboardWidget,
   type DashboardWidgetId,
 } from "@/features/dashboard/widgets";
+import { TOUR_TARGETS } from "@/features/onboarding/model/tour-targets";
 
 const DASHBOARD_LAYOUT: {
   id: Extract<DashboardWidgetId, "jira" | "gitlab" | "notion">;
@@ -60,6 +61,7 @@ export function DashboardWidgets() {
   return (
     <>
       <section
+        data-tour={TOUR_TARGETS.dashboard}
         aria-label="서비스 위젯"
         className="grid h-full min-h-0 grid-cols-1 gap-4 overflow-y-auto pb-2 md:grid-cols-[minmax(0,3fr)_minmax(18rem,2fr)] md:grid-rows-2 md:overflow-hidden md:pb-0"
       >
@@ -118,6 +120,7 @@ function DashboardWidgetCard({
 }) {
   return (
     <article
+      data-tour={getWidgetTourTarget(widget.id)}
       aria-label={`${widget.name} 위젯`}
       role={onExpand ? "button" : undefined}
       tabIndex={onExpand ? 0 : undefined}
@@ -158,6 +161,13 @@ function DashboardWidgetCard({
       </div>
     </article>
   );
+}
+
+function getWidgetTourTarget(widgetId: DashboardWidgetId) {
+  if (widgetId === "jira") return TOUR_TARGETS.jiraWidget;
+  if (widgetId === "gitlab") return TOUR_TARGETS.gitlabWidget;
+  if (widgetId === "notion") return TOUR_TARGETS.notionWidget;
+  return undefined;
 }
 
 function ExpandedWidget({
