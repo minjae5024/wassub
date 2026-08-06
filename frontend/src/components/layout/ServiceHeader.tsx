@@ -8,6 +8,7 @@ import { authTokenStore } from "@/features/auth/storage/auth-token-store";
 import { workspaceSetupStore } from "@/features/workspace/storage/workspace-setup-store";
 import { WorkspaceLinksMenu } from "@/features/workspace/components/WorkspaceLinksMenu";
 import { PollMenu } from "@/features/poll/components/PollMenu";
+import { Ec2MonitorMenu } from "@/features/agent/components/Ec2MonitorMenu";
 import { TodoMenu } from "@/features/todo/components/TodoMenu";
 import { JenkinsMenu } from "@/features/jenkins/components/JenkinsMenu";
 
@@ -49,6 +50,7 @@ export function ServiceHeader() {
         <span className="hidden h-6 border-l-2 border-line sm:block" aria-hidden="true" />
         <WorkspaceLinksMenu />
         <JenkinsMenu />
+        <Ec2MonitorMenu />
       </div>
 
       <div className="flex min-w-0 items-center gap-2">

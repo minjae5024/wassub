@@ -13,4 +13,6 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select workspace from Workspace workspace where workspace.id = :id")
     Optional<Workspace> findByIdForUpdate(@Param("id") Long id);
+
+    Optional<Workspace> findByAgentToken(String agentToken);
 }
