@@ -1,6 +1,7 @@
 package com.sixmen.backend.user.service;
 
 import com.sixmen.backend.integration.oauth.ExternalOAuthTokenRepository;
+import com.sixmen.backend.integration.notion.page.repository.NotionPageFavoriteRepository;
 import com.sixmen.backend.user.repository.UserRepository;
 import com.sixmen.backend.user.toolaccount.domain.UserToolAccount;
 import com.sixmen.backend.user.toolaccount.repository.UserToolAccountRepository;
@@ -24,6 +25,7 @@ public class UserDataEraser {
     private final UserRepository userRepository;
     private final UserToolAccountRepository accountRepository;
     private final ExternalOAuthTokenRepository oauthTokenRepository;
+    private final NotionPageFavoriteRepository favoriteRepository;
     private final WorkspaceMemberRepository memberRepository;
     private final WorkspaceMemberCandidateRepository candidateRepository;
 
@@ -41,6 +43,7 @@ public class UserDataEraser {
                     account.getProvider(), account.getProviderUserId());
         }
 
+        favoriteRepository.deleteAllByUserId(userId);
         memberRepository.deleteAllByUserId(userId);
         accountRepository.deleteAllByUserId(userId);
         oauthTokenRepository.deleteAllByUserId(userId);

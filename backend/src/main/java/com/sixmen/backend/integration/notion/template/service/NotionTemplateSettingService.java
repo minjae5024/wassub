@@ -46,7 +46,7 @@ public class NotionTemplateSettingService {
             Long workspaceId,
             NotionTemplateSettingRequest request
     ) {
-        authorizationService.requireOwner(userId, workspaceId);
+        authorizationService.requireMember(userId, workspaceId);
         Objects.requireNonNull(request, "request is required");
         NotionDatabaseMapping mapping = mappingRepository
                 .findByWorkspaceIdAndPurposeForUpdate(workspaceId, request.purpose())

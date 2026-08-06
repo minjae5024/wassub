@@ -1,9 +1,10 @@
 package com.sixmen.backend.integration.notion.page.dto;
 
 import com.sixmen.backend.integration.notion.client.NotionPageSummary;
-import com.sixmen.backend.integration.notion.page.domain.NotionPagePreference;
+import com.sixmen.backend.integration.notion.page.domain.NotionImportantPage;
+import com.sixmen.backend.integration.notion.page.domain.NotionPageFavorite;
 
-/** Notion 원본 페이지 정보와 팀 공용 분류 상태를 함께 반환하는 응답 DTO. */
+/** Notion 페이지 정보와 현재 사용자 favorite·Workspace 공용 important 상태를 반환하는 응답 DTO. */
 public record NotionPageResponse(
         String pageId,
         String title,
@@ -14,17 +15,21 @@ public record NotionPageResponse(
         boolean important
 ) {
 
-    /** Notion 원본 요약과 저장된 공용 분류를 API 표시 형태로 조합한다. */
-    public static NotionPageResponse from(NotionPageSummary page, NotionPagePreference preference) {
+    public static NotionPageResponse from(NotionPageSummary page, boolean favorite, boolean important) {
         return new NotionPageResponse(
                 page.id(), page.title(), page.url(), page.icon(), page.lastEditedTime(),
-                preference != null && preference.isFavorite(), preference != null && preference.isImportant());
+                favorite, important);
     }
 
-    /** 저장된 canonical snapshot과 공용 분류를 provider 재조회 없이 공개 응답으로 변환한다. */
-    public static NotionPageResponse from(NotionPagePreference preference) {
+    public static NotionPageResponse from(NotionImportantPage page, boolean favorite) {
         return new NotionPageResponse(
-                preference.getPageId(), preference.getTitle(), preference.getUrl(), preference.getIcon(),
-                preference.getLastEditedTime(), preference.isFavorite(), preference.isImportant());
+                page.getPageId(), page.getTitle(), page.getUrl(), page.getIcon(), page.getLastEditedTime(),
+                favorite, true);
+    }
+
+    public static NotionPageResponse from(NotionPageFavorite page, boolean important) {
+        return new NotionPageResponse(
+                page.getPageId(), page.getTitle(), page.getUrl(), page.getIcon(), page.getLastEditedTime(),
+                true, important);
     }
 }

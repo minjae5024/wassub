@@ -66,7 +66,7 @@ class NotionTemplateSettingServiceTest {
     }
 
     @Test
-    void OWNER는_ACTIVE_매핑으로_템플릿을_저장한다() {
+    void MEMBER는_ACTIVE_매핑으로_템플릿을_저장한다() {
         NotionDatabaseMapping mapping = activeMapping();
         when(mappingRepository.findByWorkspaceIdAndPurposeForUpdate(WORKSPACE_ID, NotionDatabasePurpose.MEETING))
                 .thenReturn(Optional.of(mapping));
@@ -79,7 +79,8 @@ class NotionTemplateSettingServiceTest {
 
         NotionTemplateSettingResponse response = service.update(USER_ID, WORKSPACE_ID, request);
 
-        verify(authorizationService).requireOwner(USER_ID, WORKSPACE_ID);
+        verify(authorizationService).requireMember(USER_ID, WORKSPACE_ID);
+        verify(authorizationService, never()).requireOwner(any(), any());
         verify(mappingRepository).findByWorkspaceIdAndPurposeForUpdate(
                 WORKSPACE_ID, NotionDatabasePurpose.MEETING);
         ArgumentCaptor<NotionTemplateSetting> captor = ArgumentCaptor.forClass(NotionTemplateSetting.class);

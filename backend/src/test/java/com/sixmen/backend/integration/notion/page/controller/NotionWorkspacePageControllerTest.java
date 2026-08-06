@@ -65,9 +65,6 @@ class NotionWorkspacePageControllerTest {
                 "2026-07-28T00:00:00.000Z", true, false);
         when(workspacePageService.search(userId, 7L))
                 .thenReturn(new NotionPageSearchResponse(List.of(page), true));
-        when(workspacePageService.updatePreference(eq(userId), eq(7L), eq("page-1"),
-                eq(new NotionPagePreferenceRequest(true, false))))
-                .thenReturn(page);
 
         mockMvc.perform(get("/api/workspaces/7/integrations/notion/pages")
                         .header(HttpHeaders.AUTHORIZATION, bearer()))
@@ -77,16 +74,40 @@ class NotionWorkspacePageControllerTest {
                 .andExpect(jsonPath("$.data.truncated").value(true))
                 .andExpect(jsonPath("$.data.nextCursor").doesNotExist());
 
+        verify(workspacePageService).search(userId, 7L);
+    }
+
+    @Test
+    void updatePreference_acceptsExactlyOneFieldAndKeepsResponseShape() throws Exception {
+        NotionPageResponse page = new NotionPageResponse(
+                "page-1", "Roadmap", "https://www.notion.so/page-1", null,
+                "2026-08-05T00:00:00.000Z", true, false);
+        NotionPagePreferenceRequest request = new NotionPagePreferenceRequest(true, null);
+        when(workspacePageService.updatePreference(userId, 7L, "page-1", request)).thenReturn(page);
+
         mockMvc.perform(put("/api/workspaces/7/integrations/notion/pages/page-1/preference")
                         .header(HttpHeaders.AUTHORIZATION, bearer())
                         .contentType("application/json")
-                        .content(objectMapper.writeValueAsString(new NotionPagePreferenceRequest(true, false))))
+                        .content("{\"favorite\":true}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.favorite").value(true));
+                .andExpect(jsonPath("$.data.pageId").value("page-1"))
+                .andExpect(jsonPath("$.data.favorite").value(true))
+                .andExpect(jsonPath("$.data.important").value(false))
+                .andExpect(jsonPath("$.data.userId").doesNotExist());
 
-        verify(workspacePageService).search(userId, 7L);
-        verify(workspacePageService).updatePreference(userId, 7L, "page-1",
-                new NotionPagePreferenceRequest(true, false));
+        verify(workspacePageService).updatePreference(userId, 7L, "page-1", request);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"favorite\":true,\"important\":false}"})
+    void updatePreference_rejectsNeitherOrBothFields(String body) throws Exception {
+        mockMvc.perform(put("/api/workspaces/7/integrations/notion/pages/page-1/preference")
+                        .header(HttpHeaders.AUTHORIZATION, bearer())
+                        .contentType("application/json")
+                        .content(body))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(workspacePageService);
     }
 
     @ParameterizedTest

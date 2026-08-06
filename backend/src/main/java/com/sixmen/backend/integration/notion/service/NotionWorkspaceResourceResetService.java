@@ -1,7 +1,8 @@
 package com.sixmen.backend.integration.notion.service;
 
 import com.sixmen.backend.integration.notion.database.repository.NotionDatabaseMappingRepository;
-import com.sixmen.backend.integration.notion.page.repository.NotionPagePreferenceRepository;
+import com.sixmen.backend.integration.notion.page.repository.NotionImportantPageRepository;
+import com.sixmen.backend.integration.notion.page.repository.NotionPageFavoriteRepository;
 import com.sixmen.backend.integration.notion.template.repository.NotionTemplateSettingRepository;
 import java.util.Objects;
 import org.springframework.stereotype.Service;
@@ -13,25 +14,29 @@ public class NotionWorkspaceResourceResetService {
 
     private final NotionTemplateSettingRepository templateRepository;
     private final NotionDatabaseMappingRepository databaseRepository;
-    private final NotionPagePreferenceRepository pageRepository;
+    private final NotionPageFavoriteRepository favoriteRepository;
+    private final NotionImportantPageRepository importantRepository;
 
     public NotionWorkspaceResourceResetService(
             NotionTemplateSettingRepository templateRepository,
             NotionDatabaseMappingRepository databaseRepository,
-            NotionPagePreferenceRepository pageRepository
+            NotionPageFavoriteRepository favoriteRepository,
+            NotionImportantPageRepository importantRepository
     ) {
         this.templateRepository = Objects.requireNonNull(templateRepository, "templateRepository는 필수입니다.");
         this.databaseRepository = Objects.requireNonNull(databaseRepository, "databaseRepository는 필수입니다.");
-        this.pageRepository = Objects.requireNonNull(pageRepository, "pageRepository는 필수입니다.");
+        this.favoriteRepository = Objects.requireNonNull(favoriteRepository, "favoriteRepository는 필수입니다.");
+        this.importantRepository = Objects.requireNonNull(importantRepository, "importantRepository는 필수입니다.");
     }
 
-    /** 템플릿 → Database 매핑 → 페이지 snapshot 순서의 bulk delete를 원자적으로 수행한다. */
+    /** 템플릿 → Database 매핑 → 개인 즐겨찾기 → 공용 중요문서 순서로 원자적으로 제거한다. */
     @Transactional
     public void reset(Long workspaceId) {
         requirePositive(workspaceId);
         templateRepository.deleteAllByWorkspaceIdInBulk(workspaceId);
         databaseRepository.deleteAllByWorkspaceIdInBulk(workspaceId);
-        pageRepository.deleteAllByWorkspaceIdInBulk(workspaceId);
+        favoriteRepository.deleteAllByWorkspaceIdInBulk(workspaceId);
+        importantRepository.deleteAllByWorkspaceIdInBulk(workspaceId);
     }
 
     private static void requirePositive(Long workspaceId) {
