@@ -5,6 +5,7 @@ import {
   gitLabRequests,
   useGitLabResource,
 } from "@/features/gitlab/hooks/use-gitlab-resource";
+import { useGitLabSseRefresh } from "@/features/gitlab/hooks/use-gitlab-sse-refresh";
 import { toGitLabMergeRequestView } from "@/features/gitlab/model/gitlab-view-model";
 import { useActiveWorkspace } from "@/features/workspace/components/ActiveWorkspaceProvider";
 
@@ -19,6 +20,7 @@ export function GitLabDashboardWidgetContent() {
     workspaceId,
     gitLabRequests.currentUser,
   );
+  useGitLabSseRefresh({ workspaceId, refreshMyWork: myWork.refresh });
 
   if (
     activeWorkspace.status === "loading" ||
@@ -90,6 +92,11 @@ export function GitLabDashboardWidgetContent() {
 
   return (
     <div className="relative z-[1] h-full min-h-0">
+      {myWork.refreshError ? (
+        <p role="status" className="mb-2 text-xs font-bold text-danger-content">
+          {myWork.refreshError}
+        </p>
+      ) : null}
       <GitLabActivitySummary
         authoredMergeRequests={authoredMergeRequests}
         reviewMergeRequests={reviewMergeRequests}
