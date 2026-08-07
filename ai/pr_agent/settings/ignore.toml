@@ -1,0 +1,46 @@
+[ignore]
+
+# 주의: 이 패턴들은 file_filter.py에서 fnmatch.translate로 정규식이 된 뒤
+# re.match(앵커가 앞에 붙음)로 "레포 상대 경로"(예: frontend/pnpm-lock.yaml)와
+# 비교된다. 따라서 하위 디렉토리를 잡으려면 '**/' 접두사가 필요하다
+# ('dist/**'는 frontend/dist/x를 못 잡는다). '**/'로 시작하면
+# translate_globs_to_regexes가 루트 레벨 변형도 함께 등록해준다.
+glob = [
+    # Ignore files and directories matching these glob patterns.
+    # See https://docs.python.org/3/library/glob.html
+    'vendor/**',
+
+    # --- 잠금 파일: 변경량이 크고 리뷰 가치는 없다 (diff 토큰 예산 보호) ---
+    '**/*.lock',              # uv.lock, Cargo.lock 등
+    '**/package-lock.json',
+    '**/pnpm-lock.yaml',
+    '**/yarn.lock',
+
+    # --- 빌드 산출물 / 의존성 ---
+    '**/dist/**',
+    '**/build/**',
+    '**/out/**',
+    '**/node_modules/**',
+    '**/target/**',           # Gradle/Maven 산출물
+    '**/*.min.js',
+    '**/*.min.css',
+
+    # --- 캐시 / 컴파일 결과 ---
+    '**/__pycache__/**',
+    '**/*.pyc',
+    '**/.venv/**',
+
+    # --- 래퍼 / 바이너리성 체크인 파일 ---
+    '**/gradlew',
+    '**/gradlew.bat',
+    '**/gradle/wrapper/**',
+
+    # --- 스냅샷: 자동 생성이라 사람이 리뷰할 대상이 아니다 ---
+    '**/__snapshots__/**',
+    '**/*.snap',
+]
+regex = [
+    # Ignore files and directories matching these regex patterns.
+    # See https://learnbyexample.github.io/python-regex-cheatsheet/
+    # for example: regex = ['.*\.toml$']
+]

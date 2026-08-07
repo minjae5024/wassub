@@ -1,0 +1,60 @@
+pipeline {
+    agent any
+
+    stages {
+        stage('Prepare Env') {
+            steps {
+                script {
+                    try {
+                        withCredentials([file(credentialsId: 'infra-env-file', variable: 'ENV_FILE')]) {
+                            sh 'cp $ENV_FILE infra/.env'
+                        }
+                    } catch (Exception e) {
+                        echo "⚠️ Jenkins Credentials (infra-env-file) 로드에 실패했습니다: ${e.getMessage()}"
+                        if (!fileExists('infra/.env')) {
+                            echo "ℹ️ 템플릿(infra/.env.template)을 복사하여 기본값으로 대체합니다."
+                            sh 'cp infra/.env.template infra/.env || true'
+                        }
+                    }
+                }
+            }
+        }
+
+        stage('Create Network') {
+            steps {
+                sh 'docker network create global-net || true'
+            }
+        }
+
+        stage('Deploy Infra (DB & Redis)') {
+            steps {
+                // 1. 강제 삭제 단계 없이 컨테이너 구동 (무중단 배포)
+                sh 'docker-compose --env-file infra/.env -p project-infra -f infra/docker-compose.infra.yml up -d'
+
+                // 2. 인프라 환경 구성을 위한 DB 스키마 자동 생성 (SQL 파일 작성 없이 쉘 실행)
+                sh '''
+                    # .env 파일에서 설정값 추출 (개행문자 \r 제거)
+                    PG_USER=$(grep POSTGRES_USER infra/.env | cut -d= -f2 | tr -d '\r')
+                    PG_DB=$(grep POSTGRES_DB infra/.env | cut -d= -f2 | tr -d '\r')
+
+                    # 컨테이너 상태 대기 (최대 15초)
+                    for i in {1..5}; do
+                        if docker exec -i ssafy-postgres pg_isready -U $PG_USER -d $PG_DB -h localhost >/dev/null 2>&1; then
+                            break
+                        fi
+                        echo "⏳ Waiting for PostgreSQL to be ready..."
+                        sleep 3
+                    done
+
+                    # 스키마 원격 생성 실행
+                    docker exec -i ssafy-postgres psql -U $PG_USER -d $PG_DB -c "CREATE SCHEMA IF NOT EXISTS ssafydb_dev; CREATE SCHEMA IF NOT EXISTS ssafydb_prod;"
+                '''
+            }
+        }
+    }
+    post {
+        cleanup {
+            sh 'rm -f infra/.env'
+        }
+    }
+}

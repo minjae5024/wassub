@@ -1,7 +1,5 @@
+import { redirect } from "next/navigation";
+
 export default function SettingsPage() {
-  return (
-    <main>
-      <h1>설정</h1>
-    </main>
-  );
+  redirect("/settings/integrations");
 }
