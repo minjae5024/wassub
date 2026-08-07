@@ -6,6 +6,7 @@ import com.sixmen.backend.ai.review.service.AiReviewNoteService;
 import com.sixmen.backend.integration.gitlab.webhook.dto.GitLabWebhookPayload;
 import com.sixmen.backend.integration.gitlab.webhook.dto.GitLabWebhookReceipt;
 import com.sixmen.backend.integration.gitlab.webhook.dto.GitLabWebhookReceipt.Outcome;
+import com.sixmen.backend.integration.gitlab.webhook.event.GitLabMergeRequestOpenedEvent;
 import com.sixmen.backend.integration.oauth.OAuthTokenCipher;
 import com.sixmen.backend.notification.event.GitLabMergeRequestEvent;
 import com.sixmen.backend.notification.event.GitLabNoteEvent;
@@ -19,6 +20,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 @Slf4j
@@ -35,6 +37,7 @@ public class GitLabWebhookReceiver {
     private final OAuthTokenCipher cipher;
     private final DashboardEventBus eventBus;
     private final AiReviewDispatcher aiReviewDispatcher;
+    private final ApplicationEventPublisher eventPublisher;
 
     public GitLabWebhookReceipt receive(String event, String providedSecret, String idempotencyKey,
                                         String webhookId, String rawPayload) {
@@ -91,6 +94,12 @@ public class GitLabWebhookReceiver {
             return logged(receipt(Outcome.DUPLICATE, event, webhookId, projectId, workspaceId, mrIid, action));
         }
         publish(event, workspaceId, projectId, mrIid, action);
+        // Why: open만 게시한다. update/merge/close까지 보내면 MR 하나가 채널을 여러 번 울린다.
+        // "MR을 연 사람 = 작성자"가 성립하는 것도 open뿐이라 게시자 실명(top-level user.name)을
+        // 신뢰할 수 있다(flows/gitlab-mr-mattermost-notification.md §2).
+        if (MR_HOOK.equals(event) && "open".equals(action)) {
+            eventPublisher.publishEvent(new GitLabMergeRequestOpenedEvent(workspaceId, payload));
+        }
         if (MR_HOOK.equals(event)) {
             dispatchAiReviewIfCodeChanged(workspaceId, projectId, mrIid, payload.objectAttributes());
         }

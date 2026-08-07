@@ -77,6 +77,7 @@ public class WorkspaceSetupService {
         String accessTokenValue = ticketService.consumeAccessToken(userId, request.setupTicket());
         VerifiedGitLabProject project = discovery.verifyForWorkspaceCreate(accessTokenValue, request.projectId());
         User creator = userRepository.findById(userId).orElseThrow(InvalidTokenException::new);
+        Integer classNumber = GitLabProjectDiscoveryService.parseClassNumber(project.projectName()).orElse(null);
 
         // Why: 대시보드는 사용자 OAuth 토큰이 아니라 워크스페이스 PAT로 GitLab을 읽는다(ADR-0007).
         // 여기서 발급해두면 팀원은 재인증 없이 바로 대시보드를 볼 수 있다.
@@ -87,7 +88,7 @@ public class WorkspaceSetupService {
                 ACCESS_TOKEN_SCOPES, ACCESS_TOKEN_ACCESS_LEVEL,
                 LocalDate.now(ZoneOffset.UTC).plusDays(GitLabAccessTokenService.TOKEN_VALIDITY_DAYS));
 
-        Workspace workspace = workspaceRepository.save(Workspace.create(project.projectName()));
+        Workspace workspace = workspaceRepository.save(Workspace.create(project.projectName(), classNumber));
         memberRepository.save(WorkspaceMember.owner(workspace, creator));
         WorkspaceToolConnection connection = WorkspaceToolConnection.gitLab(workspace, INSTANCE_ID, project.projectId(),
                 project.namespaceId(), project.namespacePath(), project.projectName(),

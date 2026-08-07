@@ -12,7 +12,9 @@ public record GitLabWebhookPayload(
         String before,
         String after,
         List<Commit> commits,
+        User user,
         @JsonProperty("object_attributes") ObjectAttributes objectAttributes,
+        List<Assignee> assignees,
         @JsonProperty("merge_request") MergeRequestRef mergeRequest
 ) {
     public Long resolvedProjectId() {
@@ -40,8 +42,19 @@ public record GitLabWebhookPayload(
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record MergeRequestRef(Long iid) {}
 
+    // Why: MR을 연 사람의 실명은 object_attributes에 없다 — 거기엔 author_id(숫자)뿐이고
+    // 실명은 최상위 user 객체에만 있다(2026-08-05 실측 확인).
     @JsonIgnoreProperties(ignoreUnknown = true)
-    public record ObjectAttributes(Long iid, String action, @JsonProperty("author_id") Long authorId,
+    public record User(Long id, String name) {}
+
+    // Why: object_attributes.assignee_id/assignee_ids도 숫자 ID뿐이라 실명을 못 얻는다.
+    // 실측 payload에는 단수 assignee 없이 assignees 배열만 온다 — 항상 배열로 다룬다.
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Assignee(Long id, String name) {}
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record ObjectAttributes(Long iid, String title, String action, String url,
+                                   @JsonProperty("author_id") Long authorId,
                                    @JsonProperty("noteable_type") String noteableType,
                                    // Why: 코드가 실제로 바뀐 update에만 GitLab이 oldrev를 넣어준다.
                                    // 제목·label·reviewer 변경도 같은 action=update로 오므로 이 필드가

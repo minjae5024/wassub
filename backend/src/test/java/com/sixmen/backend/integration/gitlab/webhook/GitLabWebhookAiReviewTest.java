@@ -43,7 +43,7 @@ class GitLabWebhookAiReviewTest {
     @BeforeEach
     void setUp() {
         receiver = new GitLabWebhookReceiver(new ObjectMapper(), connectionRepository, deduplicator,
-                cipher, eventBus, aiReviewDispatcher);
+                cipher, eventBus, aiReviewDispatcher, event -> {});
 
         // WorkspaceToolConnection의 기본 생성자는 PROTECTED다. 기존 테스트와 같이 팩토리를 쓴다.
         Workspace workspace = Workspace.create("ai-review-team");

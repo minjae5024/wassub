@@ -35,8 +35,19 @@ public class NoticeAnalysis {
     @Column(name = "channel_name")
     private String channelName;
 
+    // Why: 조회 시 채널 테이블과 join하지 않기 위해 저장 시점 classNumber를 그대로 박아둔다.
+    // 채널-반 매핑이 나중에 바뀌어도 과거 공지의 분류는 저장 시점 값 그대로 보존된다.
+    // null이면 전체공지.
+    @Column(name = "class_number")
+    private Integer classNumber;
+
     @Column(name = "raw_text", nullable = false, columnDefinition = "text")
     private String rawText;
+
+    // Why: Mattermost 웹훅 payload의 teamDomain+postId로 조립한 게시물 permalink
+    // (MattermostOutgoingWebhookService). 두 필드 중 하나라도 없으면 null.
+    @Column(name = "source_url", length = 2048)
+    private String sourceUrl;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -59,20 +70,26 @@ public class NoticeAnalysis {
     @Column(name = "analyzed_at")
     private Instant analyzedAt;
 
-    private NoticeAnalysis(String channelId, String channelName, String rawText, Instant createdAt) {
+    private NoticeAnalysis(String channelId, String channelName, String rawText, Integer classNumber,
+            String sourceUrl, Instant createdAt) {
         this.channelId = requireText(channelId, "channelId");
         this.channelName = channelName;
         this.rawText = requireText(rawText, "rawText");
+        this.classNumber = classNumber;
+        this.sourceUrl = sourceUrl;
         this.status = NoticeAnalysisStatus.PENDING;
         this.createdAt = Objects.requireNonNull(createdAt, "createdAt은 필수입니다.");
     }
 
     /**
      * Mattermost 공지 수신 즉시 PENDING 상태로 새 분석 이력을 만든다. {@code channelName}은 ai 서버
-     * 프롬프트 참고용으로만 쓰이는 optional 값이라 비어 있어도 된다.
+     * 프롬프트 참고용으로만 쓰이는 optional 값이라 비어 있어도 된다. {@code classNumber}는 공지가
+     * 올라온 채널의 반 번호(null이면 전체공지)다. {@code sourceUrl}은 웹훅 payload로 이 시점에만
+     * 조립 가능한 값이라 즉시 저장한다.
      */
-    public static NoticeAnalysis create(String channelId, String channelName, String rawText, Instant createdAt) {
-        return new NoticeAnalysis(channelId, channelName, rawText, createdAt);
+    public static NoticeAnalysis create(String channelId, String channelName, String rawText, Integer classNumber,
+            String sourceUrl, Instant createdAt) {
+        return new NoticeAnalysis(channelId, channelName, rawText, classNumber, sourceUrl, createdAt);
     }
 
     /** AI 서버의 분석 완료(성공/실패) 결과를 한 번에 반영한다. */

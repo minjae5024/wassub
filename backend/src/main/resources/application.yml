@@ -81,8 +81,46 @@ app:
     mattermost:
       base-url: https://meeting.ssafy.com/
       incoming-webhook-id: ${MATTERMOST_INCOMING_WEBHOOK_ID:}
-      outgoing-webhook-tokens: ${MATTERMOST_OUTGOING_WEBHOOK_TOKENS:}
-      slash-command-token: ${MATTERMOST_SLASH_COMMAND_TOKEN:}
+      # mattermost_team_channels 8행(전체공지 + 1~7반) 시드용 원문 값. 기동 시 한 번만 읽어
+      # 해시/암호화해 DB에 저장한다(MattermostTeamChannelSeeder). 이미 시드된 행(teamId 기준)은
+      # 다시 건드리지 않는다. team-id/outgoing-webhook-token이 비어있으면 해당 채널은 시드를
+      # 건너뛰므로, 로컬 개발은 전체공지(ALL)만 채워도 된다.
+      seed:
+        channels:
+          - class-number: ~
+            channel-name: 전체공지
+            team-id: ${MATTERMOST_TEAM_ALL_ID:}
+            outgoing-webhook-token: ${MATTERMOST_TEAM_ALL_OUTGOING_TOKEN:}
+            incoming-webhook-id: ${MATTERMOST_TEAM_ALL_INCOMING_WEBHOOK_ID:}
+            slash-command-token: ${MATTERMOST_TEAM_ALL_SLASH_COMMAND_TOKEN:}
+          - class-number: 1
+            channel-name: 1반 공지
+            team-id: ${MATTERMOST_TEAM_1_ID:}
+            outgoing-webhook-token: ${MATTERMOST_TEAM_1_OUTGOING_TOKEN:}
+          - class-number: 2
+            channel-name: 2반 공지
+            team-id: ${MATTERMOST_TEAM_2_ID:}
+            outgoing-webhook-token: ${MATTERMOST_TEAM_2_OUTGOING_TOKEN:}
+          - class-number: 3
+            channel-name: 3반 공지
+            team-id: ${MATTERMOST_TEAM_3_ID:}
+            outgoing-webhook-token: ${MATTERMOST_TEAM_3_OUTGOING_TOKEN:}
+          - class-number: 4
+            channel-name: 4반 공지
+            team-id: ${MATTERMOST_TEAM_4_ID:}
+            outgoing-webhook-token: ${MATTERMOST_TEAM_4_OUTGOING_TOKEN:}
+          - class-number: 5
+            channel-name: 5반 공지
+            team-id: ${MATTERMOST_TEAM_5_ID:}
+            outgoing-webhook-token: ${MATTERMOST_TEAM_5_OUTGOING_TOKEN:}
+          - class-number: 6
+            channel-name: 6반 공지
+            team-id: ${MATTERMOST_TEAM_6_ID:}
+            outgoing-webhook-token: ${MATTERMOST_TEAM_6_OUTGOING_TOKEN:}
+          - class-number: 7
+            channel-name: 7반 공지
+            team-id: ${MATTERMOST_TEAM_7_ID:}
+            outgoing-webhook-token: ${MATTERMOST_TEAM_7_OUTGOING_TOKEN:}
     notion:
       base-url: https://api.notion.com/
     jenkins:

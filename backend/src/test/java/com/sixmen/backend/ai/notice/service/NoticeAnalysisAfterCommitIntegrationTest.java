@@ -55,7 +55,7 @@ class NoticeAnalysisAfterCommitIntegrationTest {
         TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
 
         Long id = transactionTemplate.execute(status -> {
-            Long noticeId = noticeAnalysisService.receiveNotice("channel-1", "채널1", "공지 원문");
+            Long noticeId = noticeAnalysisService.receiveNotice("channel-1", "채널1", "공지 원문", null, null);
             // 아직 커밋 전이므로 리스너가 실행되지 않았어야 한다.
             verifyNoInteractions(noticeAnalysisAiClient);
             return noticeId;
