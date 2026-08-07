@@ -27,14 +27,22 @@ public class SseHeartbeatScheduler {
 
     @Scheduled(fixedRateString = "${app.notification.sse.heartbeat-interval-ms:25000}")
     public void heartbeat() {
+        // Why: 25초마다 도는 루프라 매 회차를 남기면 로그가 하트비트로 뒤덮인다.
+        // 좀비 연결을 실제로 걷어냈을 때만 남긴다 — 그것만이 상태 변화다.
         for (Map.Entry<Long, List<SseEmitter>> entry : registry.all().entrySet()) {
             Long workspaceId = entry.getKey();
+            int removed = 0;
             for (SseEmitter emitter : entry.getValue()) {
                 try {
                     emitter.send(SseEmitter.event().comment("hb"));
                 } catch (IOException | IllegalStateException e) {
+                    removed++;
                     registry.remove(workspaceId, emitter);
                 }
+            }
+            if (removed > 0) {
+                log.info("SSE 좀비 연결 정리: workspaceId={}, 제거={}, 잔여={}",
+                        workspaceId, removed, registry.emitters(workspaceId).size());
             }
         }
     }
