@@ -53,6 +53,7 @@ export async function openAuthenticatedSse({
     await fetchEventSource(`${getApiBaseUrl()}${path}`, {
       headers,
       signal,
+      openWhenHidden: true,
       async onopen(response) {
         if (
           response.ok &&
