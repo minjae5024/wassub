@@ -45,9 +45,8 @@ services:
       - JIRA_FAILURE_REDIRECT_URI=${JIRA_FAILURE_REDIRECT_URI}
       - JIRA_WEBHOOK_ENABLED=${JIRA_WEBHOOK_ENABLED:-true}
       - JIRA_WEBHOOK_PUBLIC_BASE_URL=${JIRA_WEBHOOK_PUBLIC_BASE_URL:-https://wassub.example.com:8000}
-      - NOTION_OAUTH_COOKIE_SECRET=${NOTION_OAUTH_COOKIE_SECRET}
-      - NOTION_OAUTH_ENABLED=${NOTION_OAUTH_ENABLED}
-      - FRONTEND_BASE_URL=${FRONTEND_BASE_URL}
+      - FRONTEND_BASE_URL=${FRONTEND_BASE_URL:-${FRONTEND_BASE_URI}}
+      - FRONTEND_BASE_URI=${FRONTEND_BASE_URI}
       - JENKINS_WEBHOOK_PUBLIC_BASE_URL=${JENKINS_WEBHOOK_PUBLIC_BASE_URL}
       - GITLAB_WEBHOOK_PUBLIC_BASE_URL=${GITLAB_WEBHOOK_PUBLIC_BASE_URL}
       - MATTERMOST_TEAM_ALL_ID=${MATTERMOST_TEAM_ALL_ID}
@@ -90,7 +89,7 @@ services:
     networks:
       - global-net
     healthcheck:
-      test: ["CMD-SHELL", "nc -z localhost 8080 || exit 1"]
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:8080/api/health || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 3
@@ -123,7 +122,7 @@ services:
       context: ../ai
       dockerfile: Dockerfile
     ports:
-      - "127.0.0.1:${DEV_AI_PORT}:8000"
+      - "127.0.0.1:${DEV_AI_PORT:-8085}:8000"
     environment:
       - TZ=${TZ:-Asia/Seoul}
       # 공지 분석 전용 (core/gms_client.py). 전달량이 작아 GMS에 남긴다.

@@ -1,0 +1,105 @@
+{
+  "name": "Production AWS Architecture",
+  "data": {
+    "grid": "infinite",
+    "nodes": [
+      {
+        "id": "cloudfront-09e275f1",
+        "type": "cloudfront",
+        "name": "CDN",
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      {
+        "id": "elb-9f26e1f6",
+        "type": "elb",
+        "name": "ALB Public",
+        "x": 5,
+        "y": 0,
+        "z": 0,
+        "elbType": "application"
+      },
+      {
+        "id": "ec2-b869e5a3",
+        "type": "ec2",
+        "name": "Web Server 1",
+        "x": 10,
+        "y": -3,
+        "z": 0,
+        "instanceType": "t3.large",
+        "platform": "linux"
+      },
+      {
+        "id": "ec2-879cb3aa",
+        "type": "ec2",
+        "name": "Web Server 2",
+        "x": 10,
+        "y": 3,
+        "z": 0,
+        "instanceType": "t3.large",
+        "platform": "linux"
+      },
+      {
+        "id": "rds-cbedff58",
+        "type": "rds",
+        "name": "MySQL Primary",
+        "x": 16,
+        "y": 0,
+        "z": 0,
+        "engine": "mysql",
+        "instanceType": "db.r6g.large"
+      },
+      {
+        "id": "s3-7af4cd77",
+        "type": "s3",
+        "name": "Static Assets S3",
+        "x": 5,
+        "y": 6,
+        "z": 0
+      }
+    ],
+    "edges": [
+      {
+        "id": "edge-d7a072bc",
+        "from": "cloudfront-09e275f1",
+        "to": "elb-9f26e1f6",
+        "color": "blue",
+        "label": "HTTPS"
+      },
+      {
+        "id": "edge-724ce8dd",
+        "from": "elb-9f26e1f6",
+        "to": "ec2-b869e5a3",
+        "color": "green"
+      },
+      {
+        "id": "edge-0f681701",
+        "from": "elb-9f26e1f6",
+        "to": "ec2-879cb3aa",
+        "color": "green"
+      },
+      {
+        "id": "edge-9fb4200a",
+        "from": "ec2-b869e5a3",
+        "to": "rds-cbedff58",
+        "color": "purple",
+        "label": "MySQL 3306"
+      },
+      {
+        "id": "edge-d03d144f",
+        "from": "ec2-879cb3aa",
+        "to": "rds-cbedff58",
+        "color": "purple",
+        "label": "MySQL 3306"
+      },
+      {
+        "id": "edge-5552b531",
+        "from": "cloudfront-09e275f1",
+        "to": "s3-7af4cd77",
+        "color": "orange",
+        "label": "Origin"
+      }
+    ]
+  }
+}
