@@ -15,6 +15,8 @@ const ignoredPrefixes = [
   "fix/",
   "chore/",
   "refactor/",
+  "views/",
+  "/gitlab/",
 ];
 const optional = new Set([
   ".next/",
@@ -73,6 +75,7 @@ function looksLikePath(value) {
     value.includes("...") ||
     value.includes("{{") ||
     value.includes("}}") ||
+    /<[^>]+>/.test(value) ||
     ignoredPrefixes.some((prefix) => value.startsWith(prefix)) ||
     optional.has(value)
   ) {

@@ -1,0 +1,39 @@
+[project]
+name = "ai"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    # 웹 서버
+    "fastapi>=0.140.13",
+    "uvicorn>=0.51.0",
+    "starlette-context>=0.3.6",
+    "httpx>=0.28.1",
+    "python-dotenv>=1.2.2",
+    "dynaconf>=3.2.4",
+    "pydantic>=2.13.3",
+    "Jinja2>=3.1.6",
+    "tiktoken>=0.12.0",
+    "PyYAML>=6.0.1",
+    "ujson>=5.8.0",
+    "python-gitlab>=8.3.0",
+    "PyGithub>=1.59", # pr_processing이 import만 함(호출 X), import 에러 방지용
+    "unidiff>=0.7.5",
+    "tenacity>=8.2.3",
+    "requests>=2.31.0",
+    "loguru>=0.7.2",
+    "openai>=2.52.0",
+    "psycopg[binary,pool]>=3.2",
+    "langsmith>=0.10.15",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+    "pytest-asyncio>=1.4.0",
+    "respx>=0.23.1",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"

@@ -1,0 +1,161 @@
+# infra/docker-compose.dev.yml
+version: '3.8'
+
+services:
+  backend:
+    image: project-dev-backend:latest
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    #container_name: ssafy-be-dev
+    ports:
+      - "127.0.0.1:${DEV_BACKEND_PORT}:8080"
+    environment:
+      - TZ=${TZ:-Asia/Seoul}
+      - SPRING_PROFILES_ACTIVE=dev
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=${DEV_DDL_AUTO:-create}
+      - POSTGRES_HOST=${POSTGRES_HOST}
+      - POSTGRES_PORT=${POSTGRES_PORT}
+      - POSTGRES_DB=${POSTGRES_DB}?currentSchema=ssafydb_dev
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - REDIS_HOST=${REDIS_HOST}
+      - REDIS_PORT=${REDIS_PORT}
+      - REDIS_DATABASE=${DEV_REDIS_DATABASE:-0}
+      - JWT_SECRET=${JWT_SECRET}
+      - SERVER_FORWARD_HEADERS_STRATEGY=framework
+      - FRONTEND_BASE_URI=${FRONTEND_BASE_URI}
+      - NOTION_TOKEN_ENCRYPTION_KEY_BASE64=${NOTION_TOKEN_ENCRYPTION_KEY_BASE64}
+      - NOTION_COOKIE_ENCRYPTION_KEY_BASE64=${NOTION_COOKIE_ENCRYPTION_KEY_BASE64}
+      - NOTION_CLIENT_ID=${NOTION_CLIENT_ID}
+      - NOTION_CLIENT_SECRET=${NOTION_CLIENT_SECRET}
+      - NOTION_REDIRECT_URI=${NOTION_REDIRECT_URI}
+      - NOTION_COOKIE_SECURE=${NOTION_COOKIE_SECURE:-false}
+      - NOTION_ALLOWED_RETURN_PATHS=${NOTION_ALLOWED_RETURN_PATHS:-/settings/integrations}
+      - NOTION_API_VERSION=${NOTION_API_VERSION:-2026-03-11}
+      - GITLAB_CLIENT_ID=${GITLAB_CLIENT_ID}
+      - GITLAB_CLIENT_SECRET=${GITLAB_CLIENT_SECRET}
+      - GITLAB_REDIRECT_URI=${GITLAB_REDIRECT_URI}
+      - OAUTH_TOKEN_ENCRYPTION_KEY=${OAUTH_TOKEN_ENCRYPTION_KEY:-${INTEGRATION_TOKEN_ENCRYPTION_KEY}}
+      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS}
+      - JIRA_CLIENT_ID=${JIRA_CLIENT_ID}
+      - JIRA_CLIENT_SECRET=${JIRA_CLIENT_SECRET}
+      - JIRA_REDIRECT_URI=${JIRA_REDIRECT_URI}
+      - JIRA_SUCCESS_REDIRECT_URI=${JIRA_SUCCESS_REDIRECT_URI}
+      - JIRA_FAILURE_REDIRECT_URI=${JIRA_FAILURE_REDIRECT_URI}
+      - JIRA_WEBHOOK_ENABLED=${JIRA_WEBHOOK_ENABLED:-true}
+      - JIRA_WEBHOOK_PUBLIC_BASE_URL=${JIRA_WEBHOOK_PUBLIC_BASE_URL:-https://wassub.example.com:8000}
+      - NOTION_OAUTH_COOKIE_SECRET=${NOTION_OAUTH_COOKIE_SECRET}
+      - NOTION_OAUTH_ENABLED=${NOTION_OAUTH_ENABLED}
+      - FRONTEND_BASE_URL=${FRONTEND_BASE_URL}
+      - JENKINS_WEBHOOK_PUBLIC_BASE_URL=${JENKINS_WEBHOOK_PUBLIC_BASE_URL}
+      - GITLAB_WEBHOOK_PUBLIC_BASE_URL=${GITLAB_WEBHOOK_PUBLIC_BASE_URL}
+      - MATTERMOST_TEAM_ALL_ID=${MATTERMOST_TEAM_ALL_ID}
+      - MATTERMOST_TEAM_ALL_OUTGOING_TOKEN=${MATTERMOST_TEAM_ALL_OUTGOING_TOKEN}
+      - MATTERMOST_TEAM_ALL_INCOMING_WEBHOOK_ID=${MATTERMOST_TEAM_ALL_INCOMING_WEBHOOK_ID}
+      - MATTERMOST_TEAM_ALL_SLASH_COMMAND_TOKEN=${MATTERMOST_TEAM_ALL_SLASH_COMMAND_TOKEN}
+      - MATTERMOST_TEAM_1_ID=${MATTERMOST_TEAM_1_ID}
+      - MATTERMOST_TEAM_1_OUTGOING_TOKEN=${MATTERMOST_TEAM_1_OUTGOING_TOKEN}
+      - MATTERMOST_TEAM_2_ID=${MATTERMOST_TEAM_2_ID}
+      - MATTERMOST_TEAM_2_OUTGOING_TOKEN=${MATTERMOST_TEAM_2_OUTGOING_TOKEN}
+      - MATTERMOST_TEAM_3_ID=${MATTERMOST_TEAM_3_ID}
+      - MATTERMOST_TEAM_3_OUTGOING_TOKEN=${MATTERMOST_TEAM_3_OUTGOING_TOKEN}
+      - MATTERMOST_TEAM_4_ID=${MATTERMOST_TEAM_4_ID}
+      - MATTERMOST_TEAM_4_OUTGOING_TOKEN=${MATTERMOST_TEAM_4_OUTGOING_TOKEN}
+      - MATTERMOST_TEAM_5_ID=${MATTERMOST_TEAM_5_ID}
+      - MATTERMOST_TEAM_5_OUTGOING_TOKEN=${MATTERMOST_TEAM_5_OUTGOING_TOKEN}
+      - MATTERMOST_TEAM_6_ID=${MATTERMOST_TEAM_6_ID}
+      - MATTERMOST_TEAM_6_OUTGOING_TOKEN=${MATTERMOST_TEAM_6_OUTGOING_TOKEN}
+      - MATTERMOST_TEAM_7_ID=${MATTERMOST_TEAM_7_ID}
+      - MATTERMOST_TEAM_7_OUTGOING_TOKEN=${MATTERMOST_TEAM_7_OUTGOING_TOKEN}
+      - INTEGRATION_AI_BASE_URL=${INTEGRATION_AI_BASE_URL:-https://wassub.example.com:8000}
+      - INTEGRATION_AI_API_KEY=${INTEGRATION_AI_API_KEY}
+      - INTERNAL_AI_API_KEY=${INTERNAL_AI_API_KEY}
+      - INTERNAL_API_KEY=${INTEGRATION_AI_API_KEY}
+      # 에이전트 설치 명령어에 박히는 공개 주소. EC2에서 접근 가능해야 한다.
+      - AGENT_PUBLIC_BASE_URL=${AGENT_PUBLIC_BASE_URL:-https://wassub.example.com:8000}
+      # 아래 volumes로 들여보낸 배포 디렉터리. 절대경로여야 한다 — 기본값
+      # ../agent/dist는 WORKDIR /app 기준 /agent/dist로 해석돼 존재하지 않는다.
+      - AGENT_DIST_PATH=/opt/agent-dist
+      # 설치 명령어에 기본으로 넣어줄 헬스체크 대상. nginx 경유 공개 URL을 쓴다 —
+      # blue-green으로 호스트 포트(8081↔8084)가 오가서 localhost로는 고정할 수 없다.
+      # 모든 워크스페이스에 같은 값이 들어가므로, 워크스페이스별 입력을 붙이면
+      # 이 키는 제거한다.
+      - AGENT_DEFAULT_HEALTH_URL=${AGENT_DEFAULT_HEALTH_URL:-https://wassub.example.com:8000/api/health}
+    # 에이전트 바이너리와 install.sh는 이미지에 넣지 않는다. 6.5MB짜리를 jar에
+    # 담으면 에이전트를 고칠 때마다 백엔드를 재빌드·재배포해야 하는데, 호스트
+    # 디렉터리를 마운트하면 scp만으로 교체된다. blue/green이 같은 경로를 읽는다.
+    volumes:
+      - /home/ubuntu/agent-dist:/opt/agent-dist:ro
+    networks:
+      - global-net
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 8080 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  frontend:
+    image: project-dev-frontend:latest
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+      args:
+        - NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL}
+    environment:
+      - TZ=${TZ:-Asia/Seoul}
+      - HOSTNAME=0.0.0.0
+    #container_name: ssafy-fe-dev
+    #command: npm run dev
+    ports:
+      - "127.0.0.1:${DEV_FRONTEND_PORT}:3000"
+    networks:
+      - global-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:3000/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+  ai:
+    image: project-dev-ai:latest
+    build:
+      context: ../ai
+      dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:${DEV_AI_PORT}:8000"
+    environment:
+      - TZ=${TZ:-Asia/Seoul}
+      # 공지 분석 전용 (core/gms_client.py). 전달량이 작아 GMS에 남긴다.
+      - GMS_BASE_URL=${GMS_BASE_URL:-https://gms.ssafy.io/gmsapi/}
+      - GMS_API_KEY=${GMS_API_KEY}
+      - GMS_MODEL=${GMS_MODEL:-gpt-4.1-nano}
+      # MR 리뷰 / Jenkins 분석 전용 (pr_agent OpenAIHandler).
+      # 요청 크기가 커 GMS 게이트웨이 한도(~100KB)에 걸리므로 OpenRouter를 쓴다.
+      # 모델명은 ai/pr_agent/settings/ssafy_settings.toml의 config.model에 있다.
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY}
+      - OPENROUTER_BASE_URL=${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
+      - INTERNAL_API_KEY=${INTEGRATION_AI_API_KEY}
+      - BACKEND_BASE_URL=${DEV_BACKEND_BASE_URL:-https://wassub.example.com:8000}
+      - INTERNAL_AI_API_KEY=${INTERNAL_AI_API_KEY}
+      - LANGCHAIN_TRACING=${LANGCHAIN_TRACING}
+      - LANGCHAIN_ENDPOINT=${LANGCHAIN_ENDPOINT}
+      - LANGCHAIN_API_KEY=${LANGCHAIN_API_KEY}
+      - LANGCHAIN_PROJECT=${LANGCHAIN_PROJECT}
+      - POSTGRES_HOST=${POSTGRES_HOST}
+      - POSTGRES_PORT=${POSTGRES_PORT}
+      - POSTGRES_DB=${POSTGRES_DB}
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+    networks:
+      - global-net
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c 'import urllib.request; urllib.request.urlopen(\"http://127.0.0.1:8000/health\")' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+networks:
+  global-net:
+      external: true

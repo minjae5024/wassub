@@ -1,0 +1,121 @@
+# SSAGY 오버라이드 설정 (pr_agent 업스트림 기본값 위에 얹는 값).
+#
+# 이 파일은 configuration.toml "이후에" 로드된다 (config_loader.py 참고).
+# 따라서 겹치는 키에서는 이 파일의 값이 이긴다. 여기에 언급되지 않은 설정은
+# 업스트림 기본값으로 떨어진다. 업스트림 configuration.toml은 건드리지 않고
+# SSAGY 전용 동작만 이 파일에서 조정한다.
+
+[config]
+# OpenRouter 모델 설정. 슬러그는 반드시 provider/model 형태여야 한다 (OpenRouter 규칙).
+model = "deepseek/deepseek-v4-flash-0731"
+# 폴백은 비워둔다. 다른 모델을 넣으려면 그 슬러그도 아래 custom_model_max_tokens의
+# 적용 대상이 된다는 점에 주의 (MAX_TOKENS 딕셔너리에 없는 모델은 전부 이 값을 쓴다).
+fallback_models = []
+# MAX_TOKENS(pr_agent/algo/__init__.py)는 OpenAI/Anthropic 모델명만 담고 있다.
+# provider prefix가 붙은 OpenRouter 슬러그는 그 딕셔너리에 없으므로,
+# 이 값이 없으면 get_max_tokens()가 예외를 던지고 리뷰가 시작조차 못 한다.
+# 실효 한도는 min(max_model_tokens, custom_model_max_tokens) = 20000이다.
+# 아래 값은 "예외를 막는 상한"일 뿐 실제 모델 컨텍스트가 아니므로,
+# max_model_tokens를 20000 위로 올릴 때는 실제 컨텍스트를 확인하고 함께 맞출 것.
+custom_model_max_tokens = 128000
+# 요청 크기 한도에 맞게 최대 토큰 한도 설정.
+# 아래 실측은 GMS 게이트웨이 기준이다. OpenRouter로 옮긴 뒤에도 값을 유지한 이유:
+#   (1) OpenRouter가 큰 payload를 실제로 받는지 아직 실측하지 않았다.
+#   (2) get_max_tokens()의 docstring대로 입력이 길면 모델 품질이 떨어지고 비용도 는다.
+# 즉 20000은 GMS 우회용 임시값이 아니라 독립적인 근거가 있는 값이다.
+# 올릴 때는 전환 성공을 먼저 확인하고, 한 번에 한 변수씩 움직일 것.
+# 실측(2026-08-05, gpt-5.4): prompt_tokens 50,007 = payload 100,085B는 200,
+# 55,000토큰 = 110,085B는 400. 즉 한도는 토큰이 아니라 요청 크기(~100KB)에 걸린다.
+# 단, 위 실측 샘플은 2.0 B/token이었다. 실제 리뷰 대상인 Java diff는 ~4.0 B/token이라
+# 같은 토큰 예산이 2배 payload가 된다 (2026-08-06 dev 로그: 40000 예산 → 158,776자).
+# 그래서 40000은 payload가 ~158KB로 100KB를 넘겨 MR 리뷰 19건이 400으로 실패했다.
+# 20000이면 ~80KB로 한도 아래에 머문다.
+# 조정할 때는 토큰이 아니라 payload 바이트 기준으로 실측할 것.
+max_model_tokens = 20000
+# SSAFY 교육생을 위한 한국어 리뷰 (pr_agent가 이 locale을 프롬프트에 강제).
+response_language = "ko-KR"
+# FastAPI는 GitLab에 직접 게시하지 않는다 (Spring이 게시). 안전망으로 끔.
+publish_output = false
+publish_output_progress = false
+# SSAGY가 리뷰하는 유일한 provider.
+git_provider = "gitlab"
+# temperature 제약은 모델별로 다르다 (2026-08-05 GMS 실호출 확인):
+#   - gpt-5-nano / gpt-5-mini: 0.2를 보내면 400. 기본값(1)만 허용.
+#   - gpt-5.4 / gpt-5.4-mini: 0.2도 200.
+# openai_ai_handler는 모델명에 gpt-5/o1/o3가 들어갈 때만 temperature를 생략하므로,
+# 현재 deepseek 슬러그에는 0.2가 그대로 전송된다. 모델이 거부하면 400이 뜬다.
+# GPT nano/mini 계열로 되돌릴 때는 반드시 1로 함께 올려야 한다.
+temperature = 0.2
+
+[openai]
+# OpenRouter 엔드포인트. 환경변수 OPENROUTER_BASE_URL이 있으면 그쪽이 이긴다
+# (openai_ai_handler.__init__ 참고). 여기 값은 env가 없을 때의 기본값이다.
+api_base = "https://openrouter.ai/api/v1"
+
+[gitlab]
+# 기본 URL; 요청 시점의 PAT 주입이 런타임에 이 값을 덮어쓴다.
+url = "https://lab.ssafy.com"
+# self-hosted GitLab이 사설 CA를 쓸 수 있음. GITLAB_SSL_VERIFY 환경변수로 덮어쓰기.
+# ssl_verify = true
+
+[pr_reviewer]
+# --- 기능 토글, 코드 리뷰 교육 맥락에 맞게 조정 ---
+# 1-5 노력도 점수는 뺀다 (엔터프라이즈용 잡음, 교육생에게 불필요).
+require_estimate_effort_to_review = false
+# 보안 리뷰는 유지 (.env / 하드코딩 비밀번호 탐지가 우리 기획과 연관).
+require_security_review = true
+# 테스트 리뷰는 유지 (교육생에게 유용한 피드백).
+require_tests_review = true
+require_can_be_split_review = false
+# Jira/티켓 연동은 2단계; SSAGY는 티켓 시스템이 연결되어 있지 않음.
+require_ticket_analysis_review = false
+# 교육생이 남긴 TODO를 리뷰에 노출한다 (미완성 코드 자각 유도).
+# 이 토글은 프롬프트의 Pydantic 스키마에 TodoSection 클래스 + todo_sections
+# 필드를 추가로 렌더링하므로, 출력 토큰과 파싱 대상이 함께 늘어난다.
+require_todo_scan = true
+require_estimate_contribution_time_cost = false
+
+# --- 리뷰 밀도 ---
+# 업스트림 기본값 3 → 5. 프롬프트의 key_issues_to_review 설명에
+# "0-{{ num_max_findings }} issues"로 들어가 LLM이 보고할 이슈 수 상한이 된다.
+# 코드에 하드 컷은 없어(프롬프트 지시일 뿐) 초과 반환 시 그대로 렌더링된다.
+# 교육 맥락에서는 지적 1개가 학습 기회라 3은 좁다.
+num_max_findings = 5
+
+# --- 출력 형태 ---
+# "No major issues detected" 잡음 회피; 게시 여부는 Spring이 결정.
+publish_output_no_suggestions = true
+# SSAGY는 Spring을 통해 코멘트 생명주기를 관리하므로 persistent-comment는 끔.
+persistent_comment = false
+# 도움말 텍스트는 이 서비스가 노출하지 않는 pr_agent 명령을 참조함.
+enable_help_text = false
+# "Here are some key observations to aid the review process:" 영어 안내문을 끈다.
+# 리뷰 본문은 한국어인데 이 줄만 영어로 남고, 내용도 없는 형식 문장이다.
+enable_intro_text = false
+
+# --- 이해 중심 리뷰 ---
+# AI가 대량으로 생성한 변경을 사람이 빠르게 이해하고 승인 여부를 판단하도록 돕는다.
+# 켜면 프롬프트에 세 필드가 추가된다: change_summary(취지·그룹화),
+# verification_gap(테스트/문서 검증 공백), impact_and_risk(영향 범위·되돌리기 어려운 변경).
+#
+# 생성 순서와 표시 순서가 다르다(의도된 설계). YAML 생성은 verification_gap →
+# impact_and_risk → key_issues_to_review → change_summary 순인데, 요약을 먼저 쓰게 하면
+# LLM이 그 요약과 일관성을 유지하려고 결함 보고를 누그러뜨린다("안전하게 처리한다"고
+# 써 놓고 뒤에서 "사실 안 된다"고 쓰기 어렵다). 사람이 읽는 순서는 utils.py의
+# REVIEW_DISPLAY_ORDER가 되돌린다.
+#
+# 결과가 나쁘면 이 값만 false로 되돌리면 된다 — 프롬프트 파일은 그대로 둔다.
+require_understanding_review = true
+
+# --- extra_instructions: MR별 일회성 지시 전용으로 비워 둔다 ---
+# 예전에는 여기에 한국어 지시와 고정 점검 목록(.env 하드코딩, N+1, main 직접 push 등)이
+# 들어 있었다. 두 가지를 옮겼다:
+#   1) 한국어 지시 -> pr_reviewer_prompts.toml의 "Output language" 블록.
+#      response_language 설정은 이 fork에서 어디에도 배선되어 있지 않다(참조 0건).
+#      즉 한국어 출력의 유일한 근거가 이 슬롯이었고, 비우면 영어로 돌아간다.
+#   2) 고정 점검 목록 -> 같은 파일의 "Review purpose" 블록에서 후순위 조건절로.
+#      "찾아라"가 아니라 "확정적일 때만 보고하라"로 바꿨다. 목록을 지우지는 않았다 —
+#      실제 리뷰에서 그 계열(인코딩 경계·기본값 처리) 결함이 잡힌 이력이 있다.
+#      'main 브랜치 직접 push'만 삭제했다: 코드 diff로 판정할 수 없고 브랜치 보호 설정
+#      문제라 리뷰 프롬프트에 있을 항목이 아니다.
+extra_instructions = ""

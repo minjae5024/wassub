@@ -3,35 +3,152 @@ spring:
     import: "optional:file:.env[.properties]"
   application:
     name: backend
-
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:ssafydb}
+    username: ${POSTGRES_USER:ssafy}
+    password: ${POSTGRES_PASSWORD:dev_password123!}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        format_sql: true
+    open-in-view: false
   data:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+      database: ${REDIS_DATABASE:0}
+  security:
+    oauth2:
+      client:
+        registration:
+          gitlab:
+            provider: gitlab
+            client-id: ${GITLAB_CLIENT_ID:}
+            client-secret: ${GITLAB_CLIENT_SECRET:}
+            client-authentication-method: client_secret_post
+            authorization-grant-type: authorization_code
+            redirect-uri: ${GITLAB_REDIRECT_URI:http://localhost:8080/login/oauth2/code/gitlab}
+            scope: api,read_api
+            client-settings:
+              require-proof-key: true
+        provider:
+          gitlab:
+            authorization-uri: https://lab.ssafy.com/oauth/authorize
+            token-uri: https://lab.ssafy.com/oauth/token
+            user-info-uri: https://lab.ssafy.com/api/v4/user
+            user-name-attribute: id
 
 server:
   port: 8080
-
-# .env의 값을 직접 읽는 것이 아니라, 실행 환경에 주입된 환경 변수를 참조한다.
-# 로컬 실행 전 IDE 또는 셸에서 .env 값을 환경 변수로 등록한다.
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health,info
 
 logging:
   level:
     com.sixmen.backend: INFO
 
 app:
+  frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:3000}
+  internal-api-key: ${INTERNAL_AI_API_KEY:}
+  agent:
+    # 설치 명령어에 들어가는 서버 주소. EC2에서 접근 가능한 공개 URL이어야 한다.
+    # 로컬은 ngrok 고정 도메인, dev는 https://wassub.example.com:8000
+    public-base-url: ${AGENT_PUBLIC_BASE_URL:http://localhost:8080}
+    # 에이전트 바이너리와 install.sh가 놓인 경로. jar 밖에 두고 볼륨으로 마운트한다.
+    dist-path: ${AGENT_DIST_PATH:../agent/dist}
+    # 설치 명령어에 넣어줄 헬스체크 대상. 비어 있으면 --health-url을 붙이지 않는다.
+    default-health-url: ${AGENT_DEFAULT_HEALTH_URL:}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://127.0.0.1:3000}
   jwt:
+    secret: ${JWT_SECRET}   # 최소 32바이트, 환경변수 필수
     access-token-expiration: 3600
     refresh-token-expiration: 1209600
   integration:
+    ai:
+      base-url: ${INTEGRATION_AI_BASE_URL:http://localhost:8000}
+      api-key: ${INTERNAL_API_KEY:}
+    # AI 리뷰(MR)는 공지 분석과 같은 FastAPI 인스턴스를 쓰지만 키 방향이 다르다.
+    # outbound-api-key는 Spring→FastAPI용이고, FastAPI→Spring은 app.internal-api-key를 쓴다.
+    ai-review:
+      base-url: ${INTEGRATION_AI_BASE_URL:http://localhost:8000}
+      outbound-api-key: ${INTERNAL_API_KEY:}
     gitlab:
       base-url: https://lab.ssafy.com/
-    jira:
-      base-url: https://ssafy.atlassian.net/
+      webhook:
+        public-base-url: ${GITLAB_WEBHOOK_PUBLIC_BASE_URL:}
+    mattermost:
+      base-url: https://meeting.ssafy.com/
+      incoming-webhook-id: ${MATTERMOST_INCOMING_WEBHOOK_ID:}
+      outgoing-webhook-tokens: ${MATTERMOST_OUTGOING_WEBHOOK_TOKENS:}
+      slash-command-token: ${MATTERMOST_SLASH_COMMAND_TOKEN:}
     notion:
       base-url: https://api.notion.com/
+    jenkins:
+      webhook:
+        # Jenkins가 호출할 수 있어야 한다. localhost는 불가.
+        # 프론트엔드 주소가 아니라 이 서버의 외부 접근 가능 주소다.
+        public-base-url: ${JENKINS_WEBHOOK_PUBLIC_BASE_URL:}
+    jira:
+      # OAuth 3LO에서는 사이트 주소(https://xxx.atlassian.net)로 API를 호출하지 않는다.
+      # 실제 호출 base는 {api-base-url}/ex/jira/{cloudId}이며 cloudId는 연동 시 저장한다.
+      auth-base-url: https://auth.atlassian.com
+      api-base-url: https://api.atlassian.com
+      client-id: ${JIRA_CLIENT_ID:}
+      client-secret: ${JIRA_CLIENT_SECRET:}
+      redirect-uri: ${JIRA_REDIRECT_URI:http://localhost:8080/api/jira/oauth/callback}
+      success-redirect-uri: ${JIRA_SUCCESS_REDIRECT_URI:http://localhost:3000/dashboard}
+      failure-redirect-uri: ${JIRA_FAILURE_REDIRECT_URI:http://localhost:3000/dashboard?jira=failed}
+      # write:jira-work는 칸반 드래그 상태 변경(전이)에만 쓴다. 스코프가 늘었으므로
+      # 기존 연동 사용자는 재연동해야 상태 변경이 동작한다(그 전에는 403).
+      scopes: >-
+        read:jira-work
+        write:jira-work
+        read:board-scope:jira-software
+        read:sprint:jira-software
+        read:issue-details:jira
+        read:jql:jira
+        read:project:jira
+        read:jira-user
+        offline_access
+      webhook:
+        enabled: ${JIRA_WEBHOOK_ENABLED:false}
+        public-base-url: ${JIRA_WEBHOOK_PUBLIC_BASE_URL:}
+        events:
+          - jira:issue_created
+          - jira:issue_updated
+          - jira:issue_deleted
+          - comment_created
+
+integration:
+  notion:
+    api:
+      base-uri: ${NOTION_API_BASE_URI:https://api.notion.com}
+    http:
+      connect-timeout: ${NOTION_HTTP_CONNECT_TIMEOUT:3s}
+      read-timeout: ${NOTION_HTTP_READ_TIMEOUT:5s}
+    token-encryption:
+      key-base64: ${NOTION_TOKEN_ENCRYPTION_KEY_BASE64}
+    oauth:
+      client-id: ${NOTION_CLIENT_ID:}
+      client-secret: ${NOTION_CLIENT_SECRET}
+      redirect-uri: ${NOTION_REDIRECT_URI:http://localhost:8080/api/notion/oauth/callback}
+      authorization-uri: ${NOTION_AUTHORIZATION_URI:https://api.notion.com/v1/oauth/authorize}
+      token-uri: ${NOTION_TOKEN_URI:https://api.notion.com/v1/oauth/token}
+      revoke-uri: ${NOTION_REVOKE_URI:https://api.notion.com/v1/oauth/revoke}
+      api-version: ${NOTION_API_VERSION:2026-03-11}
+      cookie-encryption-key-base64: ${NOTION_COOKIE_ENCRYPTION_KEY_BASE64}
+      attempt-ttl: ${NOTION_OAUTH_ATTEMPT_TTL:5m}
+      frontend-base-uri: ${FRONTEND_BASE_URI:http://localhost:3000}
+      cookie-secure: ${NOTION_COOKIE_SECURE:true}
+      allowed-return-paths: ${NOTION_ALLOWED_RETURN_PATHS:/settings/integrations}
+
+  gitlab:
+    base-url: https://lab.ssafy.com
+    api-base-url: https://lab.ssafy.com/api/v4
+    token-uri: https://lab.ssafy.com/oauth/token
+    client-id: ${GITLAB_CLIENT_ID:}
+    client-secret: ${GITLAB_CLIENT_SECRET:}
+  oauth-token:
+    encryption-key: ${OAUTH_TOKEN_ENCRYPTION_KEY}
