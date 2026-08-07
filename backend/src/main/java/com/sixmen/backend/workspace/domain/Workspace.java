@@ -40,6 +40,19 @@ public class Workspace {
     @Column(name = "ended_at")
     private Instant endedAt;
 
+    // Why: 워크스페이스 자체의 반 소속. 생성 시점에 1회만 정해지고 이후 안 바뀌므로(재배정
+    // 로직 없음), "이 유저의 워크스페이스는 어느 반인가"를 물을 때 신뢰 소스로 쓴다
+    // (Mattermost 반별 공지 SSE 라우팅). GitLab 프로젝트명에서 자동 파생되며, 파생 실패 시
+    // null(전체공지만 수신).
+    @Column(name = "class_number")
+    private Integer classNumber;
+
+    // Why: GitLab MR 알림을 게시할 Mattermost 채널명(channel_id 아님 — incoming webhook의
+    // channel override가 채널명 기반이다). 아무도 /on을 실행하기 전이면 null이고, 이 경우
+    // MR 알림은 조용히 스킵한다(옵트인, flows/gitlab-mr-mattermost-notification.md §1).
+    @Column(name = "mattermost_channel_name")
+    private String mattermostChannelName;
+
     /**
      * EC2 수집 에이전트가 메트릭을 전송할 때 쓰는 토큰. 워크스페이스당 1개다.
      *
@@ -86,16 +99,25 @@ public class Workspace {
     private Map<String, Object> agentHostInfo;
 
     public static Workspace create(String name) {
+        return create(name, null);
+    }
+
+    public static Workspace create(String name, Integer classNumber) {
         Workspace workspace = new Workspace();
         workspace.name = name;
         workspace.status = WorkspaceStatus.ACTIVE;
         workspace.createdAt = Instant.now();
+        workspace.classNumber = classNumber;
         return workspace;
     }
 
     public void end() {
         this.status = WorkspaceStatus.ENDED;
         this.endedAt = Instant.now();
+    }
+
+    public void changeMattermostChannelName(String mattermostChannelName) {
+        this.mattermostChannelName = mattermostChannelName;
     }
 
     public void issueAgentToken(String token) {

@@ -13,6 +13,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 
 @Tag(name = "AI Notice", description = "공지 AI 분석 결과 API")
 public interface NoticeAnalysisApi {
@@ -36,9 +37,9 @@ public interface NoticeAnalysisApi {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "대상 분석 이력 없음", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))})
     ApiResponse<NoticeAnalysisResponse> getById(@Parameter(description = "공지 분석 id") Long id);
 
-    @Operation(summary = "채널별 공지 분석 이력 조회", description = "페이징 없이 단순 리스트로 반환한다. Authorization Bearer AT가 필요하다.")
+    @Operation(summary = "공지 분석 이력 목록 조회", description = "로그인 사용자가 속한 워크스페이스의 반(classNumber) 기준으로 전체공지 + 반공지를 시간순으로 함께 반환한다. 워크스페이스에 참여하지 않았거나 워크스페이스의 반이 설정되지 않은 사용자는 전체공지만 조회된다. 페이징 없이 단순 리스트로 반환한다. Authorization Bearer AT가 필요하다.")
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "조회 성공"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "인증 실패", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorResponse.class)))})
-    ApiResponse<List<NoticeAnalysisResponse>> getByChannelId(@Parameter(description = "Mattermost 채널 ID") String channelId);
+    ApiResponse<List<NoticeAnalysisResponse>> getForCurrentUser(@AuthenticationPrincipal Long userId);
 }

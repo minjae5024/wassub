@@ -9,6 +9,8 @@ import java.util.List;
 public record NoticeAnalysisResponse(
         Long id,
         String channelId,
+        Integer classNumber,
+        String sourceUrl,
         NoticeAnalysisStatus status,
         String summary,
         List<String> keywords,
@@ -21,6 +23,8 @@ public record NoticeAnalysisResponse(
         return new NoticeAnalysisResponse(
                 entity.getId(),
                 entity.getChannelId(),
+                entity.getClassNumber(),
+                entity.getSourceUrl(),
                 entity.getStatus(),
                 entity.getSummary(),
                 entity.getKeywords(),

@@ -1,5 +1,6 @@
 package com.sixmen.backend.user.service;
 
+import com.sixmen.backend.integration.mattermost.pairing.repository.MattermostPairingCodeRepository;
 import com.sixmen.backend.integration.oauth.ExternalOAuthTokenRepository;
 import com.sixmen.backend.integration.notion.page.repository.NotionPageFavoriteRepository;
 import com.sixmen.backend.user.repository.UserRepository;
@@ -28,6 +29,7 @@ public class UserDataEraser {
     private final NotionPageFavoriteRepository favoriteRepository;
     private final WorkspaceMemberRepository memberRepository;
     private final WorkspaceMemberCandidateRepository candidateRepository;
+    private final MattermostPairingCodeRepository pairingCodeRepository;
 
     /**
      * 사용자에 종속된 행을 삭제한다. 소유 워크스페이스는 호출 전에 이미 cascade 삭제된 상태다.
@@ -47,6 +49,7 @@ public class UserDataEraser {
         memberRepository.deleteAllByUserId(userId);
         accountRepository.deleteAllByUserId(userId);
         oauthTokenRepository.deleteAllByUserId(userId);
+        pairingCodeRepository.deleteByUserId(userId);
         userRepository.deleteById(userId);
     }
 }

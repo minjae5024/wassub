@@ -64,13 +64,14 @@ class GitLabWebhookReceiverTest {
     @Mock private OAuthTokenCipher cipher;
     @Mock private DashboardEventBus eventBus;
     @Mock private com.sixmen.backend.ai.review.service.AiReviewDispatcher aiReviewDispatcher;
+    private final java.util.List<Object> publishedEvents = new java.util.ArrayList<>();
     private GitLabWebhookReceiver receiver;
     private WorkspaceToolConnection connection;
 
     @BeforeEach
     void setUp() {
         receiver = new GitLabWebhookReceiver(new ObjectMapper(), connectionRepository, deduplicator, cipher,
-                eventBus, aiReviewDispatcher);
+                eventBus, aiReviewDispatcher, publishedEvents::add);
         connection = connection(502L, 41L);
         connection.configureGitLabWebhook(881L, "https://hooks.example.test/api/gitlab/webhooks", "enc-secret");
         lenient().when(connectionRepository.findByProviderAndInstanceIdAndExternalProjectId(
@@ -93,6 +94,40 @@ class GitLabWebhookReceiverTest {
         assertThat(event.projectId()).isEqualTo(502L);
         assertThat(event.mrIid()).isEqualTo(42L);
         assertThat(event.action()).isEqualTo("update");
+    }
+
+    @Test
+    @DisplayName("action=open인 MR Hook만 Mattermost 알림용 GitLabMergeRequestOpenedEvent를 발행한다")
+    void publishesOpenedEvent_onlyForOpenAction() {
+        String openMr = """
+                {"project":{"id":502},
+                 "user":{"id":9,"name":"홍길동"},
+                 "object_attributes":{"iid":42,"action":"open","title":"로그인 기능 추가",
+                                      "url":"https://lab.ssafy.com/mr/42"},
+                 "assignees":[{"id":3,"name":"김담당"}]}
+                """;
+        when(deduplicator.markFirst("502:open-1")).thenReturn(true);
+
+        receiver.receive("Merge Request Hook", "workspace-secret", "open-1", "uuid", openMr);
+
+        assertThat(publishedEvents).hasSize(1);
+        com.sixmen.backend.integration.gitlab.webhook.event.GitLabMergeRequestOpenedEvent event =
+                (com.sixmen.backend.integration.gitlab.webhook.event.GitLabMergeRequestOpenedEvent)
+                        publishedEvents.getFirst();
+        assertThat(event.workspaceId()).isEqualTo(41L);
+        assertThat(event.payload().objectAttributes().title()).isEqualTo("로그인 기능 추가");
+        assertThat(event.payload().user().name()).isEqualTo("홍길동");
+        assertThat(event.payload().assignees()).extracting("name").containsExactly("김담당");
+    }
+
+    @Test
+    @DisplayName("action=update인 MR Hook은 Mattermost 알림 이벤트를 발행하지 않는다")
+    void doesNotPublishOpenedEvent_forUpdateAction() {
+        when(deduplicator.markFirst("502:key-1")).thenReturn(true);
+
+        receiver.receive("Merge Request Hook", "workspace-secret", "key-1", "uuid", MR);
+
+        assertThat(publishedEvents).isEmpty();
     }
 
     @Test
