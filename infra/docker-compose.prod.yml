@@ -73,7 +73,7 @@ services:
       - INTERNAL_AI_API_KEY=${INTERNAL_AI_API_KEY}
       - INTERNAL_API_KEY=${INTEGRATION_AI_API_KEY}
        # 에이전트 설치 명령어에 박히는 공개 주소. EC2에서 접근 가능해야 한다.
-      - AGENT_PUBLIC_BASE_URL=${AGENT_PUBLIC_BASE_URL:-https://wassub.example.com:8000}
+      - AGENT_PUBLIC_BASE_URL=${AGENT_PUBLIC_BASE_URL:-https://wassub.example.com}
       # 아래 volumes로 들여보낸 배포 디렉터리. 절대경로여야 한다 — 기본값
       # ../agent/dist는 WORKDIR /app 기준 /agent/dist로 해석돼 존재하지 않는다.
       - AGENT_DIST_PATH=/opt/agent-dist
@@ -81,7 +81,7 @@ services:
       # blue-green으로 호스트 포트(8081↔8084)가 오가서 localhost로는 고정할 수 없다.
       # 모든 워크스페이스에 같은 값이 들어가므로, 워크스페이스별 입력을 붙이면
       # 이 키는 제거한다.
-      - AGENT_DEFAULT_HEALTH_URL=${AGENT_DEFAULT_HEALTH_URL:-https://wassub.example.com:8000/api/health}
+      - AGENT_DEFAULT_HEALTH_URL=${AGENT_DEFAULT_HEALTH_URL:-https://wassub.example.com/api/health}
     volumes:
       - /home/ubuntu/agent-dist:/opt/agent-dist:ro
     networks:
