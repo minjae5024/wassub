@@ -12,21 +12,26 @@ except ImportError:
     wrap_openai = None
 
 OPENAI_RETRIES = 3
-DEFAULT_GMS_BASE_URL = "https://gms.ssafy.io/gmsapi/api.openai.com/v1"
+DEFAULT_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 
 
 class OpenAIHandler:
-    """SSAFY GMS API 및 OpenAI API 호환 AsyncOpenAI 전용 AI 핸들러."""
+    """MR 리뷰 / Jenkins 분석용 OpenAI 호환 AsyncOpenAI 핸들러 (OpenRouter 경유)."""
 
     def __init__(self):
         settings = get_settings()
-        # SSAGY: LLM 자격증명은 GMS_API_KEY 하나로 통일한다.
-        # notice 경로(core/gms_client.py)와 같은 키를 쓰므로 .env에 값이 하나만 있으면 된다.
-        self.api_key = settings.get("OPENAI.KEY", None) or os.environ.get("GMS_API_KEY", "")
-        self.api_base = settings.get("OPENAI.API_BASE", None) or os.environ.get("GMS_BASE_URL_OPENAI", DEFAULT_GMS_BASE_URL)
+        # SSAGY: LLM 자격증명이 경로별로 갈린다.
+        #   - MR 리뷰 / Jenkins 분석(이 핸들러): OPENROUTER_API_KEY
+        #   - 공지 분석(core/gms_client.py): GMS_API_KEY
+        # 공지는 전달량이 작아 GMS에 남기고, 요청 크기가 큰 두 경로만 OpenRouter로 옮겼다.
+        # 두 경로가 서로 다른 게이트웨이를 쓰므로 키를 한 변수로 합치면 안 된다.
+        self.api_key = os.environ.get("OPENROUTER_API_KEY", "") or settings.get("OPENAI.KEY", None)
+        # env를 toml보다 먼저 본다. toml [openai] api_base는 env가 없을 때의 기본값이다.
+        # (반대 순서면 toml 값이 항상 이겨서 env가 죽은 설정이 된다)
+        self.api_base = os.environ.get("OPENROUTER_BASE_URL", "") or settings.get("OPENAI.API_BASE", None) or DEFAULT_OPENROUTER_BASE_URL
 
         if not self.api_key:
-            get_logger().warning("GMS_API_KEY가 설정되지 않았습니다.")
+            get_logger().warning("OPENROUTER_API_KEY가 설정되지 않았습니다.")
 
         raw_client = AsyncOpenAI(
             api_key=self.api_key,
@@ -43,7 +48,7 @@ class OpenAIHandler:
         stop=stop_after_attempt(OPENAI_RETRIES),
     )
     async def chat_completion(self, model: str, system: str, user: str, temperature: float = 1.0, img_path: str = None):
-        """SSAFY GMS / OpenAI API를 호출하여 비동기 모델 추론을 수행한다."""
+        """OpenRouter(OpenAI 호환) API를 호출하여 비동기 모델 추론을 수행한다."""
         try:
             if img_path:
                 get_logger().warning(f"이미지 입력은 지원되지 않습니다: {img_path}")
@@ -63,8 +68,8 @@ class OpenAIHandler:
             if temperature is not None and temperature != 1.0 and not is_reasoning_model:
                 kwargs["temperature"] = temperature
 
-            get_logger().info(f"SSAFY GMS LLM 호출 시작 (Model: {model}, BaseURL: {self.api_base})")
-            get_logger().info(f"SSAFY GMS kwargs: model={kwargs.get('model')}, keys={list(kwargs.keys())}, system_len={len(system)}, user_len={len(user)}")
+            get_logger().info(f"LLM 호출 시작 (Model: {model}, BaseURL: {self.api_base})")
+            get_logger().info(f"LLM kwargs: model={kwargs.get('model')}, keys={list(kwargs.keys())}, system_len={len(system)}, user_len={len(user)}")
 
             chat_completion = await self.client.chat.completions.create(**kwargs)
 
@@ -73,7 +78,7 @@ class OpenAIHandler:
             usage = chat_completion.usage
 
             get_logger().info(
-                "SSAFY GMS LLM 응답 수신 성공",
+                "LLM 응답 수신 성공",
                 finish_reason=finish_reason,
                 model=model,
                 usage=usage
@@ -90,7 +95,16 @@ class OpenAIHandler:
             get_logger().warning(f"LLM API 알 수 없는 에러: {e}")
             raise openai.APIError(f"LLM 호출 실패: {e}") from e
 
-    async def chat(self, system_prompt: str, user_prompt: str, model: str = "gpt-5.4-mini"):
-        return await self.chat_completion(model=model, system=system_prompt, user=user_prompt)
+    async def chat(self, system_prompt: str, user_prompt: str, model: str = None):
+        """Jenkins 분석 등 pr_agent 파이프라인 밖에서 쓰는 단발 호출.
+
+        model을 안 넘기면 config.model(ssafy_settings.toml)을 쓴다. 모델명을 여기 하드코딩하면
+        toml만 바꿨을 때 이 경로만 옛 모델로 남아 조용히 갈라진다.
+        """
+        return await self.chat_completion(
+            model=model or get_settings().config.model,
+            system=system_prompt,
+            user=user_prompt,
+        )
 
 

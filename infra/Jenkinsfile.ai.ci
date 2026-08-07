@@ -69,24 +69,23 @@ pipeline {
             steps {
                 dir('ai') {
                     // Why: Jenkins 에이전트에는 uv가 없다(python3·docker만 있음). 에이전트에
-                    // 설치해도 컨테이너 재시작 때 사라지므로, 아래 이미지 빌드 검증과 같은
-                    // 방식으로 도커 안에서 돌린다.
+                    // 설치해도 컨테이너 재시작 때 사라지므로 도커 안에서 돌린다.
                     //
-                    // 마운트된 워크스페이스에 쓰기를 남기지 않는다 — 남으면 컨테이너 사용자
-                    // 소유가 되어 다음 빌드의 체크아웃을 방해한다:
-                    //   -u                     : 워크스페이스와 같은 소유자로 실행
-                    //   UV_PROJECT_ENVIRONMENT : .venv를 컨테이너 내부에 생성
-                    //   PYTHONDONTWRITEBYTECODE / -p no:cacheprovider : __pycache__·.pytest_cache 억제
+                    // 볼륨 마운트를 쓰지 않는다(Jenkinsfile.fe.ci와 같은 이유). Jenkins는
+                    // 컨테이너 안에서 도는데 -v 경로는 호스트 데몬이 해석하므로,
+                    // /var/jenkins_home/... 을 넘기면 호스트에 없는 경로라 빈 디렉터리가
+                    // 마운트된다. docker build는 컨텍스트를 클라이언트가 전송해 이 문제가 없다.
                     sh '''
-                        docker run --rm \
-                            -v "$PWD":/app -w /app \
-                            -u "$(id -u):$(id -g)" \
-                            -e HOME=/tmp \
-                            -e UV_PROJECT_ENVIRONMENT=/tmp/venv \
-                            -e UV_CACHE_DIR=/tmp/uv-cache \
-                            -e PYTHONDONTWRITEBYTECODE=1 \
-                            ghcr.io/astral-sh/uv:python3.12-bookworm-slim \
-                            uv run --frozen pytest -p no:cacheprovider
+                        docker build -t ai-test -f - . <<'EOF'
+                        FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim
+                        ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
+                        WORKDIR /app
+                        COPY pyproject.toml uv.lock ./
+                        RUN --mount=type=cache,id=uv,target=/root/.cache/uv uv sync --frozen --no-install-project
+                        COPY . .
+                        RUN uv run --frozen pytest
+EOF
+                        docker rmi ai-test || true
                     '''
                 }
             }

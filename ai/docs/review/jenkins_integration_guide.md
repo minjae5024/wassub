@@ -91,7 +91,7 @@ X-Internal-Api-Key: <backend/.env의 INTERNAL_API_KEY 값>
 
 ## 3.[2단계] 결과 콜백 수신 (FastAPI ➔ Spring)
 
-FastAPI의 백그라운드 워커가 `gpt-5.4-mini` AI 모델로 로그 분석을 완료하면, 결과를 Spring 백엔드의 콜백 라우트로 전송합니다.
+FastAPI의 백그라운드 워커가 AI 모델(`pr_agent/settings/ssafy_settings.toml`의 `config.model`, OpenRouter 경유)로 로그 분석을 완료하면, 결과를 Spring 백엔드의 콜백 라우트로 전송합니다.
 
 > **콜백 경로 분리**: Jenkins 분석 콜백은 MR 리뷰 콜백(`POST /internal/ai-review/callbacks`)과 **별도 엔드포인트**로 분리한다.
 
