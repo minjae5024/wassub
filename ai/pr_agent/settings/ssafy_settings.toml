@@ -74,7 +74,9 @@ publish_output_no_suggestions = true
 persistent_comment = false
 # 도움말 텍스트는 이 서비스가 노출하지 않는 pr_agent 명령을 참조함.
 enable_help_text = false
-enable_intro_text = true
+# "Here are some key observations to aid the review process:" 영어 안내문을 끈다.
+# 리뷰 본문은 한국어인데 이 줄만 영어로 남고, 내용도 없는 형식 문장이다.
+enable_intro_text = false
 
 # --- 이해 중심 리뷰 ---
 # AI가 대량으로 생성한 변경을 사람이 빠르게 이해하고 승인 여부를 판단하도록 돕는다.

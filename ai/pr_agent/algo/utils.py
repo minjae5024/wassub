@@ -160,11 +160,23 @@ def convert_to_markdown_v2(output_data: dict,
         "Estimated effort to review [1-5]": "⏱️",
         "Contribution time cost estimate": "⏳",
         "Ticket compliance check": "🎫",
+        # SSAGY 커스텀 필드 (REVIEW_DISPLAY_ORDER 참고). 등록하지 않으면 emoji가
+        # 빈 문자열이 되어 "&nbsp;제목"으로 렌더링된다 — 라벨 앞에 빈칸만 남는다.
+        "Change summary": "📋",
+        "Impact and risk": "⚠️",
+        "Verification gap": "🔬",
+    }
+    # 리뷰 본문은 한국어인데 라벨만 영어로 남는다. response_language는 프롬프트에만
+    # 걸리고 렌더링에는 배선돼 있지 않으므로(ssafy_settings.toml 주석 참고) 여기서 번역한다.
+    labels = {
+        "Change summary": "변경 요약",
+        "Impact and risk": "영향과 위험",
+        "Verification gap": "검증 공백",
     }
     markdown_text = ""
-    if not incremental_review:
-        markdown_text += f"{PRReviewHeader.REGULAR.value} 🔍\n\n"
-    else:
+    # Why: SSAGY는 Spring의 AiReviewNoteService가 "## 🤖 AI 코드 리뷰"를 앞에 붙인다.
+    # 여기서 또 제목을 쓰면 ## 헤더가 연달아 두 개 나온다 — regular 경로에서만 뺀다.
+    if incremental_review:
         markdown_text += f"{PRReviewHeader.INCREMENTAL.value} 🔍\n\n"
         markdown_text += f"⏮️ Review for commits since previous PR-Agent review {incremental_review}.\n\n"
     if not output_data or not output_data.get('review', {}):
@@ -204,18 +216,16 @@ def convert_to_markdown_v2(output_data: dict,
                 markdown_text += f"### {emoji} {key_nice}: {value}\n\n"
         elif 'relevant tests' in key_nice.lower():
             value = str(value).strip().lower()
+            # Why: "테스트 있음"은 보고할 내용이 없는 정상 상태다. 매 리뷰마다 한 줄씩
+            # 쌓여 잡음이 되므로, 경고(테스트 없음)일 때만 렌더링한다.
+            if not is_value_no(value):
+                continue
             if gfm_supported:
                 markdown_text += f"<tr><td>"
-                if is_value_no(value):
-                    markdown_text += f"{emoji}&nbsp;<strong>No relevant tests</strong>"
-                else:
-                    markdown_text += f"{emoji}&nbsp;<strong>PR contains tests</strong>"
+                markdown_text += f"{emoji}&nbsp;<strong>관련 테스트 없음</strong>"
                 markdown_text += f"</td></tr>\n"
             else:
-                if is_value_no(value):
-                    markdown_text += f'### {emoji} No relevant tests\n\n'
-                else:
-                    markdown_text += f"### {emoji} PR contains tests\n\n"
+                markdown_text += f'### {emoji} 관련 테스트 없음\n\n'
         elif 'ticket compliance check' in key_nice.lower():
             markdown_text = ticket_markdown_logic(emoji, markdown_text, value, gfm_supported)
         elif 'contribution time cost estimate' in key_nice.lower():
@@ -230,36 +240,33 @@ def convert_to_markdown_v2(output_data: dict,
             if gfm_supported:
                 markdown_text += f"<tr><td>"
                 if is_value_no(value):
-                    markdown_text += f"{emoji}&nbsp;<strong>No security concerns identified</strong>"
+                    markdown_text += f"{emoji}&nbsp;<strong>보안 이슈 없음</strong>"
                 else:
-                    markdown_text += f"{emoji}&nbsp;<strong>Security concerns</strong><br><br>\n\n"
+                    markdown_text += f"{emoji}&nbsp;<strong>보안 이슈</strong><br><br>\n\n"
                     value = emphasize_header(value.strip())
                     markdown_text += f"{value}"
                 markdown_text += f"</td></tr>\n"
             else:
                 if is_value_no(value):
-                    markdown_text += f'### {emoji} No security concerns identified\n\n'
+                    markdown_text += f'### {emoji} 보안 이슈 없음\n\n'
                 else:
-                    markdown_text += f"### {emoji} Security concerns\n\n"
+                    markdown_text += f"### {emoji} 보안 이슈\n\n"
                     value = emphasize_header(value.strip(), only_markdown=True)
                     markdown_text += f"{value}\n\n"
         elif 'todo sections' in key_nice.lower():
+            # Why: relevant_tests와 같은 이유 — TODO가 없는 것이 정상이므로
+            # "No TODO sections"는 매번 나오는 잡음이다. 발견됐을 때만 알린다.
+            if is_value_no(value):
+                continue
+            markdown_todo_items = format_todo_items(value, git_provider, gfm_supported)
             if gfm_supported:
                 markdown_text += "<tr><td>"
-                if is_value_no(value):
-                    markdown_text += f"✅&nbsp;<strong>No TODO sections</strong>"
-                else:
-                    markdown_todo_items = format_todo_items(value, git_provider, gfm_supported)
-                    markdown_text += f"{emoji}&nbsp;<strong>TODO sections</strong>\n<br><br>\n"
-                    markdown_text += markdown_todo_items
+                markdown_text += f"{emoji}&nbsp;<strong>TODO 주석</strong>\n<br><br>\n"
+                markdown_text += markdown_todo_items
                 markdown_text += "</td></tr>\n"
             else:
-                if is_value_no(value):
-                    markdown_text += f"### ✅ No TODO sections\n\n"
-                else:
-                    markdown_todo_items = format_todo_items(value, git_provider, gfm_supported)
-                    markdown_text += f"### {emoji} TODO sections\n\n"
-                    markdown_text += markdown_todo_items
+                markdown_text += f"### {emoji} TODO 주석\n\n"
+                markdown_text += markdown_todo_items
         elif 'can be split' in key_nice.lower():
             if gfm_supported:
                 markdown_text += f"<tr><td>"
@@ -270,18 +277,17 @@ def convert_to_markdown_v2(output_data: dict,
             if is_value_no(value):
                 if gfm_supported:
                     markdown_text += f"<tr><td>"
-                    markdown_text += f"{emoji}&nbsp;<strong>No major issues detected</strong>"
+                    markdown_text += f"{emoji}&nbsp;<strong>확정적인 결함 없음</strong>"
                     markdown_text += f"</td></tr>\n"
                 else:
-                    markdown_text += f"### {emoji} No major issues detected\n\n"
+                    markdown_text += f"### {emoji} 확정적인 결함 없음\n\n"
             else:
                 issues = value
                 if gfm_supported:
                     markdown_text += f"<tr><td>"
-                    # markdown_text += f"{emoji}&nbsp;<strong>{key_nice}</strong><br><br>\n\n"
-                    markdown_text += f"{emoji}&nbsp;<strong>Recommended focus areas for review</strong><br><br>\n\n"
+                    markdown_text += f"{emoji}&nbsp;<strong>중점 검토 영역</strong><br><br>\n\n"
                 else:
-                    markdown_text += f"### {emoji} Recommended focus areas for review\n\n#### \n"
+                    markdown_text += f"### {emoji} 중점 검토 영역\n\n#### \n"
                 for i, issue in enumerate(issues):
                     try:
                         if not issue or not isinstance(issue, dict):
@@ -319,12 +325,16 @@ def convert_to_markdown_v2(output_data: dict,
                 if gfm_supported:
                     markdown_text += f"</td></tr>\n"
         else:
+            # Why: 이 분기를 타는 것은 SSAGY 커스텀 서술형 필드(변경 요약·영향과 위험·
+            # 검증 공백)다. 본문이 여러 문단이라 "제목: 본문"으로 붙이면 줄바꿈 없이
+            # 뭉친다 — security_concerns와 같은 <br><br> 패턴으로 제목과 본문을 나눈다.
+            label = labels.get(key_nice, key_nice)
             if gfm_supported:
                 markdown_text += f"<tr><td>"
-                markdown_text += f"{emoji}&nbsp;<strong>{key_nice}</strong>: {value}"
+                markdown_text += f"{emoji}&nbsp;<strong>{label}</strong><br><br>\n\n{value}"
                 markdown_text += f"</td></tr>\n"
             else:
-                markdown_text += f"### {emoji} {key_nice}: {value}\n\n"
+                markdown_text += f"### {emoji} {label}\n\n{value}\n\n"
 
     if gfm_supported:
         markdown_text += "</table>\n"

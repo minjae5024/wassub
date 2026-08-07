@@ -54,14 +54,29 @@ public class SseController {
 
         SseEmitter emitter = new SseEmitter(EMITTER_TIMEOUT);
         registry.register(workspaceId, emitter);
-        emitter.onCompletion(() -> registry.remove(workspaceId, emitter));
-        emitter.onTimeout(() -> registry.remove(workspaceId, emitter));
-        emitter.onError(e -> registry.remove(workspaceId, emitter));
+        // Why: 이벤트가 안 온다는 제보가 "발행이 없었다"인지 "구독이 없었다"인지 가르려면
+        // 연결 수립·종료가 남아야 한다. 종료 사유별로 구분해 남긴다.
+        log.info("SSE 연결: workspaceId={}, userId={}, 연결수={}",
+                workspaceId, userId, registry.emitters(workspaceId).size());
+        emitter.onCompletion(() -> {
+            registry.remove(workspaceId, emitter);
+            log.info("SSE 연결 종료(completion): workspaceId={}, userId={}", workspaceId, userId);
+        });
+        emitter.onTimeout(() -> {
+            registry.remove(workspaceId, emitter);
+            log.info("SSE 연결 종료(timeout): workspaceId={}, userId={}", workspaceId, userId);
+        });
+        emitter.onError(e -> {
+            registry.remove(workspaceId, emitter);
+            log.info("SSE 연결 종료(error): workspaceId={}, userId={}, 원인={}",
+                    workspaceId, userId, e.toString());
+        });
 
         try {
             // 연결이 열렸음을 프론트가 즉시 확인할 수 있게 한 번 보낸다.
             emitter.send(SseEmitter.event().name("connected").data("ok"));
         } catch (IOException e) {
+            log.warn("SSE 초기 연결 통지 실패: workspaceId={}, userId={}", workspaceId, userId, e);
             registry.remove(workspaceId, emitter);
             emitter.completeWithError(e);
         }
