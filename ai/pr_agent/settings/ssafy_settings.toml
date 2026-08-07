@@ -6,10 +6,24 @@
 # SSAGY 전용 동작만 이 파일에서 조정한다.
 
 [config]
-# GMS 모델 설정 (gpt-5.4)
-model = "gpt-5.4"
-fallback_models = ["gpt-5.4-mini"]
-# GMS 게이트웨이 요청 크기 한도에 맞게 최대 토큰 한도 설정.
+# OpenRouter 모델 설정. 슬러그는 반드시 provider/model 형태여야 한다 (OpenRouter 규칙).
+model = "deepseek/deepseek-v4-flash-0731"
+# 폴백은 비워둔다. 다른 모델을 넣으려면 그 슬러그도 아래 custom_model_max_tokens의
+# 적용 대상이 된다는 점에 주의 (MAX_TOKENS 딕셔너리에 없는 모델은 전부 이 값을 쓴다).
+fallback_models = []
+# MAX_TOKENS(pr_agent/algo/__init__.py)는 OpenAI/Anthropic 모델명만 담고 있다.
+# provider prefix가 붙은 OpenRouter 슬러그는 그 딕셔너리에 없으므로,
+# 이 값이 없으면 get_max_tokens()가 예외를 던지고 리뷰가 시작조차 못 한다.
+# 실효 한도는 min(max_model_tokens, custom_model_max_tokens) = 20000이다.
+# 아래 값은 "예외를 막는 상한"일 뿐 실제 모델 컨텍스트가 아니므로,
+# max_model_tokens를 20000 위로 올릴 때는 실제 컨텍스트를 확인하고 함께 맞출 것.
+custom_model_max_tokens = 128000
+# 요청 크기 한도에 맞게 최대 토큰 한도 설정.
+# 아래 실측은 GMS 게이트웨이 기준이다. OpenRouter로 옮긴 뒤에도 값을 유지한 이유:
+#   (1) OpenRouter가 큰 payload를 실제로 받는지 아직 실측하지 않았다.
+#   (2) get_max_tokens()의 docstring대로 입력이 길면 모델 품질이 떨어지고 비용도 는다.
+# 즉 20000은 GMS 우회용 임시값이 아니라 독립적인 근거가 있는 값이다.
+# 올릴 때는 전환 성공을 먼저 확인하고, 한 번에 한 변수씩 움직일 것.
 # 실측(2026-08-05, gpt-5.4): prompt_tokens 50,007 = payload 100,085B는 200,
 # 55,000토큰 = 110,085B는 400. 즉 한도는 토큰이 아니라 요청 크기(~100KB)에 걸린다.
 # 단, 위 실측 샘플은 2.0 B/token이었다. 실제 리뷰 대상인 Java diff는 ~4.0 B/token이라
@@ -27,15 +41,16 @@ publish_output_progress = false
 git_provider = "gitlab"
 # temperature 제약은 모델별로 다르다 (2026-08-05 GMS 실호출 확인):
 #   - gpt-5-nano / gpt-5-mini: 0.2를 보내면 400. 기본값(1)만 허용.
-#   - gpt-5.4 / gpt-5.4-mini (현재 model/fallback_models): 0.2도 200.
-# 현재 쓰는 모델은 둘 다 0.2를 받으므로 리뷰 일관성을 위해 낮춘다.
-# nano/mini 계열로 되돌릴 때는 반드시 1로 함께 올려야 한다.
+#   - gpt-5.4 / gpt-5.4-mini: 0.2도 200.
+# openai_ai_handler는 모델명에 gpt-5/o1/o3가 들어갈 때만 temperature를 생략하므로,
+# 현재 deepseek 슬러그에는 0.2가 그대로 전송된다. 모델이 거부하면 400이 뜬다.
+# GPT nano/mini 계열로 되돌릴 때는 반드시 1로 함께 올려야 한다.
 temperature = 0.2
-# 기본 모델은 환경변수로 덮어쓸 수 있음 (예: .env의 OPENAI_KEY + model).
-# 여기서 고정하고 싶지 않다면 업스트림 기본값을 그대로 둔다.
 
 [openai]
-api_base = "https://gms.ssafy.io/gmsapi/api.openai.com/v1"
+# OpenRouter 엔드포인트. 환경변수 OPENROUTER_BASE_URL이 있으면 그쪽이 이긴다
+# (openai_ai_handler.__init__ 참고). 여기 값은 env가 없을 때의 기본값이다.
+api_base = "https://openrouter.ai/api/v1"
 
 [gitlab]
 # 기본 URL; 요청 시점의 PAT 주입이 런타임에 이 값을 덮어쓴다.

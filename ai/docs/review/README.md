@@ -139,6 +139,9 @@ PAT 취득 방식은 **설계서 원안과 동일**하다.
 - 모델 `gpt-5-nano` / fallback `gpt-5-mini` — GMS 게이트웨이로 **실제 호출해 응답 확인**
 - LLM 자격증명을 **`GMS_API_KEY` 하나로 통일** — `OpenAIHandler`가 `OPENAI_API_KEY` 대신
   `GMS_API_KEY`를 읽는다. 공지 분석(`core/gms_client.py`)과 같은 키라 `.env`에 값이 하나면 된다
+  → **2026-08-07 철회**: MR 리뷰/Jenkins 분석은 요청 본문이 GMS 한도(~100KB)를 넘겨
+  400으로 실패했다. 두 경로만 OpenRouter로 옮기면서 `OpenAIHandler`는 `OPENROUTER_API_KEY`,
+  공지 분석은 `GMS_API_KEY`를 읽는다. 게이트웨이가 다르므로 **키를 합칠 수 없다**
 - `openai`, `psycopg[binary,pool]`를 `pyproject.toml`에 명시
 
 ~~**남은 작업**~~ **완료**: dev 그룹에 `respx`, `pytest-asyncio` 추가했다. `litellm`은

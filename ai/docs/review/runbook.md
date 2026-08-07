@@ -8,7 +8,9 @@
 
 | 키 | 용도 |
 |---|---|
-| `GMS_API_KEY` | LLM 호출 (공지 분석과 MR 리뷰가 같은 키를 쓴다) |
+| `GMS_API_KEY` | 공지 분석(`core/gms_client.py`) LLM 호출 |
+| `OPENROUTER_API_KEY` | MR 리뷰 / Jenkins 분석 LLM 호출 (`pr_agent` `OpenAIHandler`). GMS와 **별개 키** |
+| `OPENROUTER_BASE_URL` | 생략 가능. 없으면 `ssafy_settings.toml`의 `[openai] api_base` |
 | `INTERNAL_API_KEY` | Spring → FastAPI 수신 인증 (`X-Internal-Api-Key`) |
 | `INTERNAL_AI_API_KEY` | FastAPI → Spring 송신 인증 |
 | `BACKEND_BASE_URL` | worker의 credential·callback 대상 (기본 `http://localhost:8080`) |

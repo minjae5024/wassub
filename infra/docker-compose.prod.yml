@@ -124,9 +124,15 @@ services:
       - "127.0.0.1:${PROD_AI_PORT}:8000"
     environment:
       - TZ=${TZ:-Asia/Seoul}
+      # 공지 분석 전용 (core/gms_client.py). 전달량이 작아 GMS에 남긴다.
       - GMS_BASE_URL=${GMS_BASE_URL:-https://gms.ssafy.io/gmsapi/}
       - GMS_API_KEY=${GMS_API_KEY}
       - GMS_MODEL=${GMS_MODEL:-gpt-4.1-nano}
+      # MR 리뷰 / Jenkins 분석 전용 (pr_agent OpenAIHandler).
+      # 요청 크기가 커 GMS 게이트웨이 한도(~100KB)에 걸리므로 OpenRouter를 쓴다.
+      # 모델명은 ai/pr_agent/settings/ssafy_settings.toml의 config.model에 있다.
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY}
+      - OPENROUTER_BASE_URL=${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
       - INTERNAL_API_KEY=${INTEGRATION_AI_API_KEY}
       - BACKEND_BASE_URL=${PROD_BACKEND_BASE_URL:-https://wassub.example.com}
       - INTERNAL_AI_API_KEY=${INTERNAL_AI_API_KEY}
