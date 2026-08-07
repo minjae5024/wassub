@@ -143,9 +143,15 @@ services:
       - LANGCHAIN_PROJECT=${LANGCHAIN_PROJECT}
       - POSTGRES_HOST=${POSTGRES_HOST}
       - POSTGRES_PORT=${POSTGRES_PORT}
+      # backend와 달리 ?currentSchema=를 붙이지 않는다. 이 값은 psycopg의 dbname=으로
+      # 그대로 들어가므로 쿼리스트링이 섞이면 접속이 깨진다. 스키마는 아래 AI_DB_SCHEMA가 정한다.
       - POSTGRES_DB=${POSTGRES_DB}
       - POSTGRES_USER=${POSTGRES_USER}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      # ai_job 테이블이 사는 스키마. prod(ssagy_ai_prod)와 반드시 달라야 한다 —
+      # 같은 PostgreSQL 인스턴스를 쓰는데 스키마까지 같으면 양쪽 worker가 한 큐를
+      # 나눠 갖는다. 환경마다 달라야 하는 값이라 .env로 열지 않고 여기 고정한다.
+      - AI_DB_SCHEMA=ssagy_ai_dev
     networks:
       - global-net
     healthcheck:
