@@ -12,9 +12,12 @@ fallback_models = ["gpt-5.4-mini"]
 # GMS 게이트웨이 요청 크기 한도에 맞게 최대 토큰 한도 설정.
 # 실측(2026-08-05, gpt-5.4): prompt_tokens 50,007 = payload 100,085B는 200,
 # 55,000토큰 = 110,085B는 400. 즉 한도는 토큰이 아니라 요청 크기(~100KB)에 걸린다.
-# 40000이면 diff 예산이 ~38500(OUTPUT_BUFFER 1500 제외)이고 payload도 100KB 아래에
-# 머문다. 더 올리려면 payload 바이트 기준으로 재실측할 것.
-max_model_tokens = 40000
+# 단, 위 실측 샘플은 2.0 B/token이었다. 실제 리뷰 대상인 Java diff는 ~4.0 B/token이라
+# 같은 토큰 예산이 2배 payload가 된다 (2026-08-06 dev 로그: 40000 예산 → 158,776자).
+# 그래서 40000은 payload가 ~158KB로 100KB를 넘겨 MR 리뷰 19건이 400으로 실패했다.
+# 20000이면 ~80KB로 한도 아래에 머문다.
+# 조정할 때는 토큰이 아니라 payload 바이트 기준으로 실측할 것.
+max_model_tokens = 20000
 # SSAFY 교육생을 위한 한국어 리뷰 (pr_agent가 이 locale을 프롬프트에 강제).
 response_language = "ko-KR"
 # FastAPI는 GitLab에 직접 게시하지 않는다 (Spring이 게시). 안전망으로 끔.
