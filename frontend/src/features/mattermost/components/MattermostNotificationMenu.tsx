@@ -1,13 +1,44 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { NoticeList } from "@/features/mattermost/components/NoticeList";
+import { NoticeListView } from "@/features/mattermost/components/NoticeList";
+import {
+  getLastSeenNoticeId,
+  setLastSeenNoticeId,
+} from "@/features/mattermost/config/notice-read-state";
+import { useNotices } from "@/features/mattermost/hooks/use-notices";
 
 const BELL_PREVIEW_LIMIT = 6;
 
 export function MattermostNotificationMenu() {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  // 헤더에 항상 마운트되므로 여기서 조회하면 드롭다운이 닫혀 있어도 SSE로 배지가 실시간 갱신된다.
+  // 이 한 번의 조회를 배지 계산과 드롭다운 목록(NoticeListView)이 공유한다.
+  const data = useNotices();
+  const { status, notices } = data;
+
+  // "안 읽음": lastSeen보다 큰 id의 공지 수. 최초 방문(lastSeen 없음)은 첫 ready 렌더에서 현재
+  // 최대 id를 기준선으로 스냅샷해(렌더 중 조건부 setState — React 공식 "렌더 중 상태 조정" 패턴)
+  // 그 이후 새로 온 것만 센다. localStorage 기록은 벨을 열 때만 한다(렌더 중 부수효과 회피).
+  const [lastSeen, setLastSeen] = useState<number | null>(() =>
+    getLastSeenNoticeId(),
+  );
+
+  const maxNoticeId =
+    status === "ready" && notices.length > 0
+      ? notices.reduce((max, notice) => Math.max(max, notice.id), 0)
+      : 0;
+
+  if (status === "ready" && lastSeen === null) {
+    setLastSeen(maxNoticeId);
+  }
+
+  const unreadCount =
+    status === "ready" && lastSeen !== null
+      ? notices.filter((notice) => notice.id > lastSeen).length
+      : 0;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -29,17 +60,35 @@ export function MattermostNotificationMenu() {
     };
   }, [isOpen]);
 
+  const openPanel = () => {
+    setIsOpen(true);
+    // 목록을 여는 순간 전체 읽음 처리: 현재 최대 id를 기준선으로 저장한다.
+    if (status === "ready") {
+      setLastSeen(maxNoticeId);
+      setLastSeenNoticeId(maxNoticeId);
+    }
+  };
+
   return (
     <div ref={containerRef} className="relative">
       <button
         type="button"
-        aria-label="공지 알림 열기"
+        aria-label={
+          unreadCount > 0
+            ? `공지 알림 열기 · 안 읽음 ${unreadCount}건`
+            : "공지 알림 열기"
+        }
         aria-expanded={isOpen}
         aria-controls="mattermost-notification-panel"
-        onClick={() => setIsOpen((current) => !current)}
+        onClick={() => (isOpen ? setIsOpen(false) : openPanel())}
         className="relative grid size-9 place-items-center border-2 border-line bg-surface shadow-[2px_2px_0_var(--theme-line)] transition-transform hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
         <BellIcon />
+        {unreadCount > 0 ? (
+          <span className="absolute -right-2 -top-2 grid min-w-5 place-items-center border-2 border-line bg-accent-bright px-1 font-mono text-[10px] font-black leading-4 text-on-strong">
+            {unreadCount > 99 ? "99+" : unreadCount}
+          </span>
+        ) : null}
       </button>
 
       {isOpen ? (
@@ -59,7 +108,7 @@ export function MattermostNotificationMenu() {
           </div>
 
           <div className="max-h-[min(30rem,calc(100dvh-9rem))] overflow-y-auto">
-            <NoticeList limit={BELL_PREVIEW_LIMIT} />
+            <NoticeListView {...data} limit={BELL_PREVIEW_LIMIT} />
           </div>
         </section>
       ) : null}

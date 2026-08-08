@@ -3,17 +3,29 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { NoticeCard } from "@/features/mattermost/components/NoticeCard";
 import { NoticeDetail } from "@/features/mattermost/components/NoticeDetail";
-import { useNotices } from "@/features/mattermost/hooks/use-notices";
+import { useNotices, type NoticesState } from "@/features/mattermost/hooks/use-notices";
 
-type NoticeListProps = {
+type NoticeListViewProps = NoticesState & {
+  /** notice.posted SSE로 받은 noticeId → title 캐시. */
+  titles: Record<number, string>;
   /** 최대 표시 개수(벨 드롭다운 등). 미지정 시 전체. */
   limit?: number;
   /** 공지가 하나도 없을 때 대신 보여줄 내용. */
   emptyState?: ReactNode;
 };
 
-export function NoticeList({ limit, emptyState }: NoticeListProps) {
-  const { status, notices, error, titles } = useNotices();
+/**
+ * 공지 목록 표현 전용. 데이터는 호출부가 주입한다(조회하지 않음). 상세 모달을 소유한다.
+ * 벨은 배지 계산과 목록에 하나의 {@link useNotices}를 공유하려고 이 뷰를 직접 쓴다.
+ */
+export function NoticeListView({
+  status,
+  notices,
+  error,
+  titles,
+  limit,
+  emptyState,
+}: NoticeListViewProps) {
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
   if (status === "loading") {
@@ -67,6 +79,18 @@ export function NoticeList({ limit, emptyState }: NoticeListProps) {
       ) : null}
     </>
   );
+}
+
+type NoticeListProps = {
+  limit?: number;
+  emptyState?: ReactNode;
+};
+
+/** 스스로 공지를 조회하는 목록. 대시보드 위젯 등 단독 사용처가 쓴다. */
+export function NoticeList({ limit, emptyState }: NoticeListProps) {
+  // 판별 유니온(NoticesState)을 개별 prop으로 풀면 상관관계가 깨지므로 통째로 스프레드한다.
+  const data = useNotices();
+  return <NoticeListView {...data} limit={limit} emptyState={emptyState} />;
 }
 
 function NoticeDetailModal({
