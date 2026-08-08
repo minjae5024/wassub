@@ -59,21 +59,15 @@ export const DASHBOARD_WIDGETS = [
   {
     id: "mattermost",
     name: "Mattermost",
-    eyebrow: "MESSAGES",
+    eyebrow: "NOTICE",
     accent: "#0058cc",
-    summary: "읽지 않은 멘션",
-    value: "3",
-    detail: "팀 공지 1건",
-    metrics: [
-      { label: "읽지 않은 멘션", value: "3" },
-      { label: "팀 공지", value: "1" },
-      { label: "활성 채널", value: "8" },
-    ],
-    activities: [
-      "town-square · 프로젝트 일정 공지",
-      "frontend · 위젯 상세 화면 논의",
-      "random · 오늘의 팀 소식",
-    ],
+    // compact 슬롯을 커스텀 렌더러(MattermostDashboardWidgetContent)가 대체하고 expandable=false라
+    // 아래 정적 값들은 화면에 렌더링되지 않는다. 타입(DashboardWidget)이 요구해 형태만 유지한다.
+    summary: "최근 공지",
+    value: "-",
+    detail: "전체공지 + 내 반 공지",
+    metrics: [],
+    activities: [],
   },
 ] as const;
 
