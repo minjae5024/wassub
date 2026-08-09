@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { WorkspaceLinksMenu } from "@/features/workspace/components/WorkspaceLinksMenu";
+import { MattermostNotificationMenu } from "@/features/mattermost/components/MattermostNotificationMenu";
 import { PollMenu } from "@/features/poll/components/PollMenu";
 import { Ec2MonitorMenu } from "@/features/agent/components/Ec2MonitorMenu";
 import { TodoMenu } from "@/features/todo/components/TodoMenu";
@@ -33,6 +34,7 @@ export function ServiceHeader() {
       </div>
 
       <div className="flex min-w-0 items-center gap-2">
+        <MattermostNotificationMenu />
         <TodoMenu />
         <PollMenu />
         <button

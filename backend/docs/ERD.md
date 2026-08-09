@@ -32,6 +32,7 @@ erDiagram
     POLLS ||--o{ POLL_VOTES : "표"
 
     WORKSPACES ||--o{ AGENT_METRICS : "EC2 시스템 메트릭 시계열"
+    USERS ||--o| MATTERMOST_PAIRING_CODES : "1회용 페어링 코드"
 
     WORKSPACES ||--o{ NOTION_DOCUMENT_CREATIONS : "Notion document creation"
     USERS ||--o{ NOTION_DOCUMENT_CREATIONS : "document creation request"
@@ -221,6 +222,8 @@ erDiagram
         TIMESTAMP agent_last_seen_at "마지막 메트릭 수신 시각 (연결 상태 판정, nullable)"
         JSONB agent_containers "실행 중 컨테이너 최신 스냅샷 (nullable)"
         JSONB agent_host_info "호스트 사양·신원 최신 스냅샷 (nullable)"
+        INT class_number "반 번호 1~7, GitLab 프로젝트명에서 생성 시점 1회 파싱 (nullable = 전체공지만)"
+        VARCHAR mattermost_channel_name "MR 알림을 게시할 Mattermost 채널명. /on 입력 시 갱신 (nullable = 미설정, 알림 스킵)"
     }
 
     AGENT_METRICS {
@@ -324,7 +327,9 @@ erDiagram
         BIGSERIAL id PK "고유 ID"
         VARCHAR channel_id "공지가 올라온 Mattermost 채널 ID"
         VARCHAR channel_name "공지가 올라온 Mattermost 채널 이름 (nullable, ai 서버 프롬프트 참고용)"
+        INT class_number "저장 시점 채널의 반 번호 스냅샷 (nullable = 전체공지). mattermost_team_channels와 join하지 않는다"
         TEXT raw_text "공지 원문"
+        VARCHAR source_url "웹훅 payload teamDomain+postId로 조립한 게시물 permalink (nullable)"
         VARCHAR status "PENDING | SUCCESS | FAILED"
         TEXT summary "AI 요약 (nullable, PENDING이면 비어있음)"
         TEXT[] keywords "AI가 뽑은 키워드 목록 (nullable)"
@@ -332,6 +337,22 @@ erDiagram
         DATE deadline "마감일 (nullable)"
         TIMESTAMP created_at "생성 시각"
         TIMESTAMP analyzed_at "분석 완료 시각 (nullable)"
+    }
+
+    MATTERMOST_TEAM_CHANNELS {
+        BIGSERIAL id PK "고유 ID"
+        VARCHAR channel_name "채널 표시 이름 (전체공지, 1반 공지 등)"
+        INT class_number "1~7 (unique, nullable). null이면 전체공지 채널"
+        VARCHAR team_id "Mattermost team_id, 슬래시커맨드/웹훅 payload 매칭 키 (unique)"
+        VARCHAR outgoing_webhook_token_hash "공지 수신 인증 및 반 판별용 SHA-256 해시"
+        TEXT incoming_webhook_id_encrypted "이슈 알림 발신용 AES-GCM 암호문 (nullable, 현재 어떤 코드도 읽지 않는 예약 컬럼)"
+        VARCHAR slash_command_token_hash "슬래시커맨드(/on 페어링) 인증용 SHA-256 해시 (nullable)"
+    }
+
+    MATTERMOST_PAIRING_CODES {
+        BIGSERIAL id PK "고유 ID"
+        BIGINT user_id "WASSUB 내부 사용자 ID (사용자당 최대 1행, unique)"
+        VARCHAR code_hash "페어링 코드 SHA-256 해시 (unique). 평문은 발급 응답에만 담기고 저장하지 않는다"
     }
 ```
 
@@ -344,6 +365,8 @@ erDiagram
 > FK는 없다.
 > 특히 `notion_document_creations.workspace_id`, `requested_by_user_id`,
 > `database_mapping_id`, `template_setting_id`는 요청 당시의 scalar snapshot ID이며, 물리 FK를 추가하지 않는다.
+> `mattermost_pairing_codes.user_id`도 물리 FK 없이 일반 컬럼이다. `mattermost_team_channels`는 워크스페이스나
+> 사용자와 관계를 갖지 않는 독립 시드 테이블이라 다이어그램에 관계선이 없다.
 
 ## 컬럼 상세 설명
 
@@ -515,6 +538,7 @@ GitLab 프로젝트 하나와 워크스페이스 하나를 연결하고, 실제 
 | 컬럼 | 비즈니스 의미 | 제약 |
 |---|---|---|
 | `workspaces.status` | `ACTIVE`\|`ENDED`. `ENDED`가 되면 참여(`join`)가 거부된다 | `NOT NULL` |
+| `workspaces.mattermost_channel_name` | GitLab MR open 알림을 게시할 Mattermost **채널명**(channel_id 아님 — incoming webhook의 `channel` override가 채널명 기반이다). 워크스페이스 멤버가 `/on`을 입력할 때마다 그 채널로 덮어쓴다(last-write-wins). `null`이면 아무도 `/on`을 실행하지 않은 상태이며 MR 알림은 조용히 스킵된다(옵트인). 채널을 리네임하면 바인딩이 끊기지만, 올바른 채널에서 `/on`을 다시 치는 것이 곧 복구 수단이라 별도 재바인딩 UI를 두지 않는다 ([`flows/gitlab-mr-mattermost-notification.md`](flows/gitlab-mr-mattermost-notification.md)) | nullable |
 | `workspace_members.role` | `OWNER`\|`MEMBER`. 최초 연결한 사용자만 `OWNER`이며, 생성 후 **변경하는 메서드가 없다** — GitLab 권한이 바뀌어도 WASSUB role은 자동으로 따라가지 않는다 ([ADR-0006](adr/0006-workspace-role-not-synced-with-gitlab.md)) | `NOT NULL` |
 | `workspace_members.(workspace_id, user_id)` | 내부 사용자 1명이 같은 워크스페이스에 두 번 참여하는 것을 차단 | `uk_workspace_member_workspace_user` |
 | `workspace_member_candidates` | 워크스페이스 **생성 시점**의 GitLab 프로젝트 멤버 스냅샷. 이후 GitLab 쪽 멤버 변경(추가/제거/권한 변경)과 재동기화되지 않는다 | — |

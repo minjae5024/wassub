@@ -7,6 +7,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.sixmen.backend.integration.mattermost.pairing.repository.MattermostPairingCodeRepository;
 import com.sixmen.backend.integration.oauth.ExternalOAuthTokenRepository;
 import com.sixmen.backend.integration.notion.page.repository.NotionPageFavoriteRepository;
 import com.sixmen.backend.user.domain.User;
@@ -42,6 +43,8 @@ class UserDataEraserTest {
     private WorkspaceMemberCandidateRepository candidateRepository;
     @Mock
     private NotionPageFavoriteRepository favoriteRepository;
+    @Mock
+    private MattermostPairingCodeRepository pairingCodeRepository;
 
     @InjectMocks
     private UserDataEraser eraser;

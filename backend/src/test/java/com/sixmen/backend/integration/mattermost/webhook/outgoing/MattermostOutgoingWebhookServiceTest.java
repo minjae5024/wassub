@@ -6,8 +6,10 @@ import static org.mockito.Mockito.when;
 
 import com.sixmen.backend.ai.notice.service.NoticeAnalysisService;
 import com.sixmen.backend.integration.mattermost.config.MattermostProperties;
+import com.sixmen.backend.integration.mattermost.team.domain.MattermostTeamChannel;
+import com.sixmen.backend.integration.mattermost.team.service.MattermostTeamChannelService;
 import com.sixmen.backend.integration.mattermost.webhook.outgoing.dto.MattermostOutgoingWebhookRequest;
-import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -17,58 +19,54 @@ import org.mockito.junit.jupiter.MockitoExtension;
 class MattermostOutgoingWebhookServiceTest {
 
     @Mock
-    private MattermostProperties mattermostProperties;
+    private MattermostTeamChannelService teamChannelService;
 
     @Mock
     private NoticeAnalysisService noticeAnalysisService;
 
-    @Test
-    void isValidToken_returnsTrue_whenTokenMatchesConfiguredValue() {
-        when(mattermostProperties.getOutgoingWebhookTokens()).thenReturn(List.of("configured-token"));
-        MattermostOutgoingWebhookService service =
-                new MattermostOutgoingWebhookService(mattermostProperties, noticeAnalysisService);
+    @Mock
+    private MattermostProperties properties;
 
-        assertThat(service.isValidToken("configured-token")).isTrue();
+    private MattermostOutgoingWebhookService service() {
+        return new MattermostOutgoingWebhookService(teamChannelService, noticeAnalysisService, properties);
+    }
+
+    private static MattermostTeamChannel channel(Integer classNumber) {
+        return MattermostTeamChannel.create("채널", classNumber, "team-id", "hash", null, null);
     }
 
     @Test
-    void isValidToken_returnsTrue_whenTokenMatchesAnyConfiguredValue() {
-        when(mattermostProperties.getOutgoingWebhookTokens())
-                .thenReturn(List.of("configured-token", "second-configured-token"));
-        MattermostOutgoingWebhookService service =
-                new MattermostOutgoingWebhookService(mattermostProperties, noticeAnalysisService);
+    void isValidToken_delegatesToTeamChannelService() {
+        when(teamChannelService.isValidOutgoingToken("configured-token")).thenReturn(true);
 
-        assertThat(service.isValidToken("second-configured-token")).isTrue();
+        assertThat(service().isValidToken("configured-token")).isTrue();
     }
 
     @Test
-    void isValidToken_returnsFalse_whenTokenDoesNotMatch() {
-        when(mattermostProperties.getOutgoingWebhookTokens()).thenReturn(List.of("configured-token"));
-        MattermostOutgoingWebhookService service =
-                new MattermostOutgoingWebhookService(mattermostProperties, noticeAnalysisService);
+    void handleTrigger_resolvesClassNumberAndSourceUrl_thenDelegatesToNoticeAnalysisService() {
+        when(teamChannelService.resolveByOutgoingToken("token")).thenReturn(Optional.of(channel(5)));
+        when(properties.getBaseUrl()).thenReturn("https://meeting.ssafy.com/");
 
-        assertThat(service.isValidToken("wrong-token")).isFalse();
-    }
-
-    @Test
-    void isValidToken_returnsFalse_whenTokenIsNull() {
-        when(mattermostProperties.getOutgoingWebhookTokens()).thenReturn(List.of("configured-token"));
-        MattermostOutgoingWebhookService service =
-                new MattermostOutgoingWebhookService(mattermostProperties, noticeAnalysisService);
-
-        assertThat(service.isValidToken(null)).isFalse();
-    }
-
-    @Test
-    void handleTrigger_delegatesToNoticeAnalysisService_withChannelIdAndText() {
-        MattermostOutgoingWebhookService service =
-                new MattermostOutgoingWebhookService(mattermostProperties, noticeAnalysisService);
-
-        service.handleTrigger(new MattermostOutgoingWebhookRequest(
+        service().handleTrigger(new MattermostOutgoingWebhookRequest(
                 "token", "team-id", "team-domain", "channel-id", "channel-name",
                 "123456", "post-id", "user-id", "user-name", "hello", "trigger"
         ));
 
-        verify(noticeAnalysisService).receiveNotice("channel-id", "channel-name", "hello");
+        verify(noticeAnalysisService).receiveNotice(
+                "channel-id", "channel-name", "hello", 5, "https://meeting.ssafy.com/team-domain/pl/post-id");
+    }
+
+    @Test
+    void handleTrigger_usesNullClassNumber_whenTokenDoesNotResolveToTeamChannel() {
+        when(teamChannelService.resolveByOutgoingToken("token")).thenReturn(Optional.empty());
+        when(properties.getBaseUrl()).thenReturn("https://meeting.ssafy.com/");
+
+        service().handleTrigger(new MattermostOutgoingWebhookRequest(
+                "token", "team-id", "team-domain", "channel-id", "channel-name",
+                "123456", "post-id", "user-id", "user-name", "hello", "trigger"
+        ));
+
+        verify(noticeAnalysisService).receiveNotice(
+                "channel-id", "channel-name", "hello", null, "https://meeting.ssafy.com/team-domain/pl/post-id");
     }
 }

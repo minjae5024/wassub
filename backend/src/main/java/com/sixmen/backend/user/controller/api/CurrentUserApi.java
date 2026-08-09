@@ -2,6 +2,7 @@ package com.sixmen.backend.user.controller.api;
 
 import com.sixmen.backend.global.response.ApiResponse;
 import com.sixmen.backend.user.dto.CurrentUserResponse;
+import com.sixmen.backend.user.dto.MattermostLinkCodeResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -16,6 +17,12 @@ public interface CurrentUserApi {
             description = "Access Token 주체의 정보와 로그인 시 저장된 GitLab 신원을 반환합니다. GitLab 호출은 없습니다."
     )
     ApiResponse<CurrentUserResponse> getCurrentUser(@AuthenticationPrincipal Long userId);
+
+    @Operation(
+            summary = "Mattermost 페어링 코드 발급",
+            description = "이슈 알림 설정 화면의 발급 버튼용. 호출할 때마다 새 코드를 발급하고 이전 코드는 즉시 무효화된다 — 평문은 이 응답에만 담기고 서버에는 해시만 남으므로 다시 조회할 수 없다. 잃어버렸으면 이 API를 다시 호출해 재발급한다. Mattermost 채널에서 \"/on <linkCode>\"를 1회 입력하면 계정이 연결되고 코드는 즉시 무효화된다."
+    )
+    ApiResponse<MattermostLinkCodeResponse> issueMattermostLinkCode(@AuthenticationPrincipal Long userId);
 
     @Operation(
             summary = "회원 탈퇴",

@@ -45,8 +45,9 @@ services:
       - JIRA_FAILURE_REDIRECT_URI=${JIRA_FAILURE_REDIRECT_URI}
       - JIRA_WEBHOOK_ENABLED=${JIRA_WEBHOOK_ENABLED:-true}
       - JIRA_WEBHOOK_PUBLIC_BASE_URL=${JIRA_WEBHOOK_PUBLIC_BASE_URL:-https://wassub.example.com}
-      - FRONTEND_BASE_URL=${FRONTEND_BASE_URL:-${FRONTEND_BASE_URI}}
-      - FRONTEND_BASE_URI=${FRONTEND_BASE_URI}
+      - NOTION_OAUTH_COOKIE_SECRET=${NOTION_OAUTH_COOKIE_SECRET}
+      - NOTION_OAUTH_ENABLED=${NOTION_OAUTH_ENABLED}
+      - FRONTEND_BASE_URL=${FRONTEND_BASE_URL}
       - JENKINS_WEBHOOK_PUBLIC_BASE_URL=${JENKINS_WEBHOOK_PUBLIC_BASE_URL}
       - GITLAB_WEBHOOK_PUBLIC_BASE_URL=${GITLAB_WEBHOOK_PUBLIC_BASE_URL}
       - MATTERMOST_TEAM_ALL_ID=${MATTERMOST_TEAM_ALL_ID}
@@ -86,7 +87,7 @@ services:
     networks:
       - global-net
     healthcheck:
-      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:8080/api/health || exit 1"]
+      test: ["CMD-SHELL", "nc -z localhost 8080 || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 3
@@ -120,7 +121,7 @@ services:
       dockerfile: Dockerfile
     restart: always
     ports:
-      - "127.0.0.1:${PROD_AI_PORT:-8087}:8000"
+      - "127.0.0.1:${PROD_AI_PORT}:8000"
     environment:
       - TZ=${TZ:-Asia/Seoul}
       # 공지 분석 전용 (core/gms_client.py). 전달량이 작아 GMS에 남긴다.
@@ -141,17 +142,9 @@ services:
       - LANGCHAIN_PROJECT=${LANGCHAIN_PROJECT}
       - POSTGRES_HOST=${POSTGRES_HOST}
       - POSTGRES_PORT=${POSTGRES_PORT}
-      # backend와 달리 ?currentSchema=를 붙이지 않는다. 이 값은 psycopg의 dbname=으로
-      # 그대로 들어가므로 쿼리스트링이 섞이면 접속이 깨진다. 스키마는 아래 AI_DB_SCHEMA가 정한다.
       - POSTGRES_DB=${POSTGRES_DB}
       - POSTGRES_USER=${POSTGRES_USER}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
-      # ai_job 테이블이 사는 스키마. dev와 prod가 같은 PostgreSQL 인스턴스를 쓰므로
-      # 이 값으로만 갈린다. 비워두면 jobs/config.py의 기본값(ssagy_ai_dev)으로 떨어져
-      # prod worker가 dev 큐를 함께 폴링한다 — 점유 쿼리에 환경 구분이 없어서
-      # 서로 job을 집어가고, 남의 환경 백엔드로 콜백이 가 조용히 유실된다.
-      # 환경마다 반드시 달라야 하는 값이라 .env로 열지 않고 여기 고정한다.
-      - AI_DB_SCHEMA=ssagy_ai_prod
     networks:
       - global-net
     healthcheck:
