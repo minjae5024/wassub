@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sixmen.backend.ai.review.service.AiReviewDispatcher;
 import com.sixmen.backend.integration.gitlab.webhook.dto.GitLabWebhookReceipt;
+import com.sixmen.backend.integration.jira.service.JiraMergedIssueTransitionService;
 import com.sixmen.backend.integration.oauth.OAuthTokenCipher;
 import com.sixmen.backend.notification.event.GitLabNoteEvent;
 import com.sixmen.backend.notification.eventbus.DashboardEventBus;
@@ -38,13 +39,14 @@ class GitLabWebhookAiNoteFilterTest {
     @Mock private OAuthTokenCipher cipher;
     @Mock private DashboardEventBus eventBus;
     @Mock private AiReviewDispatcher aiReviewDispatcher;
+    @Mock private JiraMergedIssueTransitionService jiraTransitionService;
 
     private GitLabWebhookReceiver receiver;
 
     @BeforeEach
     void setUp() {
         receiver = new GitLabWebhookReceiver(new ObjectMapper(), connectionRepository, deduplicator,
-                cipher, eventBus, aiReviewDispatcher);
+                cipher, eventBus, aiReviewDispatcher, jiraTransitionService);
 
         // WorkspaceToolConnection의 기본 생성자는 PROTECTED다. 기존 테스트와 같이 팩토리를 쓴다.
         Workspace workspace = Workspace.create("ai-review-team");

@@ -6,6 +6,7 @@ import com.sixmen.backend.ai.review.service.AiReviewNoteService;
 import com.sixmen.backend.integration.gitlab.webhook.dto.GitLabWebhookPayload;
 import com.sixmen.backend.integration.gitlab.webhook.dto.GitLabWebhookReceipt;
 import com.sixmen.backend.integration.gitlab.webhook.dto.GitLabWebhookReceipt.Outcome;
+import com.sixmen.backend.integration.jira.service.JiraMergedIssueTransitionService;
 import com.sixmen.backend.integration.oauth.OAuthTokenCipher;
 import com.sixmen.backend.notification.event.GitLabMergeRequestEvent;
 import com.sixmen.backend.notification.event.GitLabNoteEvent;
@@ -28,6 +29,7 @@ public class GitLabWebhookReceiver {
     private static final String INSTANCE_ID = "lab.ssafy.com";
     private static final String MR_HOOK = "Merge Request Hook";
     private static final String NOTE_HOOK = "Note Hook";
+    private static final String MERGE_ACTION = "merge";
 
     private final ObjectMapper objectMapper;
     private final WorkspaceToolConnectionRepository connectionRepository;
@@ -35,6 +37,7 @@ public class GitLabWebhookReceiver {
     private final OAuthTokenCipher cipher;
     private final DashboardEventBus eventBus;
     private final AiReviewDispatcher aiReviewDispatcher;
+    private final JiraMergedIssueTransitionService jiraTransitionService;
 
     public GitLabWebhookReceipt receive(String event, String providedSecret, String idempotencyKey,
                                         String webhookId, String rawPayload) {
@@ -93,6 +96,7 @@ public class GitLabWebhookReceiver {
         publish(event, workspaceId, projectId, mrIid, action);
         if (MR_HOOK.equals(event)) {
             dispatchAiReviewIfCodeChanged(workspaceId, projectId, mrIid, payload.objectAttributes());
+            transitionJiraIssueIfMerged(workspaceId, mrIid, action, payload.objectAttributes());
         }
         return logged(receipt(Outcome.ACCEPTED, event, webhookId, projectId, workspaceId, mrIid, action));
     }
@@ -134,6 +138,26 @@ public class GitLabWebhookReceiver {
             aiReviewDispatcher.dispatchMrReview(workspaceId, projectId, mrIid, attrs.lastCommit().id());
         } catch (RuntimeException exception) {
             log.error("AI 리뷰 작업 전달을 시작하지 못했습니다: workspaceId={}, mrIid={}", workspaceId, mrIid, exception);
+        }
+    }
+
+    /**
+     * 머지된 MR에 연결된 Jira 이슈를 완료로 옮긴다.
+     *
+     * <p>{@code action=merge}만 본다. {@code approved}는 승인 도장일 뿐 아직 병합이 아니다.
+     */
+    private void transitionJiraIssueIfMerged(Long workspaceId, Long mrIid, String action,
+                                             GitLabWebhookPayload.ObjectAttributes attrs) {
+        if (attrs == null || !MERGE_ACTION.equals(action)) {
+            return;
+        }
+        // Why: AI 리뷰 위탁과 같은 이유로 예외를 올리지 않는다. 5xx를 주면 GitLab이 연속 실패로 훅을
+        // 자동 비활성화해 대시보드 알림까지 함께 끊긴다. transitionToDone은 @Async라 이 catch가 잡는
+        // 것은 호출 자체가 동기적으로 실패하는 경우(스레드 풀 거부 등)뿐이다.
+        try {
+            jiraTransitionService.transitionToDone(workspaceId, mrIid, attrs.title(), attrs.sourceBranch());
+        } catch (RuntimeException exception) {
+            log.error("Jira 자동 전이를 시작하지 못했습니다: workspaceId={}, mrIid={}", workspaceId, mrIid, exception);
         }
     }
 

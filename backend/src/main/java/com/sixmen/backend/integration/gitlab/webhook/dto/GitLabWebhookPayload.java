@@ -51,7 +51,11 @@ public record GitLabWebhookPayload(
                                    String state,
                                    @JsonProperty("last_commit") LastCommit lastCommit,
                                    // Note Hook의 코멘트 본문. Notes API의 body와 이름이 다르다.
-                                   String note) {}
+                                   String note,
+                                   // 머지 시 Jira 이슈 키를 뽑는 소스. 제목에 키가 없어도 브랜치명
+                                   // 규칙(<type>/S15P11A502-<번호>-<설명>)이 있어 둘 다 본다.
+                                   String title,
+                                   @JsonProperty("source_branch") String sourceBranch) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record LastCommit(String id) {}

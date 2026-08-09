@@ -64,13 +64,15 @@ class GitLabWebhookReceiverTest {
     @Mock private OAuthTokenCipher cipher;
     @Mock private DashboardEventBus eventBus;
     @Mock private com.sixmen.backend.ai.review.service.AiReviewDispatcher aiReviewDispatcher;
+    @Mock private com.sixmen.backend.integration.jira.service.JiraMergedIssueTransitionService
+            jiraTransitionService;
     private GitLabWebhookReceiver receiver;
     private WorkspaceToolConnection connection;
 
     @BeforeEach
     void setUp() {
         receiver = new GitLabWebhookReceiver(new ObjectMapper(), connectionRepository, deduplicator, cipher,
-                eventBus, aiReviewDispatcher);
+                eventBus, aiReviewDispatcher, jiraTransitionService);
         connection = connection(502L, 41L);
         connection.configureGitLabWebhook(881L, "https://hooks.example.test/api/gitlab/webhooks", "enc-secret");
         lenient().when(connectionRepository.findByProviderAndInstanceIdAndExternalProjectId(
