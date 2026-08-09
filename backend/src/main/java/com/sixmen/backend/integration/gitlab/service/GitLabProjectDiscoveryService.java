@@ -6,6 +6,8 @@ import com.sixmen.backend.integration.gitlab.service.dto.ProjectCandidateRespons
 import com.sixmen.backend.integration.gitlab.service.dto.VerifiedGitLabProject;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -20,6 +22,8 @@ public class GitLabProjectDiscoveryService {
     private static final int MAINTAINER_ACCESS_LEVEL = 40;
     private static final Pattern OFFICIAL_NAME = Pattern.compile("^S\\d{2}P\\d{2}[A-Z]\\d{3}$");
     private static final Pattern OFFICIAL_NAMESPACE_PATH = Pattern.compile("^s\\d+-.+-sub\\d+$");
+    // Why: 트랙 문자 뒤 3자리 중 마지막이 아니라 "첫" 자리가 반 번호다(예: A502 -> 5반).
+    private static final Pattern CLASS_NUMBER_PATTERN = Pattern.compile("^S\\d{2}P\\d{2}[A-Z](\\d)\\d{2}$");
 
     private final GitLabApiClient client;
 
@@ -57,6 +61,18 @@ public class GitLabProjectDiscoveryService {
         return new VerifiedGitLabProject(project.id(), project.name(),
                 String.valueOf(project.namespace().id()), project.namespace().fullPath(),
                 client.findProjectMembers(accessToken, projectId));
+    }
+
+    /**
+     * GitLab 프로젝트명(예: {@code S15P11A502})에서 반 번호를 추출한다. SSAFY 명명 규칙을
+     * 따르지 않는 프로젝트명(개인 레포 등)은 {@link Optional#empty()}를 반환한다.
+     */
+    public static Optional<Integer> parseClassNumber(String projectName) {
+        Matcher matcher = CLASS_NUMBER_PATTERN.matcher(projectName);
+        if (!matcher.matches()) {
+            return Optional.empty();
+        }
+        return Optional.of(Integer.parseInt(matcher.group(1)));
     }
 
     private int score(GitLabProject project) {

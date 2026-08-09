@@ -47,7 +47,7 @@ class NoticeAnalysisDispatchIntegrationTest {
     void receiveNotice_dispatchSucceeds_staysPending() {
         when(noticeAnalysisAiClient.dispatch(any(), any(), any())).thenReturn(true);
 
-        Long id = noticeAnalysisService.receiveNotice("channel-1", "채널1", "공지 원문");
+        Long id = noticeAnalysisService.receiveNotice("channel-1", "채널1", "공지 원문", null, null);
 
         NoticeAnalysis notice = noticeAnalysisRepository.findById(id).orElseThrow();
         assertThat(notice.getStatus()).isEqualTo(NoticeAnalysisStatus.PENDING);
@@ -59,7 +59,7 @@ class NoticeAnalysisDispatchIntegrationTest {
     void receiveNotice_dispatchFails_transitionsToDispatchFailed() {
         when(noticeAnalysisAiClient.dispatch(any(), any(), any())).thenReturn(false);
 
-        Long id = noticeAnalysisService.receiveNotice("channel-1", "채널1", "공지 원문");
+        Long id = noticeAnalysisService.receiveNotice("channel-1", "채널1", "공지 원문", null, null);
 
         NoticeAnalysis notice = noticeAnalysisRepository.findById(id).orElseThrow();
         assertThat(notice.getStatus()).isEqualTo(NoticeAnalysisStatus.DISPATCH_FAILED);

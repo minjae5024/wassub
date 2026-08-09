@@ -67,8 +67,6 @@ app:
     mattermost:
       base-url: http://localhost
       incoming-webhook-id: test-incoming-webhook-id
-      outgoing-webhook-tokens: test-outgoing-webhook-token
-      slash-command-token: test-slash-command-token
 
 # 통합 테스트는 실제 Notion 자격 증명에 의존하지 않아야 한다.
 # 암호화 키는 AES-256 생성 조건을 만족하는 테스트 전용 32바이트 값이며 운영에서 재사용하지 않는다.
