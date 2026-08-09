@@ -1,9 +1,13 @@
-import { getJson } from "@/lib/api/http-client";
+import { getJson, postWithoutBody } from "@/lib/api/http-client";
 import {
   NOTICE_ANALYSIS_STATUSES,
   type NoticeAnalysis,
   type NoticeAnalysisStatus,
 } from "@/features/mattermost/model/notice";
+
+export interface MattermostLinkCode {
+  linkCode: string;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object";
@@ -61,6 +65,13 @@ function parseNotices(value: unknown): NoticeAnalysis[] {
   return value.map(parseNotice);
 }
 
+function parseLinkCode(value: unknown): MattermostLinkCode {
+  if (!isRecord(value) || typeof value.linkCode !== "string") {
+    throw new TypeError("Invalid mattermost link code response");
+  }
+  return { linkCode: value.linkCode };
+}
+
 /** 전체공지 + 내 반 공지를 최신순으로. 반 필터링은 서버가 한다. */
 export async function getNotices(signal?: AbortSignal) {
   const response = await getJson("/api/ai/notices", parseNotices, { signal });
@@ -71,6 +82,19 @@ export async function getNotice(id: number, signal?: AbortSignal) {
   const response = await getJson(
     `/api/ai/notices/${id}`,
     parseNotice,
+    { signal },
+  );
+  return response.data;
+}
+
+/**
+ * Mattermost 페어링 코드 재발급(POST). 호출할 때마다 새 코드로 바뀌고 이전 코드는 무효화된다.
+ * 코드는 이 응답에서만 볼 수 있다(서버는 해시만 저장) — 재조회 불가.
+ */
+export async function issueMattermostLinkCode(signal?: AbortSignal) {
+  const response = await postWithoutBody(
+    "/api/me/mattermost-link-code",
+    parseLinkCode,
     { signal },
   );
   return response.data;

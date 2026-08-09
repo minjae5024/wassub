@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { MattermostPairingButton } from "@/features/mattermost/components/MattermostPairingButton";
 import { NoticeListView } from "@/features/mattermost/components/NoticeList";
 import {
   getLastSeenNoticeId,
@@ -97,14 +98,17 @@ export function MattermostNotificationMenu() {
           aria-label="새 공지 알림"
           className="fixed inset-x-4 top-16 z-50 border-2 border-line bg-surface shadow-[6px_6px_0_var(--theme-line)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-3 sm:w-[25rem]"
         >
-          <div className="border-b-2 border-line bg-highlight p-4">
-            <p className="font-mono text-[10px] font-black tracking-[0.16em] text-content-muted">
-              MATTERMOST NOTICE
-            </p>
-            <h2 className="mt-1 text-lg font-black">최근 공지</h2>
-            <p className="mt-1 text-xs font-bold text-content-muted">
-              전체공지와 내 반 공지를 최신순으로 보여줍니다.
-            </p>
+          <div className="flex items-start justify-between gap-3 border-b-2 border-line bg-highlight p-4">
+            <div>
+              <p className="font-mono text-[10px] font-black tracking-[0.16em] text-content-muted">
+                MATTERMOST NOTICE
+              </p>
+              <h2 className="mt-1 text-lg font-black">최근 공지</h2>
+              <p className="mt-1 text-xs font-bold text-content-muted">
+                전체공지와 내 반 공지를 최신순으로 보여줍니다.
+              </p>
+            </div>
+            <MattermostPairingButton className="shrink-0 border-2 border-line bg-surface px-2.5 py-2 font-mono text-[10px] font-black shadow-[2px_2px_0_var(--theme-line)]" />
           </div>
 
           <div className="max-h-[min(30rem,calc(100dvh-9rem))] overflow-y-auto">
