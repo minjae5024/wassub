@@ -15,7 +15,7 @@
 | `INTERNAL_AI_API_KEY` | FastAPI → Spring 송신 인증 |
 | `BACKEND_BASE_URL` | worker의 credential·callback 대상 (기본 `http://localhost:8080`) |
 | `POSTGRES_HOST` / `POSTGRES_PORT` / `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` | job 상태 DB |
-| `AI_DB_SCHEMA` | job 테이블 스키마 (dev: `ssagy_ai_dev`) |
+| `AI_DB_SCHEMA` | job 테이블 스키마. **로컬 전용 키다** — dev/prod 배포에서는 compose가 `ssagy_ai_dev` / `ssagy_ai_prod`로 고정하므로 `.env`에 넣어도 무시된다 |
 | `DEV_GITLAB_PAT` | **개발 전용.** fake_spring이 credential 응답으로 돌려주는 PAT. FastAPI 본체는 읽지 않는다 |
 | `DEV_PROJECT_ID` / `DEV_MR_IID` | 수동 테스트용 MR 식별자 |
 
