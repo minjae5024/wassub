@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -263,6 +264,31 @@ class RestClientNotionApiClientTest {
                          "markdown":"\\n# Agenda\\n\\n<page url=\\\"https://notion.so/child\\\">Child</page>  \\n",
                          "truncated":true,"unknown_block_ids":["unknown-id"],
                          "developer_survey":"https://example.com/survey","request_id":"req-secret"}
+                        """, MediaType.APPLICATION_JSON));
+
+        assertThat(client.retrievePageMarkdown(ACCESS_TOKEN, "page-id")).isEqualTo(markdown);
+        server.verify();
+    }
+
+    @Test
+    @DisplayName("Markdown 조회_특수 블록 포함_원문을 그대로 반환한다")
+    void retrievePageMarkdown_specialBlocks_preservesRawMarkdown() {
+        String markdown = """
+                > [!NOTE]
+                > 발표 시연용 콜아웃
+
+                ```mermaid
+                flowchart LR
+                    A --> B
+                ```
+
+                <details><summary>상세</summary>내용</details>
+                """;
+        server.expect(once(), requestTo(PAGE_MARKDOWN_URI))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        {"object":"page_markdown","id":"page-id",
+                         "markdown":"> [!NOTE]\\n> 발표 시연용 콜아웃\\n\\n```mermaid\\nflowchart LR\\n    A --> B\\n```\\n\\n<details><summary>상세</summary>내용</details>\\n"}
                         """, MediaType.APPLICATION_JSON));
 
         assertThat(client.retrievePageMarkdown(ACCESS_TOKEN, "page-id")).isEqualTo(markdown);
