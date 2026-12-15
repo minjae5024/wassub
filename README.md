@@ -7,7 +7,7 @@ Jira, GitLab, Notion, Mattermost에 흩어진 팀의 작업 정보를 한 화면
 - SSAFY 15기 공통 프로젝트 WASSUB(2026.07.14 ~ 08.10, 6인)의 저장소를 팀원 동의를 받아 공개한 사본입니다. 원본은 SSAFY GitLab에 있습니다.
 - 공개하며 바꾼 것은 실제 서버 IP와 도메인, 개발용 터널 주소를 예시 주소(`203.0.113.x`, `example.com`)로 바꾼 것뿐입니다. 그 밖의 코드와 커밋은 원본과 같습니다.
 - 브랜치는 `develop`(개발 이력 전체)과 `main`(배포)만 옮겼습니다. GitLab의 MR과 Jira는 옮기지 않았습니다. 커밋 제목의 `[S15P11A502-번호]`가 Jira 작업 키입니다.
-- `ai/pr_agent`는 오픈소스 PR-Agent를 가져와 고친 사본이고, 원본의 라이선스를 따릅니다.
+- `ai/pr_agent`는 오픈소스 [PR-Agent](https://github.com/The-PR-Agent/pr-agent)를 2026년 7월 말 main(MIT 라이선스)에서 가져와 고친 사본입니다. 원본 라이선스는 `ai/pr_agent/LICENSE`에 있습니다.
 
 ## 이민재(minjae5024)가 맡은 부분
 
